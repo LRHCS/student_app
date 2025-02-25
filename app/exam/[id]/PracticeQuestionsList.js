@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
+import Link from "next/link";
 
 export default function PracticeQuestionsList({ examId }) {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -39,18 +40,28 @@ export default function PracticeQuestionsList({ examId }) {
     return (
         <div className="mb-6 bg-white rounded-lg shadow-md">
             <div 
-                className="flex items-center justify-between px-4 py-3 bg-gray-100 rounded-t-lg 
-                    cursor-pointer hover:bg-gray-200"
-                onClick={() => setIsExpanded(!isExpanded)}
+                className="flex items-center justify-between px-4 py-3 bg-gray-100 rounded-t-lg"
             >
-                <div className="flex items-center gap-2">
+                <div 
+                    className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded"
+                    onClick={() => setIsExpanded(!isExpanded)}
+                >
                     {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
                     <span className="font-medium">Practice Questions</span>
                 </div>
-                <span className="text-gray-500 text-sm">
-                    {loading ? ("Loading...") : 
-                     `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
-                </span>
+                <div className="flex items-center gap-3">
+                    <span className="text-gray-500 text-sm">
+                        {loading ? ("Loading...") : 
+                         `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
+                    </span>
+                    <Link
+                        href={`/flashcards?topicId=${examId}`}
+                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                            hover:bg-gray-50 transition-colors duration-200 flex items-center gap-1"
+                    >
+                        Review Flashcards
+                    </Link>
+                </div>
             </div>
 
             {isExpanded && (

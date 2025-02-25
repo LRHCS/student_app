@@ -293,16 +293,9 @@ export default function ExamClient({ initialData }) {
                     {exam.topic && <div className="text-gray-700">Topic: {exam.topic.title}</div>}
                 </div>
 
+
                 <PracticeQuestionsList examId={exam.topicId} />
 
-                <div className="my-4">
-                    <Link
-                        href={`/flashcards?topicId=${exam.topic.id}`}
-                        className="px-4 py-2 border border-gray-300 rounded hover:bg-gray-100"
-                    >
-                        Review Flashcard Mode for this Exam
-                    </Link>
-                </div>
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">

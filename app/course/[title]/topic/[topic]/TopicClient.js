@@ -3,25 +3,45 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AiOutlinePlus } from "../../../../config/icons";
+import { CiEdit } from "react-icons/ci";
+import { RiDeleteBin5Line } from "react-icons/ri";
 import { supabase } from "../../../../utils/supabase/client";
 import ProfileLink from "../../../../components/Header";
 import PracticeQuestionsList from "../../../../exam/[id]/PracticeQuestionsList";
 import { PiCardsFill } from "../../../../config/icons";
+import { Card } from "../../../../UI";
 
 export default function TopicClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const router = useRouter();
 
-    const addLesson = async () => {
-        const newLessonTitle = prompt("Enter the new lesson title:");
-        if (!newLessonTitle) return;
+    // Modal type can now be: "edit", "delete", "addLesson", "addAssignment"
+    const [modalType, setModalType] = useState(null);
+    const [selectedLesson, setSelectedLesson] = useState(null);
+    const [editTitle, setEditTitle] = useState("");
 
+    // New states for adding items:
+    const [newLessonTitle, setNewLessonTitle] = useState("");
+    const [newAssignmentTitle, setNewAssignmentTitle] = useState("");
+    const [newAssignmentDueDate, setNewAssignmentDueDate] = useState("");
+
+    // Define assignment statuses using numbers, as in your KanbanBoard
+    const assignmentStatuses = [
+        { id: 0, title: "Not Started" },
+        { id: 1, title: "In Progress" },
+        { id: 2, title: "Finished" },
+    ];
+
+    // Removed old addLesson() which used a prompt.
+    // New handler for adding lesson via modal:
+    const handleAddLessonSubmit = async () => {
+        if (!newLessonTitle) return;
         const { data, error } = await supabase
             .from('Lessons')
             .insert([{ 
                 title: newLessonTitle, 
-                topic_id: initialData.topic.id 
+                topicId: initialData.topic.id 
             }])
             .select();
 
@@ -29,10 +49,55 @@ export default function TopicClient({ initialData }) {
             console.error('Error adding lesson:', error);
         } else {
             setLessons([...lessons, data[0]]);
+            setModalType(null);
         }
     };
 
-    const deleteLesson = async (lessonId) => {
+    // New handler for adding Assignment via modal:
+    const handleAddAssignmentSubmit = async () => {
+        if (!newAssignmentTitle || !newAssignmentDueDate) return;
+        // Get the current user to satisfy the row-level security policy (auth.uid() = uid)
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return console.error("User is not authenticated");
+
+        const { data, error } = await supabase
+            .from('Assignments')
+            .insert([{ 
+                title: newAssignmentTitle, 
+                date: newAssignmentDueDate,
+                topicId: initialData.topic.id,
+                uid: user.id, // added uid to satisfy the RLS policy
+            }])
+            .select();
+
+        if (error) {
+            console.error('Error adding assignment:', error);
+        } else {
+            setAssignments([...assignments, data[0]]);
+            setModalType(null);
+        }
+    };
+
+    // Modal-based functions for edit and delete actions
+    const handleEditSubmit = async (lessonId) => {
+        if (!editTitle) return;
+        const { error } = await supabase
+            .from('Lessons')
+            .update({ title: editTitle })
+            .eq('id', lessonId);
+
+        if (error) {
+            console.error('Error updating lesson title:', error);
+        } else {
+            setLessons(lessons.map(lesson =>
+                lesson.id === lessonId ? { ...lesson, title: editTitle } : lesson
+            ));
+            setModalType(null);
+            setSelectedLesson(null);
+        }
+    };
+
+    const handleDeleteConfirm = async (lessonId) => {
         const { error } = await supabase
             .from('Lessons')
             .delete()
@@ -42,28 +107,28 @@ export default function TopicClient({ initialData }) {
             console.error('Error deleting lesson:', error);
         } else {
             setLessons(lessons.filter(lesson => lesson.id !== lessonId));
+            setModalType(null);
+            setSelectedLesson(null);
         }
     };
 
-    const updateLessonTitle = async (lessonId, newTitle) => {
-        if (!newTitle) return;
-
+    const handleInlineAssignmentStatusChange = async (assignment, newStatus) => {
         const { error } = await supabase
-            .from('Lessons')
-            .update({ title: newTitle })
-            .eq('id', lessonId);
+            .from('Assignments')
+            .update({ status: newStatus })
+            .eq('id', assignment.id);
 
         if (error) {
-            console.error('Error updating lesson title:', error);
+            console.error('Error updating assignment status:', error);
         } else {
-            setLessons(lessons.map(lesson =>
-                lesson.id === lessonId ? { ...lesson, title: newTitle } : lesson
+            setAssignments(assignments.map(a =>
+                a.id === assignment.id ? { ...a, status: newStatus } : a
             ));
         }
     };
 
     return (
-        <div className="p-6 relative">
+        <div className="mx-auto p-4 sm:p-6 relative">
             <ProfileLink />
             <div className="mb-6">
                 <Link href="../../../" className="hover:underline">
@@ -77,93 +142,244 @@ export default function TopicClient({ initialData }) {
                 <span className="font-bold"> {initialData.topicTitle}</span>
             </div>
 
-            <div className="flex items-center">
-                <h1 className="text-4xl font-bold m-4 mb-6 ml-0 align-middle text-center">
-                    {initialData.topicTitle} Notes
+            <div className="flex mb-6 items-center">
+                <h1 className="text-3xl font-bold w-fit sm:w-auto">
+                    {initialData.topicTitle}
                 </h1>
-                <button
-                    onClick={addLesson}
-                    className="text-xl text-gray-500 bold hover:text-gray-700"
-                >
-                    <AiOutlinePlus className="text-2xl"/>
-                </button>
+
             </div>
 
             {/* Study Tools Section */}
-            <div className="mb-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
+            <div className="mb-8">
+                <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 relative">
                     <h2 className="text-2xl font-semibold mb-4">Practice Questions</h2>
-                    <PracticeQuestionsList examId={initialData.topic.id} />
-                </div>
-
-                <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 className="text-2xl font-semibold">Flashcards</h2>
-                        <Link 
-                            href={`/flashcards?topicId=${initialData.topic.id}`}
-                            className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                        >
-                            <PiCardsFill className="text-xl" />
-                            <span>Study Now</span>
-                        </Link>
-                    </div>
-                    <p className="text-gray-600">
-                        Review key concepts and test your knowledge with interactive flashcards
-                    </p>
+                    <Link 
+                        href={`/flashcards?topicId=${initialData.topic.id}`}
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors lg:absolute lg:right-4 lg:top-4 mb-2"
+                    >
+                        <PiCardsFill className="text-xl" />
+                        <span>Study Now</span>
+                    </Link>
+                    <PracticeQuestionsList examId={initialData.topic.id} />                        
                 </div>
             </div>
 
             {/* Lessons Section */}
             <div>
-                <h2 className="text-2xl font-semibold mb-4">Lessons</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="flex items-center mb-4">
+                    <h2 className="text-2xl font-semibold">Lessons</h2>
+                    {/* Updated + button for adding a Lesson */}
+                    <button
+                        onClick={() => {
+                            setModalType("addLesson");
+                            setNewLessonTitle("");
+                        }}
+                        className="text-xl text-gray-500 hover:text-gray-700 ml-2"
+                    >
+                        <AiOutlinePlus className="text-2xl" />
+                    </button> 
+                </div>
+
+                <div className="flex gap-4 flex-wrap">
                     {lessons.map((lesson) => (
-                        <div
+                        <Card
                             key={lesson.id}
-                            className="p-4 border border-gray-300 rounded shadow-sm flex flex-col"
+                            className="p-4 relative group flex items-center justify-between w-full"
                         >
-                            <input
-                                className="text-lg font-medium mb-2 p-2"
-                                value={lesson.title}
-                                onChange={(e) => updateLessonTitle(lesson.id, e.target.value)}
-                            />
-                            <div className="mt-auto flex justify-between items-center">
-                                <Link
-                                    href={`${initialData.topicTitle}/notes/${lesson.id}`}
-                                    className="font-bold underline"
-                                >
-                                    Open Notes
-                                </Link>
+                            <Link
+                                href={`${initialData.topicTitle}/notes/${lesson.id}`}
+                                className="text-lg font-medium"
+                            >
+                                {lesson.title}
+                            </Link>
+                            <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-2">
                                 <button
-                                    onClick={() => deleteLesson(lesson.id)}
-                                    className="p-2 border rounded-lg border-gray-500"
+                                    onClick={() => {
+                                        setSelectedLesson(lesson);
+                                        setEditTitle(lesson.title);
+                                        setModalType("edit");
+                                    }}
+                                    className="p-2 text-gray-950"
                                 >
-                                    Delete
+                                    <CiEdit />
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setSelectedLesson(lesson);
+                                        setModalType("delete");
+                                    }}
+                                    className="p-2 text-red-700 rounded"
+                                >
+                                    <RiDeleteBin5Line />
                                 </button>
                             </div>
-                        </div>
+                        </Card>
                     ))}
                 </div>
             </div>
 
             {/* Assignments Section */}
             <div className="mt-8">
-                <h2 className="text-2xl font-semibold mb-4">Assignments</h2>
+                <div className="flex items-center mb-4">
+                    <h2 className="text-2xl font-semibold mr-2">Assignments</h2>
+                    {/* New + button for adding an Assignment */}
+                    <button 
+                        onClick={() => {
+                            setModalType("addAssignment");
+                            setNewAssignmentTitle("");
+                            setNewAssignmentDueDate("");
+                        }} 
+                        className="text-xl text-gray-500 hover:text-gray-700"
+                    >
+                        <AiOutlinePlus className="text-2xl" />
+                    </button>
+                </div>
                 {assignments.length > 0 ? (
                     <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {assignments.map(assignment => (
-                            <li key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm">
+                            <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm">
                                 <span className="font-medium">{assignment.title}</span>
-                                <span className="text-sm text-gray-500 block">
-                                    {assignment.date}
-                                </span>
-                            </li>
+                                <span className="text-sm text-gray-500 block">{assignment.date}</span>
+                                <div className="mt-2">
+                                    <select
+                                        value={assignment.status ?? 0}
+                                        onChange={(e) => handleInlineAssignmentStatusChange(assignment, Number(e.target.value))}
+                                        className={`text-sm border border-gray-300 p-1 rounded ${
+                                            (assignment.status ?? 0) === 0 ? "bg-gray-500" : (assignment.status ?? 0) === 1 ? "bg-blue-500" : "bg-green-500"
+                                        }`}
+                                    >
+                                        <option value={0} className="bg-gray-500">Not Started</option>
+                                        <option value={1} className="bg-blue-500">In Progress</option>
+                                        <option value={2} className="bg-green-500">Finished</option>
+                                    </select>
+                                </div>
+                            </Card>
                         ))}
                     </ul>
                 ) : (
                     <p>No assignments found.</p>
                 )}
             </div>
+
+            {/* Modal for Editing Lesson */}
+            {modalType === "edit" && selectedLesson && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Edit Lesson Name</h2>
+                        <input
+                            type="text"
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                            placeholder="Enter new lesson name"
+                        />
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button 
+                                onClick={() => handleEditSubmit(selectedLesson.id)}
+                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal for Confirming Deletion */}
+            {modalType === "delete" && selectedLesson && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Confirm Delete</h2>
+                        <p className="mb-4">Are you sure you want to delete the lesson "{selectedLesson.title}"?</p>
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => handleDeleteConfirm(selectedLesson.id)}
+                                className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal for Adding Lesson */}
+            {modalType === "addLesson" && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Add Lesson</h2>
+                        <input
+                            type="text"
+                            value={newLessonTitle}
+                            onChange={(e) => setNewLessonTitle(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                            placeholder="Enter lesson name"
+                        />
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleAddLessonSubmit}
+                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal for Adding Assignment */}
+            {modalType === "addAssignment" && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Add Assignment</h2>
+                        <input
+                            type="text"
+                            value={newAssignmentTitle}
+                            onChange={(e) => setNewAssignmentTitle(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                            placeholder="Enter assignment name"
+                        />
+                        <input
+                            type="date"
+                            value={newAssignmentDueDate}
+                            onChange={(e) => setNewAssignmentDueDate(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                        />
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleAddAssignmentSubmit}
+                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 } 

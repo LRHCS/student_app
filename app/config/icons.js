@@ -3,6 +3,12 @@ import { RiFocus2Line } from "react-icons/ri";
 import { AiOutlinePlus } from "react-icons/ai";
 import { PiCardsFill } from "react-icons/pi";
 import { FaGoogle, FaApple } from 'react-icons/fa'
+import { MdOutlineGroupAdd } from 'react-icons/md'
+import { RiMindMap } from "react-icons/ri";
+import { MdNotes } from "react-icons/md";
+import { FaArrowLeftLong } from "react-icons/fa6";
+
+
 
 
 
@@ -11,5 +17,9 @@ export {
   AiOutlinePlus,
   PiCardsFill,
   FaGoogle,
-  FaApple
+  FaApple,
+  MdOutlineGroupAdd,
+  RiMindMap,
+  MdNotes,
+  FaArrowLeftLong
 }; 

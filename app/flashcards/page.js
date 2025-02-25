@@ -4,9 +4,7 @@ import { supabase } from "../utils/supabase/client";
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from "react-icons/md";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-
-import dynamic from 'next/dynamic'
- 
+import { FaArrowLeftLong } from "react-icons/fa6";
 
  
 // Separate the main content into a new component
@@ -20,18 +18,34 @@ function FlashcardContent() {
   const topicId = searchParams.get("topicId");
 
   const handleNext = useCallback(() => {
-    setShowAnswer(false);
-    setCurrentIndex((prev) =>
-      prev === flashcards.length - 1 ? 0 : prev + 1
-    );
-  }, [flashcards.length]);
+    if (showAnswer) {
+      setShowAnswer(false);
+      setTimeout(() => {
+        setCurrentIndex((prev) =>
+          prev === flashcards.length - 1 ? 0 : prev + 1
+        );
+      }, 300);
+    } else {
+      setCurrentIndex((prev) =>
+        prev === flashcards.length - 1 ? 0 : prev + 1
+      );
+    }
+  }, [flashcards.length, showAnswer]);
 
   const handlePrev = useCallback(() => {
-    setShowAnswer(false);
-    setCurrentIndex((prev) =>
-      prev === 0 ? flashcards.length - 1 : prev - 1
-    );
-  }, [flashcards.length]);
+    if (showAnswer) {
+      setShowAnswer(false);
+      setTimeout(() => {
+        setCurrentIndex((prev) =>
+          prev === 0 ? flashcards.length - 1 : prev - 1
+        );
+      }, 300);
+    } else {
+      setCurrentIndex((prev) =>
+        prev === 0 ? flashcards.length - 1 : prev - 1
+      );
+    }
+  }, [flashcards.length, showAnswer]);
 
   useEffect(() => {
     fetchFlashcards();
@@ -95,15 +109,14 @@ function FlashcardContent() {
   };
 
   return (
-    <div>
+    <div className="bg-neutral-900">
       <div className="top-4 left-4 absolute">
-        <Link href="../../.." className="hover:underline font-bold text-white">
-          Dashboard
+        <Link href="../" className="hover:underline font-bold text-white flex items-center gap-2">
+          <FaArrowLeftLong className="text-xl" /> Back
         </Link>
-        <span className="text-white"> / </span>
       </div>
 
-      <div className="min-h-screen bg-gray-600 p-4 flex flex-col items-center justify-center">
+      <div className="min-h-screen  p-4 flex flex-col items-center justify-center">
         {loading ? (
           <div className="text-gray-600">Loading flashcards...</div>
         ) : flashcards.length === 0 ? (
@@ -113,10 +126,10 @@ function FlashcardContent() {
         ) : (
           <div className="w-full ">
             {/* Flashcard container with 3D perspective */}
-            <div className="mb-6 flex justify-center items-center">
+            <div className="mb-6 flex justify-center items-center  ">
               <div
                 onClick={() => setShowAnswer((prev) => !prev)}
-                className="relative w-[30vw] h-[50vh] cursor-pointer transition-transform duration-700"
+                className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
                 style={{ 
                   transformStyle: "preserve-3d",
                   transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
@@ -124,7 +137,7 @@ function FlashcardContent() {
               >
                 {/* Front Side (Question) */}
                 <div
-                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6"
+                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300 rounded-lg"
                   style={{ 
                     backfaceVisibility: "hidden",
                     WebkitBackfaceVisibility: "hidden"
@@ -136,7 +149,7 @@ function FlashcardContent() {
                 </div>
                 {/* Back Side (Answer) */}
                 <div
-                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6"
+                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300 rounded-lg"
                   style={{ 
                     backfaceVisibility: "hidden",
                     WebkitBackfaceVisibility: "hidden",
@@ -178,7 +191,7 @@ function FlashcardContent() {
 export default function FlashcardsPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-gray-600 flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center">
         <div className="text-white text-xl">Loading...</div>
       </div>
     }>

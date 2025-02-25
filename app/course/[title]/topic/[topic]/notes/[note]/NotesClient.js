@@ -28,6 +28,9 @@ import { useDrag } from '../../../../../../contexts/DragContext';
 import MindMap from './components/MindMap';
 import NoteFooter from './components/NoteFooter';
 import LoadingCard from '../../../../../../components/LoadingCard';
+import {  RiMindMap,
+    MdNotes,
+    FaArrowLeftLong} from '../../../../../../config/icons';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -508,19 +511,10 @@ export default function NotesClient({ initialData }) {
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
                 <div className="flex items-center justify-between p-4 border-b border-gray-300">
                     <div>
-                        <Link href="/dashboard" className="hover:underline">
-                            Dashboard
+
+                        <Link href={`/course/${initialData.courseTitle}/topic/${initialData.topicTitle}`} className="hover:underline flex gap-2 items-center">
+                                <FaArrowLeftLong className="text-xl" /> Back
                         </Link>
-                        <span className="mx-2 text-gray-500">/</span>
-                        <Link href={`/course/${initialData.courseTitle}`} className="hover:underline">
-                            {initialData.courseTitle}
-                        </Link>
-                        <span className="mx-2 text-gray-500">/</span>
-                        <Link href={`/course/${initialData.courseTitle}/topic/${initialData.topicTitle}`} className="hover:underline">
-                            {initialData.topicTitle}
-                        </Link>
-                        <span className="mx-2 text-gray-500">/</span>
-                        <span className="font-bold">{title}</span>
                     </div>
                     <div className="flex gap-2">
                         {isSmallScreen && (
@@ -528,7 +522,7 @@ export default function NotesClient({ initialData }) {
                                 onClick={() => setShowMindMap(!showMindMap)}
                                 className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
                             >
-                                {showMindMap ? 'Show Note' : 'Show Mind Map'}
+                                {showMindMap ?   <MdNotes className="text-xl" />:<RiMindMap className="text-xl" />}
                             </button>
                         )}
                         <button

@@ -8,6 +8,7 @@ import { PiExam } from "react-icons/pi";
 import { MdOutlineAssignment } from "react-icons/md";
 import { AiOutlineEdit, AiOutlineDelete } from "react-icons/ai";
 import LoadingCard from "../LoadingCard";
+import Link from "next/link";
 
 const getStatusText = (status) => {
     switch (status) {
@@ -208,7 +209,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     useEffect(() => {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
-
+    
         const updatedAssignments = assignments.map(assignment => {
             const assignmentDate = new Date(assignment.date);
             assignmentDate.setHours(0, 0, 0, 0);
@@ -218,10 +219,24 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             }
             return { ...assignment, isPast: assignmentDate < now };
         });
-
+    
         setAssignments(updatedAssignments);
         setLoading(false);
     }, [initialAssignments]);
+    
+    // NEW: Add this useEffect to mark past exams
+    useEffect(() => {
+        const now = new Date();
+        now.setHours(0, 0, 0, 0);
+    
+        const updatedExams = (exam || []).map((examItem) => {
+            const examDate = new Date(examItem.date);
+            examDate.setHours(0, 0, 0, 0);
+            return { ...examItem, isPast: examDate < now };
+        });
+    
+        setExams(updatedExams);
+    }, [exam]);
 
     // ----------------------------
     // Navigation Functions
@@ -563,19 +578,19 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                             draggable={true}
                                             onDragStart={(e) => handleDragStart(e, item, "exam")}
                                             className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                                ${item.isPast 
+                                            ${item.isPast 
                                                     ? 'bg-gray-100 text-gray-500 border-none' 
                                                     : 'hover:bg-gray-100'} cursor-pointer relative`}
                                             onMouseEnter={() => setHoveredExamId(item.id)}
                                             onMouseLeave={() => setHoveredExamId(null)}
                                         >
-                                            <div 
-                                                onClick={(e) => handleExamClick(e, item.id)}
+                                            <Link 
+                                                href={`/exam/${item.id}`}
                                                 className="flex items-center gap-2 w-full border border-gray-400 rounded-lg p-2"
                                             >
                                                 <PiExam className="text-xl" />
                                                 {item.title}
-                                            </div>
+                                            </Link>
                                             {/* Hover Actions - Only show when this specific item is hovered */}
                                             {hoveredExamId === item.id && (
                                                 <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">

@@ -1,10 +1,9 @@
 import { Inter } from "next/font/google";
 import "./globals.css";
-import PomodoroTimer from "./components/PomodoroTimer";
 import { DarkModeProvider } from "./contexts/DarkModeContext";
-import Header from "./components/Header";
 import { UserProvider } from './contexts/UserContext'
-
+import { TimerProvider } from './context/TimerContext'
+import TimerContainer from "./TimerContainer";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
@@ -12,16 +11,21 @@ export const metadata = {
   description: "A platform for effective studying",
 };
 
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={inter.className}>
         <UserProvider>
           <DarkModeProvider>
-            <main className="">
-              {children}
-            </main>
-            <PomodoroTimer />
+            <TimerProvider>
+              <main className="">
+                {children}
+              </main>
+              {/* PomodoroTimer is now conditionally rendered and will only appear
+                  when a timer has been started and minimized */}
+              <TimerContainer />
+            </TimerProvider>
           </DarkModeProvider>
         </UserProvider>
       </body>

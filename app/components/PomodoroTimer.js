@@ -1,22 +1,40 @@
 "use client"
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from 'next/navigation';
+import { timerState, useTimerContext } from "../context/TimerContext";
+import Header from "./Header";
 
-const PomodoroTimer = ({ initiallyMinimized = true, onStart, startOnSession = false }) => {
-    // Use localStorage to load saved time lengths (simulating Profiles.work_time and Profiles.rest_time)
-    // Also, add a mounted flag to prevent SSR/client hydration mismatches.
+const PomodoroTimer = ({ 
+  initiallyMinimized = true, 
+  onStart, 
+  startOnSession = false,
+  inline = false 
+}) => {
+    const router = useRouter();
+    const timerContext = useTimerContext();
     const [mounted, setMounted] = useState(false);
     const [isMinimized, setIsMinimized] = useState(initiallyMinimized);
+    const updatingRef = useRef(false);
+    const [transitionState, setTransitionState] = useState('normal'); // 'normal', 'transitioning', 'minimized'
+    const [isMobile, setIsMobile] = useState(false);
 
     useEffect(() => {
         setMounted(true);
+        
+        // Check if device is mobile based on screen width
+        const checkMobile = () => {
+            setIsMobile(window.innerWidth < 768); // Standard breakpoint for medium devices
+        };
+        
+        // Initial check
+        checkMobile();
+        
+        // Add resize listener
+        window.addEventListener('resize', checkMobile);
+        
+        // Clean up
+        return () => window.removeEventListener('resize', checkMobile);
     }, []);
-
-    useEffect(() => {
-        // Start timer automatically if startOnSession is true and component is not minimized
-        if (startOnSession && !initiallyMinimized && !isRunning) {
-            handleStart();
-        }
-    }, [startOnSession, initiallyMinimized]);
 
     const [workTime, setWorkTime] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -32,28 +50,66 @@ const PomodoroTimer = ({ initiallyMinimized = true, onStart, startOnSession = fa
         }
         return 5 * 60;
     });
-    const [timeLeft, setTimeLeft] = useState(workTime);
-    const [isRunning, setIsRunning] = useState(false);
-    const [isWorkSession, setIsWorkSession] = useState(true);
-
+    
+    const [localTimeLeft, setLocalTimeLeft] = useState(workTime);
+    
+    // Get values from context if available
+    const timeLeft = timerContext?.timeLeft ?? localTimeLeft;
+    const isRunning = timerContext?.isActive ?? false;
+    const isWorkSession = timerContext?.isWorkSession ?? true;
+    
+    // Sync with context when it changes, but only if we're not updating
     useEffect(() => {
-        let timer;
-        if (isRunning) {
-            timer = setInterval(() => {
-                setTimeLeft((prev) => prev - 1);
-            }, 1000);
+        if (timerContext && !updatingRef.current) {
+            setLocalTimeLeft(timerContext.timeLeft);
         }
-        if (timeLeft === 0) {
-            setTimeLeft(isWorkSession ? breakTime : workTime);
-            setIsWorkSession(!isWorkSession);
+    }, [timerContext?.timeLeft]);
+
+    // Start timer automatically if requested
+    useEffect(() => {
+        if (startOnSession && !initiallyMinimized && !isRunning && mounted) {
+            handleStart();
+        }
+    }, [startOnSession, initiallyMinimized, isRunning, mounted]);
+
+    // Handle session switching when timer reaches zero
+    useEffect(() => {
+        if (timeLeft === 0 && isRunning) {
+            const nextSessionTime = isWorkSession ? breakTime : workTime;
+            
+            if (timerContext) {
+                updatingRef.current = true;
+                timerContext.setIsWorkSession(!isWorkSession);
+                timerContext.setTimeLeft(nextSessionTime);
+                setTimeout(() => {
+                    updatingRef.current = false;
+                }, 0);
+            } else {
+                setLocalTimeLeft(nextSessionTime);
+            }
+            
             // Play sound or show notification when timer ends
             new Audio('/notification.mp3').play().catch(e => console.log('Audio failed to play:', e));
             if (Notification.permission === 'granted') {
                 new Notification(isWorkSession ? 'Break Time!' : 'Back to Work!');
             }
         }
-        return () => clearInterval(timer);
-    }, [isRunning, timeLeft, isWorkSession, workTime, breakTime]);
+    }, [timeLeft, isWorkSession, workTime, breakTime, isRunning]);
+
+    // Trigger transition animation when timer starts
+    useEffect(() => {
+        if (isRunning && inline && transitionState === 'normal') {
+            setTransitionState('transitioning');
+            setTimeout(() => {
+                setTransitionState('minimized');
+            }, 500); // Match this with CSS transition duration
+        } else if (!isRunning && inline && transitionState === 'minimized') {
+            setTransitionState('transitioning');
+            setTimeout(() => {
+                setTransitionState('normal');
+            }, 500);
+        }
+    }, [isRunning, inline, transitionState]);
 
     useEffect(() => {
         if (Notification.permission === 'default') {
@@ -62,111 +118,229 @@ const PomodoroTimer = ({ initiallyMinimized = true, onStart, startOnSession = fa
     }, []);
 
     const adjustTime = (type, amount) => {
+        const newTime = type === "work" 
+            ? Math.max(60, workTime + amount)
+            : Math.max(60, breakTime + amount);
+            
         if (type === "work") {
-            const newWorkTime = Math.max(60, workTime + amount);
-            setWorkTime(newWorkTime);
-            if (isWorkSession) setTimeLeft(newWorkTime);
-            localStorage.setItem('work_time', newWorkTime); // Update Profiles.work_time
+            setWorkTime(newTime);
+            localStorage.setItem('work_time', newTime);
+            if (isWorkSession && !isRunning) {
+                if (timerContext) {
+                    updatingRef.current = true;
+                    timerContext.setTimeLeft(newTime);
+                    setTimeout(() => {
+                        updatingRef.current = false;
+                    }, 0);
+                } else {
+                    setLocalTimeLeft(newTime);
+                }
+            }
         } else {
-            const newBreakTime = Math.max(60, breakTime + amount);
-            setBreakTime(newBreakTime);
-            if (!isWorkSession) setTimeLeft(newBreakTime);
-            localStorage.setItem('rest_time', newBreakTime); // Update Profiles.rest_time
+            setBreakTime(newTime);
+            localStorage.setItem('rest_time', newTime);
+            if (!isWorkSession && !isRunning) {
+                if (timerContext) {
+                    updatingRef.current = true;
+                    timerContext.setTimeLeft(newTime);
+                    setTimeout(() => {
+                        updatingRef.current = false;
+                    }, 0);
+                } else {
+                    setLocalTimeLeft(newTime);
+                }
+            }
         }
     };
 
     const handleStart = () => {
-        setIsRunning(true);
+        if (timerContext) {
+            timerContext.setIsActive(true);
+        }
+        setIsMinimized(true);
         if (onStart) {
             onStart();
         }
     };
 
-    // Don't show the timer on the login page
-    if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+    const handlePause = () => {
+        if (timerContext) {
+            timerContext.setIsActive(false);
+        }
+    };
+
+    const handleReset = () => {
+        const resetTime = isWorkSession ? workTime : breakTime;
+        if (timerContext) {
+            updatingRef.current = true;
+            timerContext.setTimeLeft(resetTime);
+            setTimeout(() => {
+                updatingRef.current = false;
+            }, 0);
+        } else {
+            setLocalTimeLeft(resetTime);
+        }
+    };
+
+    // Don't show the timer on the login page or on mobile devices
+    if (typeof window !== 'undefined' && (window.location.pathname === '/login' || isMobile)) {
         return null;
     }
 
-    return mounted ? (
-        <div className={`${initiallyMinimized ? 'fixed bottom-4 right-4 z-50' : ''} 
-            ${!initiallyMinimized ? 'w-full' : ''}`}>
-            <div className={`bg-white rounded-lg shadow-lg transition-all duration-300 ${
-                isMinimized ? 'w-[130px]' : 'w-[400px]'
+    // Determine what to render based on state
+    if (!mounted) return null;
+
+    // For the Learning Session page with inline timer
+    if (inline) {
+        // If timer is running and we've completed transition, don't show inline
+        if (isRunning && transitionState === 'minimized') {
+            return null;
+        }
+
+        // Show the inline timer (this will also handle transition state)
+        return (
+            <div className={`w-full mb-6 transition-all duration-500 ease-in-out hidden md:block ${
+                transitionState === 'transitioning' ? 
+                'opacity-0 transform scale-75 translate-x-full' : 
+                'opacity-100 transform scale-100'
             }`}>
-                {/* Minimized View */}
-                <div 
-                    className="flex items-center justify-between p-3 cursor-pointer"
-                    onClick={() => setIsMinimized(!isMinimized)}
-                >
-                    <div className="flex items-center space-x-2">
-                        <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-green-500' : 'bg-gray-400'}`} />
-                        <span className="font-mono text-[1.5rem]">
-                            {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
-                            {String(timeLeft % 60).padStart(2, "0")}
-                        </span>
-                    </div>
-                    <button 
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isRunning) {
-                                handleStart();
-                            } else {
-                                setIsRunning(false);
-                            }
-                        }}
-                        className="text-gray-500 hover:text-gray-700"
-                    >
-                        {isRunning ? '⏸️' : '▶️'}
-                    </button>
-                </div>
-
-                {/* Expanded View */}
-                {!isMinimized && (
-                    <div className="p-4 border-t">
-                        <h1 
-                            style={{ fontFamily: "Monoton, cursive" }} 
-                            className="text-2xl text-gray-800 mb-4"
-                        >
-                            {isWorkSession ? "Work Session" : "Break Session"}
-                        </h1>
-                        
-                        <div className="space-y-4">
-                            {["work", "break"].map((type) => (
-                                <div key={type} className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-gray-700">
-                                        {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
-                                    </span>
-                                    <div className="flex space-x-2">
-                                        <button
-                                            onClick={() => adjustTime(type, -60)}
-                                            className="w-6 h-6 flex items-center justify-center bg-gray-200 rounded-full hover:bg-gray-300 focus:outline-none transition"
-                                        >
-                                            -
-                                        </button>
-                                        <button
-                                            onClick={() => adjustTime(type, 60)}
-                                            className="w-6 h-6 flex items-center justify-center bg-gray-200 rounded-full hover:bg-gray-300 focus:outline-none transition"
-                                        >
-                                            +
-                                        </button>
-                                    </div>
+                <div className="text-black rounded-lg shadow-lg p-6 transition-all duration-300 border  flex justify-around items-center">                    
+                    <div className="space-y-4 mb-6">
+                        {["work", "break"].map((type) => (
+                            <div key={type} className="flex items-center justify-between">
+                                <span className="text-sm font-medium ">
+                                    {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
+                                </span>
+                                <div className="flex space-x-2">
+                                    <button
+                                        onClick={() => adjustTime(type, -60)}
+                                        className="w-8 h-8 flex items-center justify-center text-black rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                    >
+                                        -
+                                    </button>
+                                    <button
+                                        onClick={() => adjustTime(type, 60)}
+                                        className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-300 focus:outline-none transition"
+                                    >
+                                        +
+                                    </button>
                                 </div>
-                            ))}
-                        </div>
-
-                        <div className="mt-4 flex justify-end space-x-2">
-                            <button
-                                onClick={() => setTimeLeft(isWorkSession ? workTime : breakTime)}
-                                className="px-3 py-1 text-sm border border-gray-300 rounded-full hover:bg-gray-100 transition"
-                            >
-                                Reset
-                            </button>
-                        </div>
+                            </div>
+                        ))}
                     </div>
-                )}
+
+                    <div className="font-mono text-center text-5xl mb-6 ">
+                        {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
+                        {String(timeLeft % 60).padStart(2, "0")}
+                    </div>
+                    
+                    <div className="flex justify-center space-x-4">
+                        <button
+                            onClick={handleStart}
+                            className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition font-medium"
+                        >
+                            Start {isWorkSession ? "Work" : "Break"} Session
+                        </button>
+                        <button
+                            onClick={handleReset}
+                            className="px-6 py-2 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                        >
+                            Reset
+                        </button>
+                    </div>
+                </div>
             </div>
-        </div>
-    ) : null;
+        );
+    }
+
+    // For the minimized floating timer (only show if running or not inline)
+    if (isRunning || !inline) {
+        return (
+            <div className={`fixed bottom-4 right-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
+                inline && transitionState === 'transitioning' ? 
+                'opacity-0 transform scale-150 -translate-y-16' : 
+                'opacity-100 transform scale-100'
+            }`}>
+                <div className={`rounded-lg shadow-lg transition-all duration-300 ${
+                    isMinimized ? 'w-[130px]' : 'w-[400px]'
+                }`}>
+                    {/* Minimized View */}
+                    <div 
+                        className="flex items-center justify-between p-3 cursor-pointer"
+                        onClick={() => setIsMinimized(!isMinimized)}
+                    >
+                        <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-green-500' : 'bg-gray-400'}`} />
+                            <span className="font-mono text-[1.5rem] ">
+                                {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
+                                {String(timeLeft % 60).padStart(2, "0")}
+                            </span>
+                        </div>
+                        <button 
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isRunning) {
+                                    handleStart();
+                                } else {
+                                    handlePause();
+                                }
+                            }}
+                            className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
+                        >
+                            {isRunning ? '⏸️' : '▶️'}
+                        </button>
+                    </div>
+
+                    {/* Expanded View */}
+                    {!isMinimized && (
+                        <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+                            <h1 
+                                className="text-2xl mb-4 font-bold"
+                            >
+                                {isWorkSession ? "Work Session" : "Break Session"}
+                            </h1>
+                            
+                            <div className="space-y-4">
+                                {["work", "break"].map((type) => (
+                                    <div key={type} className="flex items-center justify-between">
+                                        <span className="text-sm font-medium">
+                                            {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
+                                        </span>
+                                        <div className="flex space-x-2">
+                                            <button
+                                                onClick={() => adjustTime(type, -60)}
+                                                className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                            >
+                                                -
+                                            </button>
+                                            <button
+                                                onClick={() => adjustTime(type, 60)}
+                                                className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                            >
+                                                +
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="mt-4 flex justify-end space-x-2">
+                                <button
+                                    onClick={handleReset}
+                                    className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                                >
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    // If none of the conditions match, don't render anything
+    return null;
 };
 
 export default PomodoroTimer; 

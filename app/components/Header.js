@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import Image from "next/image";
 import { RiFocus2Line } from "../config/icons";
@@ -22,11 +21,11 @@ const Header = () => {
   );
 
   return (
-    <header className="fixed top-0 right-0 z-50 p-4">
-      <div className="flex items-center gap-3">
+    <header className="absolute right-4 top-4 z-50 p-4">
+      <div className="flex items-center gap-3 bg-white">
         <button
           onClick={toggleDarkMode}
-          className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200"
+          className="hidden md:block p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200"
           aria-label="Toggle dark mode"
         >
           {isDarkMode ? <SunIcon /> : <MoonIcon />}
@@ -34,7 +33,7 @@ const Header = () => {
 
         <Link 
           href="/lsession" 
-          className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors duration-200"
+          className="hidden md:block p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors duration-200"
           aria-label="Focus session"
         >
           <RiFocus2Line className="w-5 h-5" />
@@ -42,7 +41,7 @@ const Header = () => {
 
         {user && (
           <div className="flex items-center space-x-4">
-            <span className="text-gray-700">{user.display_name}</span>
+            <span className="hidden md:inline text-gray-700">{user.display_name}</span>
             <div className="relative h-8 w-8">
               <Link href="/user">
                 <Image 

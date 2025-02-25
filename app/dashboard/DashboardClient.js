@@ -16,7 +16,8 @@ import { Head } from "next/head";
 import { createHash } from 'crypto';
 import { useUser } from '../contexts/UserContext';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
-
+import CalendarWrapper from "../components/Calendar/CalendarWrapper";
+import { MdOutlineGroupAdd } from '../config/icons'
 const formatDate = (dateString) => {
     const date = new Date(dateString);
     return date.toLocaleDateString('en-GB', {
@@ -378,7 +379,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         <div className="p-4 relative">
             <div className="flex items-center justify-between">
                 <div className="flex items-center">
-                    <h1 className="text-4xl font-bold m-4 mb-6 align-middle text-center">Courses</h1>
+                    <h1 className="text-3xl font-bold m-4 mb-6 align-middle text-center">Courses</h1>
                     <button onClick={() => setIsAddingCourse(true)} className="p-2 flex items-center justify-center" title="Add Course">
                         <AiOutlinePlus className="text-xl text-gray-500 bold hover:text-gray-700" />
                     </button>
@@ -435,15 +436,15 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             {/* Study Groups Section with Invitations Button */}
             <div className="flex justify-between items-center mt-8">
-                <h2 className="text-4xl font-bold m-4 mb-6">Study Groups</h2>
+                <h2 className="text-3xl font-bold m-4 mb-6">Study Groups</h2>
                 <div className="flex items-center gap-4">
-                    <button
+                <button
                         onClick={() => setShowInvitations(!showInvitations)}
                         className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
                     >
                         <span className="text-sm">
-                            Invitations
-                            {pendingInvitations.length > 0 && (
+                        <MdOutlineGroupAdd />
+                        {pendingInvitations.length > 0 && (
                                 <span className="ml-2 px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-xs">
                                     {pendingInvitations.length}
                                 </span>
@@ -470,8 +471,6 @@ export default function DashboardClient({ initialData, calendarData }) {
                                     {group.title}
                                 </Link>
                                 <p className="text-gray-600 text-sm">{group.description}</p>
-
-
                             </Card>
                         ))
                     ) : (
@@ -567,7 +566,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             <ProfileLink avatarUrl={currentAvatar} />
             <div className="calendar-container">
-                <Calendar 
+                <CalendarWrapper 
                     calendarData={{
                         ...calendarData,
                         assignments: assignments // Use assignments from initialData state

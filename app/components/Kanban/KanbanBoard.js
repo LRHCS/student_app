@@ -169,9 +169,9 @@ const KanbanBoard = ({ data }) => {
                             e.stopPropagation();
                             addNewTask(title, status);
                         }}
-                        className="px-2 py-1 text-sm bg-gray-200 hover:bg-gray-300 rounded-full transition"
+                        className="px-2 py-1 text-xl font-bold hover:bg-gray-300 rounded-full transition"
                     >
-                        + Add {title.slice(0, -1)}
+                        +  
                     </button>
                 </div>
                 <div 
@@ -211,8 +211,12 @@ const KanbanBoard = ({ data }) => {
         });
 
         const sortedTasks = useMemo(() => {
-            const tasksInColumn = tasks.filter((task) => task.status === status.id);
-            
+            const tasksInColumn = tasks.filter((task) => {
+                const dueDate = task.date ? new Date(task.date) : null;
+                // Include task if it doesn't have a due date or if the due date is in the future
+                return task.status === status.id && (!dueDate || dueDate >= new Date());
+            });
+
             const assignments = tasksInColumn
                 .filter(task => task.type === "assignment")
                 .sort((a, b) => new Date(a.date || '9999') - new Date(b.date || '9999'));

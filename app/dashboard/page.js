@@ -44,7 +44,7 @@ export default async function DashboardPage() {
     const calendarData = await loadDashboardData();
     
     return (
-        <div className="min-h-screen  p-8">
+        <div className="min-h-screen">
                 <DashboardClient initialData={initialData} calendarData={calendarData} useFallback={<LoadingCard />} />
         </div>
     )

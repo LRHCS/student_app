@@ -35,6 +35,11 @@ export default function CourseClient({ initialData }) {
     const [newExamData, setNewExamData] = useState({ title: '', date: '', topicId: '' });
     const [newAssignmentData, setNewAssignmentData] = useState({ title: '', date: '', topicId: '' });
 
+    // Filter out Exams and Assignments that are past due
+    const today = new Date().toISOString().split("T")[0];
+    const filteredExams = exams.filter((exam) => exam.date >= today);
+    const filteredAssignments = assignments.filter((assignment) => assignment.date >= today);
+
     const openModal = (mode, topic = null) => {
         setModalMode(mode);
         setCurrentTopic(topic);
@@ -259,17 +264,22 @@ export default function CourseClient({ initialData }) {
 
     return (
         <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+                <div >
+                    <Link href="../../dashboard" className="hover:underline mb-4 inline-block">
+                        Dashboard
+                    </Link>
+                    <span> /</span>
+                    <span className="font-bold"> {initialData.title}</span>
+                </div>
 
-            <Link href="../../dashboard" className="hover:underline mb-4 inline-block">
-                Dashboard
-            </Link>
-            <span> /</span>
-            <span className="font-bold"> {initialData.title}</span>
-            <Header />
+                <Header />
+            </div>
+
 
             <div className="flex items-center">
-                <h1 className="text-4xl font-bold m-4 mb-6 ml-0 align-middle text-center">
-                    {initialData.title} Topics
+                <h1 className="text-3xl font-bold m-4 mb-6 ml-0 align-middle text-center">
+                    {initialData.title} 
                 </h1>
                 <button
                     onClick={() => openModal("add")}
@@ -298,9 +308,10 @@ export default function CourseClient({ initialData }) {
                 ))}
             </ul>
 
-            <div className="flex w-full gap-4">
+            {/* Revised Exams and Assignments Lists Container */}
+            <div className="flex flex-col md:flex-row w-full gap-4">
                 {/* Exams List */}
-                <div className="w-1/2">
+                <div className="w-full md:w-1/2">
                     <div className="flex items-center mb-2">
                         <h2 className="text-2xl font-bold">Exams</h2>
                         <button
@@ -310,20 +321,17 @@ export default function CourseClient({ initialData }) {
                             <AiOutlinePlus className="text-2xl" />
                         </button>
                     </div>
-                    {exams.length > 0 ? (
+                    {filteredExams.length > 0 ? (
                         <ul className="mb-8">
-                            {exams.map((exam) => (
+                            {filteredExams.map((exam) => (
                                 <li key={exam.id} className="p-4 border border-gray-300 rounded mb-4">
                                     <div className="mb-2 flex items-center justify-between">
                                         <Link href={`/exam/${exam.id}`} className="hover:underline font-semibold">
                                             {exam.title}
                                         </Link>
-                                        <input
-                                            type="date"
-                                            value={exam.date}
-                                            onChange={(e) => updateExamDate(exam.id, e.target.value)}
-                                            className="p-1 border rounded text-sm"
-                                        />
+                                        <span className="p-1     text-sm">
+                                            {exam.date}
+                                        </span>
                                     </div>
                                     
                                     {/* Notes/Lessons section */}
@@ -331,7 +339,7 @@ export default function CourseClient({ initialData }) {
                                         <div className="ml-4">
                                             <ul className="space-y-2">
                                                 {examLessons[exam.id].map((lesson) => (
-                                                    <li key={lesson.id} className="flex items-center justify-between border border-gray-300 p-2 rounded-lg">
+                                                    <li key={lesson.id} className="flex items-center justify-between  border-b border-gray-300 p-2 ">
                                                         <Link 
                                                             href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === lesson.topic_id)?.title || '')}/notes/${lesson.id}`}
                                                             className="text-sm hover:underline"
@@ -370,7 +378,7 @@ export default function CourseClient({ initialData }) {
                     )}
                 </div>
 
-                <div className="w-1/2">
+                <div className="w-full md:w-1/2">
                     {/* Assignments List */}
                     <div className="flex items-center mb-2">
                         <h2 className="text-2xl font-bold">Assignments</h2>
@@ -381,9 +389,9 @@ export default function CourseClient({ initialData }) {
                             <AiOutlinePlus className="text-2xl" />
                         </button>
                     </div>
-                    {assignments.length > 0 ? (
+                    {filteredAssignments.length > 0 ? (
                         <ul className="mb-8">
-                            {assignments.map((assignment) => (
+                            {filteredAssignments.map((assignment) => (
                                 <li key={assignment.id} className="p-4 border border-gray-300 rounded mb-4">
                                     <div className="flex items-center justify-between">
                                         <Link href={`/assignment/${assignment.id}`} className="font-semibold hover:underline">
