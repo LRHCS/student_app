@@ -14,4 +14,18 @@ routes = [
 ]
 
 [build.upload]
-format = "service-worker" 
+format = "service-worker"
+
+# Just declare the variables without values
+[vars]
+NEXT_PUBLIC_SUPABASE_URL = ""
+NEXT_PUBLIC_SUPABASE_ANON_KEY = ""
+NEXT_PUBLIC_SITE_URL = ""
+NEXT_PUBLIC_TURNSTILE_SITE_KEY = ""
+
+# Same for build environment
+[build.environment]
+NEXT_PUBLIC_SUPABASE_URL = ""
+NEXT_PUBLIC_SUPABASE_ANON_KEY = ""
+NEXT_PUBLIC_SITE_URL = ""
+NEXT_PUBLIC_TURNSTILE_SITE_KEY = ""
