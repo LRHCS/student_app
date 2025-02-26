@@ -9,8 +9,8 @@ const inter = Inter({ subsets: ["latin"] });
 
 
 export const metadata = {
-  title: "Study",
-  description: "A platform for effective studying",
+  title: "Learnindoo",
+  description: "Learn in Dooo",
 };
 
 
