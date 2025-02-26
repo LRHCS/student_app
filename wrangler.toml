@@ -7,7 +7,6 @@ cwd = "."
 
 [site]
 bucket = ".next/static"
-entry-point = "workers-site"
 
 [env.production]
 routes = [
