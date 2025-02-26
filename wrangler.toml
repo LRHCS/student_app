@@ -8,7 +8,7 @@ command = "npm run build"
 cwd = "."
 
 [site]
-bucket = ".next/server"
+bucket = ".next/static/chuncks"
 
 [env.production]
 routes = [
