@@ -14,6 +14,4 @@ routes = [
 ]
 
 [build.upload]
-format = "modules"
-main = "./worker.js"
-dir = "dist" 
+format = "service-worker" 
