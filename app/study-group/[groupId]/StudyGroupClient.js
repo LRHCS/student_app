@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
-import { AiOutlineSend, AiOutlinePlus, AiOutlineCaretDown, AiOutlineCaretRight, AiOutlineEdit, AiOutlineDelete, AiOutlineMenu, AiOutlineClose } from "react-icons/ai";
+import { AiOutlineSend, AiOutlinePlus, AiOutlineCaretDown, AiOutlineCaretRight, AiOutlineEdit, AiOutlineDelete, AiOutlineMenu, AiOutlineClose, AiOutlineCamera } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import Link from "next/link";
 import AlertModal from "../../components/Modals/AlertModal";
@@ -218,7 +218,7 @@ export default function StudyGroupClient({
         console.error('Error sharing note:', sendError);
         showAlert('Failed to share note', 'error');
       } else {
-        showAlert('Note shared successfully!', 'success');
+
         setMessageText('');
       }
     } catch (error) {
@@ -264,7 +264,7 @@ export default function StudyGroupClient({
         console.error('Error sharing exam:', sendError);
         showAlert('Failed to share exam', 'error');
       } else {
-        showAlert('Exam shared successfully!', 'success');
+
         setMessageText('');
       }
     } catch (error) {
@@ -424,8 +424,8 @@ export default function StudyGroupClient({
          console.error("Error inviting user:", error);
          showAlert("Failed to send invitation.", "error");
       } else {
-         showAlert("Invitation sent!", "success");
-         setInviteEmail("");
+
+        setInviteEmail("");
          setIsInviteOpen(false);
       }
   };
@@ -629,7 +629,6 @@ export default function StudyGroupClient({
       setOrderedFolders(prev => [...prev, data[0].id]);
       setNewFolderName("");
       setIsCreatingFolder(false);
-      showAlert("Folder created successfully", "success");
     } catch (error) {
       console.error("Error creating folder:", error);
       showAlert("Failed to create folder. Please try again.", "error");
@@ -689,7 +688,6 @@ export default function StudyGroupClient({
           setChannels(prev => prev.map(ch => 
             ch.folder_id === folderId ? { ...ch, folder_id: null } : ch
           ));
-          showAlert("Folder deleted successfully", "success");
         } catch (error) {
           console.error("Error deleting folder:", error);
           showAlert("Failed to delete folder.", "error");
@@ -719,7 +717,7 @@ export default function StudyGroupClient({
           setFolders(prev => prev.map(f => 
             f.id === folder.id ? { ...f, name: newName } : f
           ));
-          showAlert("Folder name updated successfully", "success");
+
         } catch (error) {
           console.error("Error updating folder:", error);
           showAlert("Failed to update folder name.", "error");
@@ -749,7 +747,7 @@ export default function StudyGroupClient({
           setChannels(prev => prev.map(ch => 
             ch.id === channel.id ? { ...ch, title: newTitle } : ch
           ));
-          showAlert("Channel name updated successfully", "success");
+
         } catch (error) {
           console.error("Error updating channel:", error);
           showAlert("Failed to update channel name.", "error");
@@ -778,7 +776,7 @@ export default function StudyGroupClient({
           if (selectedChannel?.id === channelId) {
             setSelectedChannel(null);
           }
-          showAlert("Channel deleted successfully", "success");
+
         } catch (error) {
           console.error("Error deleting channel:", error);
           showAlert("Failed to delete channel.", "error");
@@ -794,27 +792,50 @@ export default function StudyGroupClient({
 
   const renderMessage = (message) => {
     const sender = members.find((m) => m.user_id === message.user_id);
+    const messageDate = new Date(message.created_at);
+    const prevMessage = messages[messages.indexOf(message) - 1];
+    const showTimestamp = shouldShowTimestamp(message, prevMessage);
     
     return (
-      <div key={message.id} className="mb-3">
+      <div key={`message-${message.id}`} className="mb-3">
+        {showTimestamp && (
+          <div className="flex justify-center mb-2">
+            <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+              {formatMessageDate(messageDate)}
+            </span>
+          </div>
+        )}
         <div className="flex items-start gap-2">
           <div className="w-12 h-12 relative">
-          <Image
-            src={sender?.avatar || "/default-avatar.png"}
-            alt="avatar"
-            fill = "true"
-            className="rounded-full mt-1"
-          />
+            <Image
+              src={sender?.avatar || "/default-avatar.png"}
+              alt="avatar"
+              fill
+              sizes="(max-width: 48px) 100vw, 48px"
+              className="rounded-full mt-1"
+            />
           </div>
 
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-gray-600">{message.username}</span>
+              <span className="font-bold text-gray-600">{sender?.display_name || message.username}</span>
               <span className="text-xs text-gray-400">
-                {new Date(message.created_at).toLocaleString()}
+                {messageDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
-            {(message.type === 'shared_note' || message.type === 'shared_exam') && (
+            {message.type === 'image' ? (
+              <div className="mt-2 max-w-md relative">
+                <Image
+                  src={message.message}
+                  alt="Shared image"
+                  width={400}
+                  height={300}
+                  sizes="(max-width: 400px) 100vw, 400px"
+                  className="rounded-lg object-contain"
+                  unoptimized={true}
+                />
+              </div>
+            ) : message.type === 'shared_note' || message.type === 'shared_exam' ? (
               <div className="mt-2 p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <div className="flex items-center justify-between mb-2">
                   {message.metadata?.noteUrl || message.metadata?.examUrl ? (
@@ -827,14 +848,101 @@ export default function StudyGroupClient({
                   ) : null}
                 </div>
               </div>
-            )}
-            {message.type === 'text' && (
-              <p className="ml-2">{message.message}</p>
+            ) : (
+              <div className="mt-1 text-sm text-gray-900">
+                {message.message}
+              </div>
             )}
           </div>
         </div>
       </div>
     );
+  };
+
+  const shouldShowTimestamp = (currentMessage, prevMessage) => {
+    if (!prevMessage) return true;
+    
+    const currentDate = new Date(currentMessage.created_at);
+    const prevDate = new Date(prevMessage.created_at);
+    
+    return (
+      currentDate.getHours() !== prevDate.getHours() ||
+      currentDate.getDate() !== prevDate.getDate() ||
+      currentDate.getMonth() !== prevDate.getMonth() ||
+      currentDate.getFullYear() !== prevDate.getFullYear()
+    );
+  };
+
+  const formatMessageDate = (date) => {
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    
+    if (date.toDateString() === today.toDateString()) {
+      return 'Today ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } else if (date.toDateString() === yesterday.toDateString()) {
+      return 'Yesterday ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } else {
+      return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+    if (file.size > MAX_FILE_SIZE) {
+      showAlert("Image size should be less than 5MB", "error");
+      return;
+    }
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      showAlert("Only JPEG, PNG and GIF images are allowed", "error");
+      return;
+    }
+
+    const filePath = `${currentUser.id}/${Date.now()}_${file.name}`;
+    
+    try {
+      showAlert("Uploading image...", "info");
+
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('file')
+        .upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: false,
+        });
+        
+      if (uploadError) {
+        console.error('Error uploading file:', uploadError);
+        return;
+      }
+      
+      const { data: { publicUrl } } = supabase.storage
+        .from('file')
+        .getPublicUrl(filePath);
+        
+      const messageData = {
+        channel_id: selectedChannel.id,
+        user_id: currentUser.id,
+        username: currentUser.email,
+        message: publicUrl,
+        type: 'image'
+      };
+      
+      const { error: messageError } = await supabase
+        .from("GroupMessages")
+        .insert([messageData]);
+        
+      if (messageError) throw messageError;
+      
+
+    } catch (error) {
+      console.error("Error uploading image:", error);
+      showAlert("Failed to upload image. Please try again.", "error");
+    }
   };
 
   useEffect(() => {
@@ -1173,7 +1281,16 @@ export default function StudyGroupClient({
               </div>
               <div className="p-4 border-t relative">
                 <form onSubmit={handleSendMessage} className="flex gap-2">
-                  <div className="flex-1 relative">
+                  <div className="flex-1 relative flex gap-2">
+                    <label className="cursor-pointer p-2 hover:bg-gray-100 rounded-full">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className="hidden"
+                      />
+                      <AiOutlineCamera size={20} className="text-gray-600" />
+                    </label>
                     <input
                       type="text"
                       value={messageText}

@@ -101,7 +101,7 @@ export default function PracticeQuestionsList({ examId }) {
                         ))
                     ) : (
                         <div className="text-gray-500 text-center py-4">
-                            No practice questions available. Add questions in your lesson notes.
+                            No practice questions available.Create a Lesson. Add questions in your lesson.
                         </div>
                     )}
                 </div>

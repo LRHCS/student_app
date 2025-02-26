@@ -1,0 +1,42 @@
+{
+  "name": "Study Dashboard",
+  "short_name": "StudyApp",
+  "description": "Your personal study companion",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "screenshots": [    
+    {
+      "src": "/icons/icon-512x512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpg",
+      "label": "Application"
+      },
+      {
+        "src": "/icons/icon-512x512.jpg",
+        "sizes": "512x512",
+        "type": "image/jpg",
+        "form_factor": "wide",
+        "label": "Application"
+        }
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-128x128.jpg",
+      "sizes": "128x128",
+      "type": "image/jpg"
+    },
+    {
+      "src": "/icons/icon-512x512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpg"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+  
+} 
