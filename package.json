@@ -9,7 +9,6 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@cloudflare/wrangler": "^1.21.0",
     "@codemirror/lang-javascript": "^6.2.2",
     "@marsidev/react-turnstile": "^1.1.0",
     "@supabase/auth-helpers-nextjs": "^0.10.0",
