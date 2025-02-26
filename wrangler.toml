@@ -1,12 +1,14 @@
 name = "learnindoo"
 compatibility_date = "2024-01-01"
+main = ".next/standalone/server.js"
+
 
 [build]
 command = "npm run build"
 cwd = "."
 
 [site]
-bucket = ".next/static"
+bucket = ".next/server"
 
 [env.production]
 routes = [
@@ -14,7 +16,11 @@ routes = [
 ]
 
 [build.upload]
-format = "service-worker"
+format = "modules"
+
+compatibility_flags = [ "nodejs_compat" ]
+compatibility_date = "2024-09-23"
+
 
 # Just declare the variables without values
 [vars]
