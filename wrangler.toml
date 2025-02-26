@@ -18,8 +18,9 @@ routes = [
 [build.upload]
 format = "modules"
 
-compatibility_flags = [ "nodejs_compat" ]
-compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat_v2"]
+compatibility_date = "2025-02-26"
+nodejs_compat = true
 
 
 # Just declare the variables without values
