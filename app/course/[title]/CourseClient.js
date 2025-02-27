@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card } from "../../UI";
 import { CiEdit } from "react-icons/ci";
@@ -7,7 +7,7 @@ import { RiDeleteBin5Line } from "react-icons/ri";
 import { AiOutlinePlus } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import Header from "../../components/Header";
-
+import { useUser } from "../../contexts/UserContext";
 // Helper function for status text
 const getStatusText = (status) => {
     switch (status) {
@@ -34,11 +34,35 @@ export default function CourseClient({ initialData }) {
     const [newTopicTitle, setNewTopicTitle] = useState("");
     const [newExamData, setNewExamData] = useState({ title: '', date: '', topicId: '' });
     const [newAssignmentData, setNewAssignmentData] = useState({ title: '', date: '', topicId: '' });
+    const {user: currentUser} = useUser();
+    const [isLoading, setIsLoading] = useState(true);
+    const [isAddingNote, setIsAddingNote] = useState(false);
 
-    // Filter out Exams and Assignments that are past due
+    // Add a useEffect to check user authentication
+    useEffect(() => {
+        if (currentUser !== undefined) {
+            setIsLoading(false);
+        }
+    }, [currentUser]);
+
+    // Add console.log to debug the initial data
+    useEffect(() => {
+        console.log("Initial Data:", initialData);
+        console.log("Exams:", exams);
+        console.log("Assignments:", assignments);
+    }, [initialData, exams, assignments]);
+
+    // Modify the filtering logic to handle undefined dates
     const today = new Date().toISOString().split("T")[0];
-    const filteredExams = exams.filter((exam) => exam.date >= today);
-    const filteredAssignments = assignments.filter((assignment) => assignment.date >= today);
+    const filteredExams = exams?.filter((exam) => {
+        if (!exam.date) return true;
+        return new Date(exam.date) >= new Date(today);
+    }) || [];
+    
+    const filteredAssignments = assignments?.filter((assignment) => {
+        if (!assignment.date) return true;
+        return new Date(assignment.date) >= new Date(today);
+    }) || [];
 
     const openModal = (mode, topic = null) => {
         setModalMode(mode);
@@ -70,10 +94,30 @@ export default function CourseClient({ initialData }) {
     };
 
     const addTopic = async () => {
-        if (newTopicTitle && courseId) {
+        console.log("Adding topic, current user:", currentUser.id);
+        if (isLoading) {
+            console.log("Loading user data...");
+            return;
+        }
+
+        if (!currentUser?.id) {
+            console.error("No user logged in. User state:", currentUser.id);
+            return;
+        }
+
+        if (!newTopicTitle || !courseId) {
+            console.error("Missing required fields");
+            return;
+        }
+
+        try {
             const { data, error } = await supabase
                 .from("Topics")
-                .insert([{ title: newTopicTitle, course_id: courseId }])
+                .insert([{ 
+                    title: newTopicTitle, 
+                    course_id: courseId, 
+                    uid: currentUser.id,
+                }])
                 .select();
 
             if (error) {
@@ -81,7 +125,12 @@ export default function CourseClient({ initialData }) {
                 return;
             }
 
-            setTopics([...topics, data[0]]);
+            if (data && data[0]) {
+                setTopics([...topics, data[0]]);
+                setNewTopicTitle("");
+            }
+        } catch (error) {
+            console.error("Error adding topic:", error);
         }
     };
 
@@ -128,7 +177,9 @@ export default function CourseClient({ initialData }) {
                 .insert([{
                     title: newExamData.title,
                     date: newExamData.date,
-                    topicId: newExamData.topicId
+                    topicId: newExamData.topicId,
+                    uid: currentUser.id,
+
                 }])
                 .select();
 
@@ -150,6 +201,7 @@ export default function CourseClient({ initialData }) {
                     title: newAssignmentData.title,
                     date: newAssignmentData.date,
                     topicId: newAssignmentData.topicId,
+                    uid: currentUser.id,
                     status: 0
                 }])
                 .select();
@@ -262,6 +314,44 @@ export default function CourseClient({ initialData }) {
         ));
     };
 
+    const addNote = async (examId, topicId, noteData) => {
+        try {
+            const { data, error } = await supabase
+                .from("Lessons")
+                .insert([{
+                    title: noteData.title,
+                    content: noteData.content,
+                    exam_id: examId,
+                    topic_id: topicId,
+                    status: 0,
+                    uid: currentUser.id
+                }])
+                .select();
+
+            if (error) throw error;
+
+            // Update the examLessons state
+            setExamLessons(prev => ({
+                ...prev,
+                [examId]: [...(prev[examId] || []), data[0]]
+            }));
+
+            return data[0];
+        } catch (error) {
+            console.error("Error adding note:", error);
+            throw error;
+        }
+    };
+
+    // Add loading state to UI
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center min-h-screen">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
+            </div>
+        );
+    }
+
     return (
         <div className="p-4 relative">
             <div className="flex items-center justify-between">
@@ -321,61 +411,88 @@ export default function CourseClient({ initialData }) {
                             <AiOutlinePlus className="text-2xl" />
                         </button>
                     </div>
-                    {filteredExams.length > 0 ? (
-                        <ul className="mb-8">
-                            {filteredExams.map((exam) => (
-                                <li key={exam.id} className="p-4 border border-gray-300 rounded mb-4">
-                                    <div className="mb-2 flex items-center justify-between">
-                                        <Link href={`/exam/${exam.id}`} className="hover:underline font-semibold">
-                                            {exam.title}
-                                        </Link>
-                                        <span className="p-1     text-sm">
-                                            {exam.date}
-                                        </span>
+                    <div className="space-y-4">
+                        {filteredExams.length > 0 ? (
+                            filteredExams.map((exam) => (
+                                <div key={exam.id} className="p-4 hover:shadow-lg transition-shadow duration-200 border border-gray-200 rounded-md">
+                                    <div className="flex items-center justify-between mb-3">
+                                        <div className="space-y-1">
+                                            <Link 
+                                                href={`/exam/${exam.id}`} 
+                                                className="text-lg font-semibold hover:text-blue-600 transition-colors duration-200"
+                                            >
+                                                {exam.title}
+                                            </Link>
+                                            <p className="text-sm text-gray-600">
+                                                Due: {new Date(exam.date).toLocaleDateString('en-US', {
+                                                    weekday: 'long',
+                                                    year: 'numeric',
+                                                    month: 'long',
+                                                    day: 'numeric'
+                                                })}
+                                            </p>
+                                        </div>
+
                                     </div>
                                     
-                                    {/* Notes/Lessons section */}
+                                    {/* Notes/Lessons section header with add button */}
+                                    <div className="flex items-center justify-between mt-4 mb-2">
+                                        <h3 className="text-sm font-medium text-gray-700">Study Notes</h3>
+                                        <Link 
+                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topicId)?.title || '')}/notes/new?examId=${exam.id}`}
+                                            className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200"
+                                        >
+                                            <AiOutlinePlus className="w-4 h-4" />
+                                            Add Note
+                                        </Link>
+                                    </div>
+                                    
+                                    {/* Notes/Lessons list */}
                                     {examLessons[exam.id]?.length > 0 ? (
-                                        <div className="ml-4">
-                                            <ul className="space-y-2">
-                                                {examLessons[exam.id].map((lesson) => (
-                                                    <li key={lesson.id} className="flex items-center justify-between  border-b border-gray-300 p-2 ">
-                                                        <Link 
-                                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === lesson.topic_id)?.title || '')}/notes/${lesson.id}`}
-                                                            className="text-sm hover:underline"
+                                        <div className="space-y-2">
+                                            {examLessons[exam.id].map((lesson) => (
+                                                <div 
+                                                    key={lesson.id} 
+                                                    className="flex items-center justify-between p-3 bg-gray-50 rounded-md hover:bg-gray-100 transition-colors duration-200"
+                                                >
+                                                    <Link 
+                                                        href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === lesson.topic_id)?.title || '')}/notes/${lesson.id}`}
+                                                        className="text-sm hover:text-blue-600 transition-colors duration-200 flex-1"
+                                                    >
+                                                        {lesson.title}
+                                                    </Link>
+                                                    <div className="flex items-center gap-3">
+                                                        <select
+                                                            value={lesson.status || 0}
+                                                            onChange={(e) => updateLessonStatus(lesson.id, Number(e.target.value))}
+                                                            className={`text-sm px-2 py-1 rounded-md transition-colors duration-200 ${getStatusText(lesson.status).color} border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none`}
                                                         >
-                                                            {lesson.title}
-                                                        </Link>
-                                                        <div className="flex items-center">
-                                                            <select
-                                                                value={lesson.status || 0}
-                                                                onChange={(e) => updateLessonStatus(lesson.id, Number(e.target.value))}
-                                                                className={`text-sm p-1 rounded ${getStatusText(lesson.status).color}`}
-                                                            >
-                                                                <option className="bg-gray-200" value={0}>Not Started</option>
-                                                                <option className="bg-yellow-200" value={1}>In Progress</option>
-                                                                <option className="bg-green-200" value={2}>Completed</option>
-                                                            </select>
-                                                            <button
-                                                                onClick={() => deleteLesson(lesson.id)}
-                                                                className="p-1 ml-2 text-red-700"
-                                                            >
-                                                                <RiDeleteBin5Line />
-                                                            </button>
-                                                        </div>
-                                                    </li>
-                                                ))}
-                                            </ul>
+                                                            <option value={0}>Not Started</option>
+                                                            <option value={1}>In Progress</option>
+                                                            <option value={2}>Completed</option>
+                                                        </select>
+                                                        <button
+                                                            onClick={() => deleteLesson(lesson.id)}
+                                                            className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
+                                                            aria-label="Delete lesson"
+                                                        >
+                                                            <RiDeleteBin5Line className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     ) : (
-                                        <p className="text-sm text-gray-500 ml-4">No notes available</p>
+                                        <p className="text-sm text-gray-500 italic">No notes available</p>
                                     )}
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="mb-8">No exams found for this course.</p>
-                    )}
+                                </div>
+                            ))
+                        ) : (
+                            <div className="text-center py-8 bg-gray-50 rounded-lg">
+                                <p className="text-gray-500">No exams found for this course.</p>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 <div className="w-full md:w-1/2">
@@ -389,27 +506,43 @@ export default function CourseClient({ initialData }) {
                             <AiOutlinePlus className="text-2xl" />
                         </button>
                     </div>
-                    {filteredAssignments.length > 0 ? (
-                        <ul className="mb-8">
-                            {filteredAssignments.map((assignment) => (
-                                <li key={assignment.id} className="p-4 border border-gray-300 rounded mb-4">
+                    <div className="space-y-4">
+                        {filteredAssignments.length > 0 ? (
+                            filteredAssignments.map((assignment) => (
+                                <div key={assignment.id} className="p-4 hover:shadow-lg transition-shadow duration-200 border border-gray-200 rounded-md">
                                     <div className="flex items-center justify-between">
-                                        <Link href={`/assignment/${assignment.id}`} className="font-semibold hover:underline">
+                                        <Link href={`/assignment/${assignment.id}`} className="text-lg font-semibold hover:text-blue-600">
                                             {assignment.title}
                                         </Link>
-                                        <input
-                                            type="date"
-                                            value={assignment.date}
-                                            onChange={(e) => updateAssignmentDate(assignment.id, e.target.value)}
-                                            className="p-1 border rounded text-sm"
-                                        />
+                                        <div className="flex items-center gap-4">
+                                            <select
+                                                value={assignment.status || 0}
+                                                onChange={(e) => updateAssignmentStatus(assignment.id, Number(e.target.value))}
+                                                className={`text-sm p-2 rounded ${getStatusText(assignment.status).color}`}
+                                            >
+                                                <option value={0}>Not Started</option>
+                                                <option value={1}>In Progress</option>
+                                                <option value={2}>Completed</option>
+                                            </select>
+
+                                            <p className="text-sm text-gray-600">
+                                                {new Date(assignment.date).toLocaleDateString('en-US', {
+                                                    weekday: 'long',
+                                                    year: 'numeric',
+                                                    month: 'long',
+                                                    day: 'numeric'
+                                                })}
+                                            </p>
+                                        </div>
                                     </div>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="mb-8">No assignments found for this course.</p>
-                    )}
+                                </div>
+                            ))
+                        ) : (
+                            <div className="text-center py-8 bg-gray-50 rounded-lg">
+                                <p className="text-gray-500">No assignments found for this course.</p>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
 

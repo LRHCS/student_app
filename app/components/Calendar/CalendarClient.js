@@ -173,6 +173,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         const data = e.dataTransfer.getData("application/json");
         if (data) {
             const { id, type } = JSON.parse(data);
+            
             if (type === "exam") {
                 const { error, data: updatedExam } = await supabase
                     .from("Exams")
@@ -181,25 +182,40 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                     .eq("uid", userId)
                     .select()
                     .single();
+
                 if (!error && updatedExam) {
                     setExams((prev) => prev.map((exam) => (exam.id === id ? updatedExam : exam)));
                 } else {
                     console.error("Error updating exam date:", error);
                 }
             } else if (type === "assignment") {
-                const { error, data: updatedAssignment } = await supabase
+                // First update the assignment
+                const { error: updateError } = await supabase
                     .from("Assignments")
                     .update({ date: dropDate })
                     .eq("id", id)
-                    .eq("uid", userId)
-                    .select()
-                    .single();
-                if (!error && updatedAssignment) {
-                    setAssignments((prev) =>
-                        prev.map((assignment) => (assignment.id === id ? updatedAssignment : assignment))
-                    );
+                    .eq("uid", userId);
+
+                if (!updateError) {
+                    // Then fetch the updated assignment
+                    const { data: updatedAssignment, error: fetchError } = await supabase
+                        .from("Assignments")
+                        .select("*")
+                        .eq("id", id)
+                        .eq("uid", userId)
+                        .single();
+
+                    if (!fetchError && updatedAssignment) {
+                        setAssignments((prev) =>
+                            prev.map((assignment) => 
+                                assignment.id === id ? updatedAssignment : assignment
+                            )
+                        );
+                    } else {
+                        console.error("Error fetching updated assignment:", fetchError);
+                    }
                 } else {
-                    console.error("Error updating assignment date:", error);
+                    console.error("Error updating assignment date:", updateError);
                 }
             }
         }
@@ -626,7 +642,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                             className={`flex flex-col gap-1 mt-1 p-1 text-sm rounded-lg 
                                                 ${item.isPast 
                                                     ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+                                                    : 'hover:bg-gray-100'} cursor-move relative`}
                                             onMouseEnter={() => setHoveredAssignmentId(item.id)}
                                             onMouseLeave={() => setHoveredAssignmentId(null)}
                                         >
@@ -662,7 +678,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                                         </div>
                                                     )}
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                                     <select
                                                         value={item.status || 0}
                                                         onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}

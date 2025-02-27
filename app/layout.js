@@ -2,7 +2,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { DarkModeProvider } from "./contexts/DarkModeContext";
 import { UserProvider } from './contexts/UserContext'
-import { TimerProvider } from './context/TimerContext'
+import { TimerProvider } from './contexts/TimerContext'
 import TimerContainer from "./TimerContainer";
 
 const inter = Inter({ subsets: ["latin"] });

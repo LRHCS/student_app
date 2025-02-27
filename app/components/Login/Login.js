@@ -8,6 +8,13 @@ import Captcha from './captcha'
 import { useUser } from '../../contexts/UserContext'
 import { createHash } from 'crypto'
 
+const getBaseUrl = () => {
+  if (typeof window !== 'undefined') {
+    return process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
+  }
+  return process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+}
+
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -129,7 +136,7 @@ export default function Login() {
         provider,
         options: {
           captchaToken,
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${getBaseUrl()}/auth/callback`,
         }
       })
       if (error) throw error

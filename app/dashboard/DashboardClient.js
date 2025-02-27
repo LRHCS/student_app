@@ -219,14 +219,20 @@ export default function DashboardClient({ initialData, calendarData }) {
         const courseTopics = topics.filter(topic => topic.course_id === courseId);
         const topicIds = courseTopics.map(topic => topic.id);
 
-        const unfinishedAssignments = assignments.filter(assignment => 
-            topicIds.includes(assignment.topicId) && 
-            (assignment.status === 0 || assignment.status === 1)
-        ).length;
+        // Normalize today's date for comparison
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
+
+        const unfinishedAssignments = assignments.filter(assignment => {
+            if (!topicIds.includes(assignment.topicId)) return false;
+            // Parse assignment due date
+            const dueDate = new Date(assignment.date);
+            dueDate.setHours(0, 0, 0, 0);
+            return (assignment.status === 0 || assignment.status === 1) && dueDate >= todayMidnight;
+        }).length;
 
         const unfinishedLessons = lessons.filter(lesson => 
-            topicIds.includes(lesson.topic_id) && 
-            (lesson.status === 0 || lesson.status === 1)
+            topicIds.includes(lesson.topic_id) && (lesson.status === 0 || lesson.status === 1)
         ).length;
 
         return { assignments: unfinishedAssignments, lessons: unfinishedLessons };
@@ -440,7 +446,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 <div className="flex items-center gap-4">
                 <button
                         onClick={() => setShowInvitations(!showInvitations)}
-                        className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
                     >
                         <span className="text-sm">
                         <MdOutlineGroupAdd />

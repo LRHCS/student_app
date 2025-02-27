@@ -1,7 +1,7 @@
 "use client"
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from 'next/navigation';
-import { timerState, useTimerContext } from "../context/TimerContext";
+import { timerState, useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 
 const PomodoroTimer = ({ 

@@ -10,9 +10,14 @@ export async function GET(request) {
     const supabase = createRouteHandlerClient({ cookies })
     await supabase.auth.exchangeCodeForSession(code)
     
+    // Get the base URL from the environment or fallback to the request origin
+    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || requestUrl.origin
+    
     // After successful authentication, redirect to dashboard
-    return NextResponse.redirect(new URL('/dashboard', request.url))
+    return NextResponse.redirect(`${baseUrl}/dashboard`)
   }
 
-  return NextResponse.redirect(new URL('/auth/auth-code-error', request.url))
-} 
+  // Redirect to error page using the same base URL logic
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || requestUrl.origin
+  return NextResponse.redirect(`${baseUrl}/auth/auth-code-error`)
+}

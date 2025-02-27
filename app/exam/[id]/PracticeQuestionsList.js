@@ -54,13 +54,29 @@ export default function PracticeQuestionsList({ examId }) {
                         {loading ? ("Loading...") : 
                          `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
                     </span>
-                    <Link
-                        href={`/flashcards?topicId=${examId}`}
-                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                            hover:bg-gray-50 transition-colors duration-200 flex items-center gap-1"
-                    >
-                        Review Flashcards
-                    </Link>
+                    <div className="flex gap-2">
+                        <Link
+                            href={`/flashcards?topicId=${examId}&mode=normal`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200"
+                        >
+                            Flashcards
+                        </Link>
+                        <Link
+                            href={`/flashcards?topicId=${examId}&mode=learning`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200"
+                        >
+                            Learning Mode
+                        </Link>
+                        <Link
+                            href={`/flashcards?topicId=${examId}&mode=test`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200"
+                        >
+                            Test Mode
+                        </Link>
+                    </div>
                 </div>
             </div>
 
@@ -101,7 +117,7 @@ export default function PracticeQuestionsList({ examId }) {
                         ))
                     ) : (
                         <div className="text-gray-500 text-center py-4">
-                            No practice questions available.Create a Lesson. Add questions in your lesson.
+                            No practice questions available. Create a Lesson. Add questions in your lesson.
                         </div>
                     )}
                 </div>

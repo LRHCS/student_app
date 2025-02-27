@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import KanbanBoard from "./Kanban/KanbanBoard";
 import PomodoroTimer from "./PomodoroTimer";
 import Link from "next/link";
-import { useTimerContext } from "../context/TimerContext";
+import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 const ClientLearningSession = ({ initialData }) => {
     const [sessionStarted, setSessionStarted] = useState(false);

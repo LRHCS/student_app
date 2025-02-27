@@ -67,10 +67,11 @@ export default async function TopicPage({ params }) {
 
         if (assignmentsError) throw assignmentsError;
 
-        // Format dates for assignments
+        // Format dates for assignments, adding raw dueDate and formattedDate fields
         const formattedAssignments = assignments.map(assignment => ({
             ...assignment,
-            date: assignment.date ? new Date(assignment.date).toLocaleDateString() : ''
+            formattedDate: assignment.date ? new Date(assignment.date).toLocaleDateString() : '',
+            dueDate: assignment.date || null,
         }));
 
         const initialData = {

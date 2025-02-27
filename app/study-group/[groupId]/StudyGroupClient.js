@@ -2,13 +2,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
-import { AiOutlineSend, AiOutlinePlus, AiOutlineCaretDown, AiOutlineCaretRight, AiOutlineEdit, AiOutlineDelete, AiOutlineMenu, AiOutlineClose, AiOutlineCamera } from "react-icons/ai";
+import { AiOutlineSend, AiOutlinePlus, AiOutlineCaretDown, AiOutlineCaretRight, AiOutlineEdit, AiOutlineDelete, AiOutlineMenu, AiOutlineClose, AiOutlineCamera, AiOutlineSetting, AiOutlineCrown, AiOutlineUserDelete } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import Link from "next/link";
 import AlertModal from "../../components/Modals/AlertModal";
 import PromptModal from "../../components/Modals/PromptModal";
 import ConfirmModal from "../../components/Modals/ConfirmModal";
-
+import { GrUserAdmin } from "react-icons/gr";
 export default function StudyGroupClient({ 
   initialGroup, 
   initialMembers, 
@@ -19,6 +19,7 @@ export default function StudyGroupClient({
   initialNotes,
   initialExams
 }) {
+  const router = useRouter();
   const params = useParams();
   const groupId = params.groupId;
   
@@ -324,26 +325,43 @@ export default function StudyGroupClient({
       switch (e.key) {
         case 'ArrowUp':
           e.preventDefault();
-          setSelectedNoteIndex(prev => 
-            prev > 0 ? prev - 1 : userNotes.length - 1
-          );
+          if (!shareType) {
+            setSelectedNoteIndex(prev => prev > 0 ? 0 : 1);
+          } else {
+            setSelectedNoteIndex(prev => 
+              prev > 0 ? prev - 1 : (shareType === 'note' ? userNotes.length - 1 : userExams.length - 1)
+            );
+          }
           break;
         case 'ArrowDown':
           e.preventDefault();
-          setSelectedNoteIndex(prev => 
-            prev < userNotes.length - 1 ? prev + 1 : 0
-          );
+          if (!shareType) {
+            setSelectedNoteIndex(prev => prev < 1 ? 1 : 0);
+          } else {
+            setSelectedNoteIndex(prev => 
+              prev < (shareType === 'note' ? userNotes.length - 1 : userExams.length - 1) ? prev + 1 : 0
+            );
+          }
           break;
         case 'Enter':
-          if (userNotes.length > 0) {
-            e.preventDefault();
-            const selectedNote = userNotes[selectedNoteIndex];
-            shareNote(selectedNote.id);
+          e.preventDefault();
+          if (!shareType) {
+            setShareType(selectedNoteIndex === 0 ? 'note' : 'exam');
+            setSelectedNoteIndex(0);
+          } else if ((shareType === 'note' ? userNotes : userExams).length > 0) {
+            const selectedItem = (shareType === 'note' ? userNotes : userExams)[selectedNoteIndex];
+            shareType === 'note' ? shareNote(selectedItem.id) : shareExam(selectedItem.id);
             setNotesMenu(false);
+            setShareType(null);
           }
           break;
         case 'Escape':
-          setNotesMenu(false);
+          if (shareType) {
+            setShareType(null);
+            setSelectedNoteIndex(0);
+          } else {
+            setNotesMenu(false);
+          }
           break;
       }
     }
@@ -463,6 +481,10 @@ export default function StudyGroupClient({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mobileView, setMobileView] = useState('chat');
 
+  const [showGroupSettings, setShowGroupSettings] = useState(false);
+  const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
+  const [showMemberSettings, setShowMemberSettings] = useState(false);
+
   useEffect(() => {
     const folderNames = Object.keys(groupedChannels);
     const newFolders = folderNames.filter(name => !orderedFolders.includes(name));
@@ -487,6 +509,11 @@ export default function StudyGroupClient({
       setUngroupedChannelsOrder(ungroupedChannels.map(ch => ch.id));
     }
   }, [ungroupedChannels]);
+
+  useEffect(() => {
+    const currentMember = members.find(m => m.user_id === currentUser?.id);
+    setIsCurrentUserAdmin(currentMember?.is_admin || false);
+  }, [members, currentUser]);
 
   const handleFolderDragStart = (e, folderName, index) => {
     setDraggedItem({ type: 'folder', name: folderName, index });
@@ -797,7 +824,7 @@ export default function StudyGroupClient({
     const showTimestamp = shouldShowTimestamp(message, prevMessage);
     
     return (
-      <div key={`message-${message.id}`} className="mb-3">
+      <div key={`message-${message.id}-${message.created_at}`} className="mb-3">
         {showTimestamp && (
           <div className="flex justify-center mb-2">
             <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
@@ -906,7 +933,6 @@ export default function StudyGroupClient({
     const filePath = `${currentUser.id}/${Date.now()}_${file.name}`;
     
     try {
-      showAlert("Uploading image...", "info");
 
       const { data: uploadData, error: uploadError } = await supabase.storage
         .from('file')
@@ -959,7 +985,10 @@ export default function StudyGroupClient({
         console.error("Error fetching messages:", error);
         showAlert("Failed to load messages.", "error");
       } else {
-        setMessages(data || []);
+        // Create a Map to deduplicate messages by ID
+        const uniqueMessages = new Map();
+        data?.forEach(message => uniqueMessages.set(message.id, message));
+        setMessages(Array.from(uniqueMessages.values()));
       }
     };
 
@@ -976,7 +1005,15 @@ export default function StudyGroupClient({
       },
       (payload) => {
         console.log("Realtime message received:", payload);
-        setMessages((prev) => [...prev, payload.new]);
+        setMessages(prev => {
+          // Create a Map of existing messages
+          const messageMap = new Map(prev.map(m => [m.id, m]));
+          // Only add the new message if it doesn't exist
+          if (!messageMap.has(payload.new.id)) {
+            messageMap.set(payload.new.id, payload.new);
+          }
+          return Array.from(messageMap.values());
+        });
       }
     ).subscribe();
 
@@ -996,6 +1033,137 @@ export default function StudyGroupClient({
       setSelectedChannel(channels[0]);
     }
   }, [channels]);
+
+  const handleDeleteGroup = async () => {
+    setConfirmModal({
+      isOpen: true,
+      title: "Delete Study Group",
+      message: "Are you sure you want to delete this group? This action cannot be undone.",
+      confirmText: "Delete Group",
+      confirmStyle: "danger",
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase
+            .from("Groups")
+            .delete()
+            .eq("id", groupId);
+
+          if (error) throw error;
+          
+          router.push("/dashboard");
+        } catch (error) {
+          console.error("Error deleting group:", error);
+          showAlert("Failed to delete group", "error");
+        }
+      }
+    });
+  };
+
+  const handleRenameGroup = () => {
+    setPromptModal({
+      isOpen: true,
+      title: "Rename Study Group",
+      message: "Enter new name for the group:",
+      initialValue: group.title,
+      placeholder: "Group name",
+      onConfirm: async (newName) => {
+        try {
+          const { error } = await supabase
+            .from("StudyGroups")
+            .update({ title: newName })
+            .eq("id", groupId);
+
+          if (error) throw error;
+
+          setGroup(prev => ({ ...prev, title: newName }));
+          showAlert("Group renamed successfully", "success");
+        } catch (error) {
+          console.error("Error renaming group:", error);
+          showAlert("Failed to rename group", "error");
+        }
+      }
+    });
+  };
+
+  const toggleMemberAdmin = async (memberId) => {
+    const member = members.find(m => m.user_id === memberId);
+    if (!member) return;
+
+    try {
+      const { error } = await supabase
+        .from("GroupMembers")
+        .update({ is_admin: !member.is_admin })
+        .eq("user_id", memberId)
+        .eq("group_id", groupId);
+
+      if (error) throw error;
+
+      setMembers(prev => prev.map(m => 
+        m.user_id === memberId ? { ...m, is_admin: !m.is_admin } : m
+      ));
+
+      showAlert(`Admin rights ${member.is_admin ? 'removed from' : 'granted to'} ${member.display_name || member.username}`, "success");
+    } catch (error) {
+      console.error("Error updating member admin status:", error);
+      showAlert("Failed to update admin status", "error");
+    }
+  };
+
+  const handleKickMember = async (memberId) => {
+    const member = members.find(m => m.user_id === memberId);
+    if (!member) return;
+
+    setConfirmModal({
+      isOpen: true,
+      title: "Kick Member",
+      message: `Are you sure you want to remove ${member.display_name || member.username} from the group?`,
+      confirmText: "Remove Member",
+      confirmStyle: "danger",
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase
+            .from("GroupMembers")
+            .delete()
+            .eq("user_id", memberId)
+            .eq("group_id", groupId);
+
+          if (error) throw error;
+
+          setMembers(prev => prev.filter(m => m.user_id !== memberId));
+          showAlert("Member removed successfully", "success");
+        } catch (error) {
+          console.error("Error removing member:", error);
+          showAlert("Failed to remove member", "error");
+        }
+      }
+    });
+  };
+
+  const sortedMembers = () => {
+    const owner = members.find(m => m.is_admin && m.user_id === group.created_by);
+    const currentUserMember = members.find(m => m.user_id === currentUser?.id);
+    const otherMembers = members.filter(m => 
+      m.user_id !== group.created_by && 
+      m.user_id !== currentUser?.id
+    );
+
+    let sortedList = [];
+    
+    // Add owner first if they're not the current user
+    if (owner && owner.user_id !== currentUser?.id) {
+      sortedList.push(owner);
+    }
+    
+    // Add current user if they're not the owner
+    if (currentUserMember && currentUserMember.user_id !== group.created_by) {
+      sortedList.push(currentUserMember);
+    }
+    
+    // Add other members
+    sortedList = [...sortedList, ...otherMembers];
+    
+    return sortedList;
+  };
 
   if (!group) {
     return <div className="p-4">Loading group details...</div>;
@@ -1019,12 +1187,46 @@ export default function StudyGroupClient({
         </button>
       </div>
 
-      <div className="hidden md:flex items-center gap-2 p-4 border-b">
-        <Link href="../" className="hover:underline font-bold">
-          Dashboard
-        </Link>
-        <span>/</span>
-        <span>{group.title}</span>
+      <div className="hidden md:flex items-center justify-between gap-2 p-4 border-b">
+        <div className="flex items-center gap-2">
+          <Link href="../" className="hover:underline font-bold">
+            Dashboard
+          </Link>
+          <span>/</span>
+          <span>{group.title}</span>
+        </div>
+        {isCurrentUserAdmin && (
+          <div className="relative">
+            <button
+              onClick={() => setShowGroupSettings(!showGroupSettings)}
+              className="p-2 hover:bg-gray-100 rounded-full"
+            >
+              <AiOutlineSetting size={24} />
+            </button>
+            {showGroupSettings && (
+              <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
+                <div
+                  onClick={handleRenameGroup}
+                  className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer"
+                >
+                  Rename Group
+                </div>
+                <div
+                  onClick={() => setShowMemberSettings(true)}
+                  className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer"
+                >
+                  Manage Members
+                </div>
+                <div
+                  onClick={handleDeleteGroup}
+                  className="block w-full text-left px-4 py-2 text-red-600 hover:bg-gray-100 cursor-pointer"
+                >
+                  Delete Group
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
@@ -1330,19 +1532,29 @@ export default function StudyGroupClient({
                         {!shareType ? (
                           <>
                             <button
-                              type="button"
-                              onClick={() => setShareType('note')}
-                              className="w-full px-4 py-2 text-left hover:bg-gray-100"
-                            >
-                              Share Note
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setShareType('exam')}
-                              className="w-full px-4 py-2 text-left hover:bg-gray-100"
-                            >
-                              Share Exam
-                            </button>
+                            type="button"
+                            onClick={() => {
+                              setShareType('note');
+                              setSelectedNoteIndex(0);
+                            }}
+                            className={`w-full px-4 py-2 text-left hover:bg-gray-100 ${
+                              selectedNoteIndex === 0 ? 'bg-blue-50' : ''
+                            }`}
+                          >
+                            Share Note
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareType('exam');
+                              setSelectedNoteIndex(0);
+                            }}
+                            className={`w-full px-4 py-2 text-left hover:bg-gray-100 ${
+                              selectedNoteIndex === 1 ? 'bg-blue-50' : ''
+                            }`}
+                          >
+                            Share Exam
+                          </button>
                           </>
                         ) : (
                           <>
@@ -1407,40 +1619,37 @@ export default function StudyGroupClient({
           <div className="p-4 overflow-y-auto h-full">
             <h2 className="text-2xl font-semibold mb-4">Members</h2>
             <ul className="space-y-3">
-              {members
-                .filter(member => member.user_id === currentUser?.id)
-                .map((member) => (
-                  <li key={member.user_id} className="flex items-center gap-3 p-2 border rounded transition-colors bg-blue-50 hover:bg-blue-100">
-                    <div className="w-12 h-12 relative">
-                      <Image
-                        src={member.avatar || "/default-avatar.png"}
-                        alt="avatar"
-                        fill="true"
-                        className="rounded-full"
-                      />
-                    </div>
-                    <div className="flex flex-col">
+              {sortedMembers().map((member) => (
+                <li 
+                  key={member.user_id} 
+                  className={`flex items-center gap-3 p-2 border rounded transition-colors ${
+                    member.user_id === currentUser?.id ? 'bg-blue-50 hover:bg-blue-100' : 'hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="w-12 h-12 relative">
+                    <Image
+                      src={member.avatar || "/default-avatar.png"}
+                      alt="avatar"
+                      fill="true"
+                      className="rounded-full"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
                       <span>{member.display_name || member.username}</span>
+                      {member.user_id === group.created_by && (
+                        <AiOutlineCrown className="text-yellow-500" title="Owner" />
+                      )}
+                      {member.is_admin && member.user_id !== group.created_by && (
+                        <AiOutlineSetting className="text-blue-500" title="Admin" />
+                      )}
+                    </div>
+                    {member.user_id === currentUser?.id && (
                       <span className="text-sm text-blue-600">You</span>
-                    </div>
-                  </li>
-                ))}
-
-              {members
-                .filter(member => member.user_id !== currentUser?.id)
-                .map((member) => (
-                  <li key={member.user_id} className="flex items-center gap-3 p-2 border rounded transition-colors hover:bg-gray-50">
-                    <div className="w-12 h-12 relative">
-                      <Image
-                        src={member.avatar || "/default-avatar.png"}
-                        alt="avatar"
-                        fill="true"
-                        className="rounded-full"
-                      />
-                    </div>
-                    <span>{member.display_name || member.username}</span>
-                  </li>
-                ))}
+                    )}
+                  </div>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
@@ -1617,6 +1826,88 @@ export default function StudyGroupClient({
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {showMemberSettings && (
+          <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+            <div className="bg-white p-6 rounded-lg shadow-lg w-[800px] max-h-[80vh] overflow-y-auto">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-2xl font-semibold">Manage Members</h3>
+                <button
+                  onClick={() => setShowMemberSettings(false)}
+                  className="p-2 hover:bg-gray-100 rounded-full"
+                >
+                  <AiOutlineClose size={20} />
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-3 px-4">Member</th>
+                      <th className="text-left py-3 px-4">Email</th>
+                      <th className="text-right py-3 px-4">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {members
+                      .filter(member => member.user_id !== group.created_by && member.user_id !== currentUser?.id)
+                      .map((member) => (
+                        <tr 
+                          key={member.user_id}
+                          className="border-b last:border-b-0"
+                        >
+                          <td className="py-4 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 relative">
+                                <Image
+                                  src={member.avatar || "/default-avatar.png"}
+                                  alt="avatar"
+                                  fill="true"
+                                  className="rounded-full"
+                                />
+                              </div>
+                              <span className="font-medium">{member.display_name || member.username}</span>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4 text-gray-600">
+                            {member.username}
+                          </td>
+                          <td className="py-4 px-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => toggleMemberAdmin(member.user_id)}
+                                className={`px-4 py-2 rounded-md text-sm flex items-center gap-2 ${
+                                  member.is_admin 
+                                    ? 'bg-red-100 text-red-600 hover:bg-red-200'
+                                    : 'bg-green-100 text-green-600 hover:bg-green-200'
+                                }`}
+                              >
+                                <AiOutlineSetting size={18} />
+                                {member.is_admin ? <GrUserAdmin className="text-red-600" size={18}/> : <GrUserAdmin className="text-green-600" size={18}/>
+                                }
+                              </button>
+                              <button
+                                onClick={() => handleKickMember(member.user_id)}
+                                className="p-2 text-red-600 hover:bg-red-100 rounded-md"
+                                title="Remove from group"
+                              >
+                                <AiOutlineUserDelete size={20} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              {members.filter(member => member.user_id !== group.created_by && member.user_id !== currentUser?.id).length === 0 && (
+                <div className="text-center py-8 text-gray-500">
+                  No other members to manage
+                </div>
+              )}
+            </div>
           </div>
         )}
 

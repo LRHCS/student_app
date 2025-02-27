@@ -3,25 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --black: #000000;
-  --white: #ffffff;
-  --gray: #333333;
-  
-  --text-primary: var(--black);
-  --text-secondary: var(--black);
-  --text-muted: var(--gray);
-  
-  --bg-primary: var(--white);
-  --bg-secondary: var(--white);
-  --bg-light: var(--white);
-  
-  --border-primary: var(--gray);
-  --border-light: var(--gray);
-
-  --foreground-rgb: 0, 0, 0;
-  --background-rgb: 255, 255, 255;
+  --text: #f0e0e1;
+  --background: #171717;
+  --primary: #cd9898;
+  --secondary: #386775;
+  --accent: #8575bd;
 }
-
 [data-darkreader-mode="dark"] {
   --foreground-rgb: 255, 255, 255;
   --background-rgb: 17, 24, 39;

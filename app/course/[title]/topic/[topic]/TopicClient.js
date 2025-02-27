@@ -33,6 +33,19 @@ export default function TopicClient({ initialData }) {
         { id: 2, title: "Finished" },
     ];
 
+    // -----------------------------------------------------------
+    // NEW: Compute upcoming assignments by filtering out past due ones
+    const todayMidnight = new Date();
+    todayMidnight.setHours(0, 0, 0, 0);
+    const upcomingAssignments = assignments.filter(a => {
+        // If no dueDate is available, skip this assignment
+        if (!a.dueDate) return false;
+        const dueDate = new Date(a.dueDate);
+        dueDate.setHours(0, 0, 0, 0);
+        return dueDate >= todayMidnight;
+    });
+    // -----------------------------------------------------------
+
     // Removed old addLesson() which used a prompt.
     // New handler for adding lesson via modal:
     const handleAddLessonSubmit = async () => {
@@ -41,7 +54,7 @@ export default function TopicClient({ initialData }) {
             .from('Lessons')
             .insert([{ 
                 title: newLessonTitle, 
-                topicId: initialData.topic.id 
+                topic_id: initialData.topic.id 
             }])
             .select();
 
@@ -153,13 +166,7 @@ export default function TopicClient({ initialData }) {
             <div className="mb-8">
                 <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 relative">
                     <h2 className="text-2xl font-semibold mb-4">Practice Questions</h2>
-                    <Link 
-                        href={`/flashcards?topicId=${initialData.topic.id}`}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors lg:absolute lg:right-4 lg:top-4 mb-2"
-                    >
-                        <PiCardsFill className="text-xl" />
-                        <span>Study Now</span>
-                    </Link>
+
                     <PracticeQuestionsList examId={initialData.topic.id} />                        
                 </div>
             </div>
@@ -234,12 +241,14 @@ export default function TopicClient({ initialData }) {
                         <AiOutlinePlus className="text-2xl" />
                     </button>
                 </div>
-                {assignments.length > 0 ? (
+                {upcomingAssignments.length > 0 ? (
                     <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {assignments.map(assignment => (
+                        {upcomingAssignments.map(assignment => (
                             <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm">
                                 <span className="font-medium">{assignment.title}</span>
-                                <span className="text-sm text-gray-500 block">{assignment.date}</span>
+                                <span className="text-sm text-gray-500 block">
+                                    {assignment.formattedDate}
+                                </span>
                                 <div className="mt-2">
                                     <select
                                         value={assignment.status ?? 0}

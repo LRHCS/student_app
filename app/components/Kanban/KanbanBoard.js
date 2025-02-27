@@ -149,7 +149,7 @@ const KanbanBoard = ({ data }) => {
         return (
             <div className="mb-6 border rounded-lg overflow-hidden">
                 <div 
-                    className="flex justify-between items-center p-3 bg-gray-50 cursor-pointer h-auto"
+                    className="flex justify-between items-center p-3 bg-gray-50 cursor-pointer h-full"
                     onClick={() => toggleGroup(groupKey)}
                 >
                     <div className="flex items-center space-x-2">
@@ -229,7 +229,7 @@ const KanbanBoard = ({ data }) => {
         }, [tasks, status.id]);
 
         return (
-            <div ref={drop} className={`p-4 border rounded bg-gray-100 ${isOver ? "bg-gray-200" : ""}`}>
+            <div ref={drop} className={`p-4 border h-full rounded bg-gray-100 ${isOver ? "bg-gray-200" : ""}`}>
                 <h2 className="text-lg font-bold mb-4">{status.title}</h2>               
                 <TaskGroup 
                     title="Assignments" 

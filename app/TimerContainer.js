@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import PomodoroTimer from './components/PomodoroTimer';
-import { timerState, useTimerContext } from './context/TimerContext';
+import { timerState, useTimerContext } from './contexts/TimerContext';
 
 const TimerContainer = () => {
   const pathname = usePathname();
