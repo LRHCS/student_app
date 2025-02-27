@@ -10,9 +10,10 @@ export async function GET(request) {
     const supabase = createRouteHandlerClient({ cookies })
     await supabase.auth.exchangeCodeForSession(code)
     
-    // After successful authentication, redirect to dashboard
-    return NextResponse.redirect(new URL('/dashboard', request.url))
+    // Use environment variable for base URL
+    const baseUrl = "https://learnindoo.com" || requestUrl.origin
+    return NextResponse.redirect(new URL('/dashboard', baseUrl))
   }
 
-  return NextResponse.redirect(new URL('/auth/auth-code-error', request.url))
+  return NextResponse.redirect(new URL('/auth/auth-code-error', requestUrl.origin))
 } 

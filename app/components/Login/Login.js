@@ -126,9 +126,9 @@ export default function Login() {
 
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
-        provider,
+        provider: provider,
         options: {
-          captchaToken,
+          captchaToken: captchaToken,
           redirectTo: `${window.location.origin}/auth/callback`,
         }
       })
