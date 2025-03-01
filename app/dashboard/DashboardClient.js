@@ -35,7 +35,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [exams, setExams] = useState(initialData.exams);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [lessons, setLessons] = useState(initialData.lessons);
-    const [studyGroups, setStudyGroups] = useState(initialData.studyGroups);
+    const [studygroups, setStudygroups] = useState(initialData.studygroups);
     const [pendingInvitations, setPendingInvitations] = useState(initialData.pendingInvitations);
     const [isAddingCourse, setIsAddingCourse] = useState(false);
     const [newCourse, setNewCourse] = useState({ title: "" });
@@ -74,7 +74,7 @@ export default function DashboardClient({ initialData, calendarData }) {
             try {
                 // Check if profile already exists
                 const { data: existingProfile } = await supabase
-                    .from('Profiles')
+                    .from('profiles')
                     .select()
                     .eq('id', user.id)
                     .single();
@@ -87,7 +87,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 if (!existingProfile) {
                     // Create new profile if doesn't exist
                     const { error: profileError } = await supabase
-                        .from('Profiles')
+                        .from('profiles')
                         .insert([{
                             id: user.id,
                             email: user.email,
@@ -112,7 +112,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 } else if (!existingProfile.avatar || !existingProfile.password) {
                     // Update existing profile with missing fields
                     const { error: updateError } = await supabase
-                        .from('Profiles')
+                        .from('profiles')
                         .update({ 
                             avatar: avatarUrl,
                             password: hashedPassword || existingProfile.password,
@@ -158,7 +158,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         
         if (editingCourse) {
             const { data, error } = await supabase
-                .from('Courses')
+                .from('courses')
                 .update({ title: newCourse.title })
                 .eq('id', editingCourse.id)
                 .select();
@@ -173,11 +173,11 @@ export default function DashboardClient({ initialData, calendarData }) {
             }
         } else {
             const { data, error } = await supabase
-                .from('Courses')
+                .from('courses')
                 .insert([{ 
                     title: newCourse.title, 
                     id: uuidv4(), 
-                    user_id: user.id 
+                    uid: user.id 
                 }])
                 .select();
 
@@ -203,7 +203,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     const handleDeleteClick = async (courseId) => {
         try {
             const { error } = await supabase
-                .from('Courses')
+                .from('courses')
                 .delete()
                 .eq('id', courseId);
 
@@ -224,7 +224,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         todayMidnight.setHours(0, 0, 0, 0);
 
         const unfinishedAssignments = assignments.filter(assignment => {
-            if (!topicIds.includes(assignment.topicId)) return false;
+            if (!topicIds.includes(assignment.topic_id)) return false;
             // Parse assignment due date
             const dueDate = new Date(assignment.date);
             dueDate.setHours(0, 0, 0, 0);
@@ -242,11 +242,11 @@ export default function DashboardClient({ initialData, calendarData }) {
         if (accept) {
             // Add user to group members
             const { error: memberError } = await supabase
-                .from('GroupMembers')
+                .from('group_members')
                 .insert([{
                     group_id: groupId,
-                    user_id: user.id,
-                    username: user.email,
+                    uid: user.id,
+                    display_name: user.email,
                     avatar_url: user.user_metadata?.avatar_url || null,
                 }]);
             
@@ -259,7 +259,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
         // Update invitation status
         const { error: updateError } = await supabase
-            .from('GroupInvitations')
+            .from('group_invitations')
             .update({ accepted: accept })
             .eq('id', invitationId);
 
@@ -273,7 +273,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         if (accept) {
             const acceptedGroup = pendingInvitations.find(inv => inv.id === invitationId)?.group;
             if (acceptedGroup) {
-                setStudyGroups(prev => [...prev, acceptedGroup]);
+                setStudygroups(prev => [...prev, acceptedGroup]);
             }
         }
     };
@@ -286,7 +286,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         try {
             // First create the group
             const { data: groupData, error: groupError } = await supabase
-                .from('Groups')
+                .from('groups')
                 .insert([{
                     title: newGroup.title,
                     description: newGroup.description,
@@ -299,17 +299,17 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             // Then add the creator as a member - removed avatar field since it's not in schema
             const { error: memberError } = await supabase
-                .from('GroupMembers')
+                .from('group_members')
                 .insert([{
                     group_id: groupData.id,
-                    user_id: user.id,
-                    username: user.email,
+                    uid: user.id,
+                    display_name: user.email,
                     joined_at: new Date().toISOString()
                 }]);
 
             if (memberError) throw memberError;
 
-            setStudyGroups([...studyGroups, groupData]);
+            setStudygroups([...studygroups, groupData]);
             setNewGroup({ title: "", description: "" });
             setIsCreatingGroup(false);
 
@@ -332,10 +332,10 @@ export default function DashboardClient({ initialData, calendarData }) {
         try {
             // Check if user is already a member
             const { data: existingMember, error: memberError } = await supabase
-                .from('GroupMembers')
+                .from('group_members')
                 .select('*')
                 .eq('group_id', selectedGroupForInvite.id)
-                .eq('username', inviteEmail)
+                .eq('display_name', inviteEmail)
                 .single();
 
             if (existingMember) {
@@ -345,7 +345,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             // Check if invitation already exists
             const { data: existingInvite, error: inviteError } = await supabase
-                .from('GroupInvitations')
+                .from('group_invitations')
                 .select('*')
                 .eq('group_id', selectedGroupForInvite.id)
                 .eq('email', inviteEmail)
@@ -359,7 +359,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             // Send new invitation
             const { error: sendError } = await supabase
-                .from('GroupInvitations')
+                .from('group_invitations')
                 .insert([{
                     group_id: selectedGroupForInvite.id,
                     email: inviteEmail,
@@ -440,9 +440,9 @@ export default function DashboardClient({ initialData, calendarData }) {
                 )}
             </div>
 
-            {/* Study Groups Section with Invitations Button */}
+            {/* Study groups Section with Invitations Button */}
             <div className="flex justify-between items-center mt-8">
-                <h2 className="text-3xl font-bold m-4 mb-6">Study Groups</h2>
+                <h2 className="text-3xl font-bold m-4 mb-6">Study groups</h2>
                 <div className="flex items-center gap-4">
                 <button
                         onClick={() => setShowInvitations(!showInvitations)}
@@ -467,11 +467,11 @@ export default function DashboardClient({ initialData, calendarData }) {
                 </div>
             </div>
 
-            {/* Study Groups Grid */}
+            {/* Study groups Grid */}
             <div className="relative">
                 <div className="flex flex-wrap gap-4">
-                    {studyGroups.length > 0 ? (
-                        studyGroups.map((group) => (
+                    {studygroups.length > 0 ? (
+                        studygroups.map((group) => (
                             <Card key={group.id} className="mb-2 flex flex-col p-4 w-full md:w-[calc(33.33%-1rem)] transition-all hover:shadow-lg">
                                 <Link href={`/study-group/${group.id}`} className="text-xl font-bold mb-2 hover:text-blue-600 transition-colors">
                                     {group.title}

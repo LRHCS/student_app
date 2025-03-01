@@ -241,7 +241,7 @@ const MindMap = ({ lessonId, title }, ref) => {
         if (!lessonId || !containerRef.current) return;
 
         const { data, error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .select('mindmap')
             .eq('id', lessonId)
             .single();
@@ -280,7 +280,7 @@ const MindMap = ({ lessonId, title }, ref) => {
 
     const saveMindMap = async (updatedNodes, updatedConnections) => {
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .update({
                 mindmap: {
                     nodes: updatedNodes,

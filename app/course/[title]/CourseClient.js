@@ -32,8 +32,8 @@ export default function CourseClient({ initialData }) {
     const [modalMode, setModalMode] = useState("add");
     const [currentTopic, setCurrentTopic] = useState(null);
     const [newTopicTitle, setNewTopicTitle] = useState("");
-    const [newExamData, setNewExamData] = useState({ title: '', date: '', topicId: '' });
-    const [newAssignmentData, setNewAssignmentData] = useState({ title: '', date: '', topicId: '' });
+    const [newExamData, setNewExamData] = useState({ title: '', date: '', topic_id: '' });
+    const [newAssignmentData, setNewAssignmentData] = useState({ title: '', date: '', topic_id: '' });
     const {user: currentUser} = useUser();
     const [isLoading, setIsLoading] = useState(true);
     const [isAddingNote, setIsAddingNote] = useState(false);
@@ -49,8 +49,63 @@ export default function CourseClient({ initialData }) {
     useEffect(() => {
         console.log("Initial Data:", initialData);
         console.log("Exams:", exams);
-        console.log("Assignments:", assignments);
+        console.log("assignments:", assignments);
     }, [initialData, exams, assignments]);
+
+    // Add this new useEffect to fetch updated data
+    useEffect(() => {
+        const fetchUpdatedData = async () => {
+            try {
+                // Fetch exams
+                const { data: examData, error: examError } = await supabase
+                    .from("exams")
+                    .select("*")
+                    .eq("uid", currentUser.id);
+
+                if (examError) throw examError;
+                // Filter exams to only those with topic_id in the current course topics
+                const validTopicIds = topics.map(topic => topic.id);
+                const filteredExamData = examData.filter(exam => validTopicIds.includes(exam.topic_id));
+                setExams(filteredExamData);
+
+                // Fetch assignments
+                const { data: assignmentData, error: assignmentError } = await supabase
+                    .from("assignments")
+                    .select("*")
+                    .eq("uid", currentUser.id);
+
+                if (assignmentError) throw assignmentError;
+                // Filter assignments to only those with topic_id in the current course topics
+                const filteredAssignmentData = assignmentData.filter(assignment => validTopicIds.includes(assignment.topic_id));
+                setAssignments(filteredAssignmentData);
+
+                // Fetch lessons for exams
+                const { data: lessonData, error: lessonError } = await supabase
+                    .from("lessons")
+                    .select("*")
+                    .eq("uid", currentUser.id);
+                if (lessonError) throw lessonError;
+
+                // Group lessons by exam_id
+                const groupedLessons = lessonData.reduce((acc, lesson) => {
+                    if (!acc[lesson.exam_id]) {
+                        acc[lesson.exam_id] = [];
+                    }
+                    acc[lesson.exam_id].push(lesson);
+                    return acc;
+                }, {});
+
+                setExamLessons(groupedLessons);
+
+            } catch (error) {
+                console.error("Error fetching updated data:", error);
+            }
+        };
+
+        if (currentUser?.id) {
+            fetchUpdatedData();
+        }
+    }, [currentUser?.id]); // Only run when user ID changes
 
     // Modify the filtering logic to handle undefined dates
     const today = new Date().toISOString().split("T")[0];
@@ -112,7 +167,7 @@ export default function CourseClient({ initialData }) {
 
         try {
             const { data, error } = await supabase
-                .from("Topics")
+                .from("topics")
                 .insert([{ 
                     title: newTopicTitle, 
                     course_id: courseId, 
@@ -137,7 +192,7 @@ export default function CourseClient({ initialData }) {
     const editTopic = async () => {
         if (newTopicTitle && currentTopic) {
             const { error } = await supabase
-                .from("Topics")
+                .from("topics")
                 .update({ title: newTopicTitle })
                 .eq("id", currentTopic.id);
 
@@ -157,7 +212,7 @@ export default function CourseClient({ initialData }) {
     const deleteTopic = async () => {
         if (currentTopic) {
             const { error } = await supabase
-                .from("Topics")
+                .from("topics")
                 .delete()
                 .eq("id", currentTopic.id);
 
@@ -171,13 +226,13 @@ export default function CourseClient({ initialData }) {
     };
 
     const addExam = async () => {
-        if (newExamData.title && newExamData.date && newExamData.topicId) {
+        if (newExamData.title && newExamData.date && newExamData.topic_id) {
             const { data, error } = await supabase
-                .from("Exams")
+                .from("exams")
                 .insert([{
                     title: newExamData.title,
                     date: newExamData.date,
-                    topicId: newExamData.topicId,
+                    topic_id: newExamData.topic_id,
                     uid: currentUser.id,
 
                 }])
@@ -189,18 +244,18 @@ export default function CourseClient({ initialData }) {
             }
 
             setExams([...exams, data[0]]);
-            setNewExamData({ title: '', date: '', topicId: '' });
+            setNewExamData({ title: '', date: '', topic_id: '' });
         }
     };
 
     const addAssignment = async () => {
-        if (newAssignmentData.title && newAssignmentData.date && newAssignmentData.topicId) {
+        if (newAssignmentData.title && newAssignmentData.date && newAssignmentData.topic_id) {
             const { data, error } = await supabase
-                .from("Assignments")
+                .from("assignments")
                 .insert([{
                     title: newAssignmentData.title,
                     date: newAssignmentData.date,
-                    topicId: newAssignmentData.topicId,
+                    topic_id: newAssignmentData.topic_id,
                     uid: currentUser.id,
                     status: 0
                 }])
@@ -212,13 +267,13 @@ export default function CourseClient({ initialData }) {
             }
 
             setAssignments([...assignments, data[0]]);
-            setNewAssignmentData({ title: '', date: '', topicId: '' });
+            setNewAssignmentData({ title: '', date: '', topic_id: '' });
         }
     };
 
     const updateAssignmentStatus = async (assignmentId, newStatus) => {
         const { error } = await supabase
-            .from("Assignments")
+            .from("assignments")
             .update({ status: newStatus })
             .eq("id", assignmentId);
 
@@ -236,7 +291,7 @@ export default function CourseClient({ initialData }) {
 
     const updateLessonStatus = async (lessonId, newStatus) => {
         const { error } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .update({ status: newStatus })
             .eq("id", lessonId);
 
@@ -260,7 +315,7 @@ export default function CourseClient({ initialData }) {
         if (!window.confirm("Are you sure you want to delete this note?")) return;
 
         const { error } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .delete()
             .eq("id", lessonId);
 
@@ -280,7 +335,7 @@ export default function CourseClient({ initialData }) {
 
     const updateExamDate = async (examId, newDate) => {
         const { error } = await supabase
-            .from("Exams")
+            .from("exams")
             .update({ date: newDate })
             .eq("id", examId);
 
@@ -298,7 +353,7 @@ export default function CourseClient({ initialData }) {
 
     const updateAssignmentDate = async (assignmentId, newDate) => {
         const { error } = await supabase
-            .from("Assignments")
+            .from("assignments")
             .update({ date: newDate })
             .eq("id", assignmentId);
 
@@ -314,15 +369,15 @@ export default function CourseClient({ initialData }) {
         ));
     };
 
-    const addNote = async (examId, topicId, noteData) => {
+    const addNote = async (examId, topic_id, noteData) => {
         try {
             const { data, error } = await supabase
-                .from("Lessons")
+                .from("lessons")
                 .insert([{
                     title: noteData.title,
                     content: noteData.content,
                     exam_id: examId,
-                    topic_id: topicId,
+                    topic_id: topic_id,
                     status: 0,
                     uid: currentUser.id
                 }])
@@ -379,7 +434,7 @@ export default function CourseClient({ initialData }) {
                 </button>
             </div>
 
-            {/* Topics List */}
+            {/* topics List */}
             <ul className="flex-wrap flex-row flex gap-4 mb-8">
                 {topics.map((topic) => (
                     <Card key={topic.id} className="p-4 relative group flex items-center justify-between w-full">
@@ -398,7 +453,7 @@ export default function CourseClient({ initialData }) {
                 ))}
             </ul>
 
-            {/* Revised Exams and Assignments Lists Container */}
+            {/* Revised Exams and assignments Lists Container */}
             <div className="flex flex-col md:flex-row w-full gap-4">
                 {/* Exams List */}
                 <div className="w-full md:w-1/2">
@@ -439,7 +494,7 @@ export default function CourseClient({ initialData }) {
                                     <div className="flex items-center justify-between mt-4 mb-2">
                                         <h3 className="text-sm font-medium text-gray-700">Study Notes</h3>
                                         <Link 
-                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topicId)?.title || '')}/notes/new?examId=${exam.id}`}
+                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topic_id)?.title || '')}/notes/new?examId=${exam.id}`}
                                             className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200"
                                         >
                                             <AiOutlinePlus className="w-4 h-4" />
@@ -496,7 +551,7 @@ export default function CourseClient({ initialData }) {
                 </div>
 
                 <div className="w-full md:w-1/2">
-                    {/* Assignments List */}
+                    {/* assignments List */}
                     <div className="flex items-center mb-2">
                         <h2 className="text-2xl font-bold">Assignments</h2>
                         <button
@@ -580,8 +635,8 @@ export default function CourseClient({ initialData }) {
                                         required
                                     />
                                     <select
-                                        value={newExamData.topicId}
-                                        onChange={(e) => setNewExamData({...newExamData, topicId: e.target.value})}
+                                        value={newExamData.topic_id}
+                                        onChange={(e) => setNewExamData({...newExamData, topic_id: e.target.value})}
                                         className="w-full p-2 border rounded mb-4"
                                         required
                                     >
@@ -610,8 +665,8 @@ export default function CourseClient({ initialData }) {
                                         required
                                     />
                                     <select
-                                        value={newAssignmentData.topicId}
-                                        onChange={(e) => setNewAssignmentData({...newAssignmentData, topicId: e.target.value})}
+                                        value={newAssignmentData.topic_id}
+                                        onChange={(e) => setNewAssignmentData({...newAssignmentData, topic_id: e.target.value})}
                                         className="w-full p-2 border rounded mb-4"
                                         required
                                     >

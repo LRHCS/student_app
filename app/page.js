@@ -33,7 +33,7 @@ export default async function Page() {
 
     // Check if profile exists
     const { data: profile, error: profileError } = await supabase
-        .from('Profiles')
+        .from('profiles')   
         .select('*')
         .eq('id', session.user.id)
         .single();
@@ -41,7 +41,7 @@ export default async function Page() {
     if (!profile) {
         // Create new profile if doesn't exist
         const { error: insertError } = await supabase
-            .from('Profiles')
+            .from('profiles')
             .insert({
                 id: session.user.id,
                 email: session.user.email,

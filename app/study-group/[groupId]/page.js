@@ -15,7 +15,7 @@ async function getGroupData(supabase, groupId) {
 
   // Fetch group details
   const { data: group } = await supabase
-    .from("Groups")
+    .from("groups")
     .select("*")
     .eq("id", groupId)
     .single();
@@ -26,23 +26,23 @@ async function getGroupData(supabase, groupId) {
 
   // Fetch members with profiles
   const { data: membersData } = await supabase
-    .from("GroupMembers")
+    .from("group_members")
     .select("*")
     .eq("group_id", groupId);
 
   let members = membersData || [];
   if (members.length > 0) {
-    const userIds = members.map(member => member.user_id);
+    const userIds = members.map(member => member.uid);
     const { data: profiles } = await supabase
-      .from("Profiles")
+      .from("profiles")
       .select("id, avatar, display_name")
       .in("id", userIds);
 
     members = members.map(member => {
-      const profile = profiles?.find(p => p.id === member.user_id);
+      const profile = profiles?.find(p => p.id === member.uid);
       return { 
         ...member,
-        display_name: profile?.display_name || member.username,
+        display_name: profile?.display_name || member.display_name,
         avatar: profile?.avatar || "/default-avatar.png" 
       };
     });
@@ -50,13 +50,13 @@ async function getGroupData(supabase, groupId) {
 
   // Fetch channels
   const { data: channels } = await supabase
-    .from("GroupChannels")
+    .from("group_channels")
     .select("*")
     .eq("group_id", groupId);
 
   // Fetch folders
   const { data: folders } = await supabase
-    .from("GroupFolders")
+    .from("group_folders")
     .select("*")
     .eq("group_id", groupId)
     .order("order");
@@ -65,7 +65,7 @@ async function getGroupData(supabase, groupId) {
   let initialMessages = [];
   if (channels && channels.length > 0) {
     const { data: messages } = await supabase
-      .from("GroupMessages")
+      .from("group_messages")
       .select("*")
       .eq("channel_id", channels[0].id)
       .order("created_at", { ascending: true });
@@ -74,12 +74,12 @@ async function getGroupData(supabase, groupId) {
 
   // Fetch user's notes and exams
   const { data: userNotes } = await supabase
-    .from('Lessons')
+    .from('lessons')
     .select('id, title')
     .eq('uid', session.user.id);
 
   const { data: userExams } = await supabase
-    .from('Exams')
+    .from('exams')
     .select('id, title')
     .eq('uid', session.user.id);
 

@@ -7,10 +7,10 @@ export async function loadCalendarData(userId) {
         }
 
         const [examsData, assignmentsData, coursesData, topicsData] = await Promise.all([
-            supabase.from("Exams").select("*").eq("uid", userId),
-            supabase.from("Assignments").select("*").eq("uid", userId),
-            supabase.from("Courses").select("*").eq("user_id", userId),
-            supabase.from("Topics").select("*")
+            supabase.from("exams").select("*").eq("uid", userId),
+            supabase.from("assignments").select("*").eq("uid", userId),
+            supabase.from("courses").select("*").eq("uid", userId),
+            supabase.from("topics").select("*")
         ]);
 
         return {

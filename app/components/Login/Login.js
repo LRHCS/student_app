@@ -71,14 +71,14 @@ export default function Login() {
         // Create profile after successful signup
         if (authResponse.data?.user) {
           const { error: profileError } = await supabase
-            .from('Profiles')
+            .from('profiles')
             .insert({
               id: authResponse.data.user.id,
               email: authResponse.data.user.email,
               created_at: new Date().toISOString(),
               display_name: fullName,
               password: hashedPassword,
-              avatar: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
+              avatar_url: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
             })
 
           if (profileError) {
@@ -99,7 +99,7 @@ export default function Login() {
       } else {
         // For sign in, fetch existing profile
         const { data: profile, error: profileError } = await supabase
-          .from('Profiles')
+          .from('profiles')
           .select('*')
           .eq('id', authResponse.data.user.id)
           .single()

@@ -80,7 +80,7 @@ const KanbanBoard = ({ data }) => {
 
     const deleteTask = async (task) => {
         if (confirm('Are you sure you want to delete this task?')) {
-            const table = task.type === 'exam' ? 'Exams' : 'Assignments';
+            const table = task.type === 'exam' ? 'exams' : 'assignments';
             const { error } = await supabase
                 .from(table)
                 .delete()
@@ -94,9 +94,9 @@ const KanbanBoard = ({ data }) => {
 
     const moveTask = async (task, newStatus) => {
         if (task.type === "exam") {
-            await supabase.from("Exams").update({ status: newStatus }).match({ id: task.id });
+            await supabase.from("exams").update({ status: newStatus }).match({ id: task.id });
         } else {
-            await supabase.from("Assignments").update({ status: newStatus }).match({ id: task.id });
+            await supabase.from("assignments").update({ status: newStatus }).match({ id: task.id });
         }
 
         setTasks((prevTasks) =>
@@ -126,7 +126,7 @@ const KanbanBoard = ({ data }) => {
     const handleAddTask = (newTask) => {
         const taskWithUser = {
             ...newTask,
-            user_id: currentUser.id
+            uid: currentUser.id
         };
         setTasks(prevTasks => [...prevTasks, taskWithUser]);
     };
@@ -232,7 +232,7 @@ const KanbanBoard = ({ data }) => {
             <div ref={drop} className={`p-4 border h-full rounded bg-gray-100 ${isOver ? "bg-gray-200" : ""}`}>
                 <h2 className="text-lg font-bold mb-4">{status.title}</h2>               
                 <TaskGroup 
-                    title="Assignments" 
+                    title="assignments" 
                     tasks={sortedTasks.assignments} 
                     status={status.id} 
                 />

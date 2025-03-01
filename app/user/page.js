@@ -22,7 +22,7 @@ export default function UserProfile() {
         async function fetchProfileAvatar() {
             if (user?.id) {
                 const { data, error } = await supabase
-                    .from("Profiles")
+                    .from("profiles")
                     .select("avatar")
                     .eq("id", user.id)
                     .single();
@@ -80,7 +80,7 @@ export default function UserProfile() {
 
             // **Step 4: Update profile**
             const { error: updateError } = await supabase
-                .from("Profiles")
+                .from("profiles")
                 .update({ avatar: urlData.publicUrl })
                 .eq("id", user.id);
 
@@ -110,8 +110,8 @@ export default function UserProfile() {
                 .from("feedback")
                 .insert({ 
                     feedback,
-                    user_id: user.id,
-                    username: `${user.display_name}`
+                    uid: user.id,
+                    display_name: `${user.display_name}`
                 });
             if (error) throw error;
             setFeedback("");
@@ -134,7 +134,7 @@ export default function UserProfile() {
             setIsUpdating(true);
             
             const { error } = await supabase
-                .from('Profiles')
+                .from('profiles')
                 .update({ display_name: newDisplayName })
                 .eq('id', user.id);
 

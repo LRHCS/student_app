@@ -11,7 +11,7 @@ export async function generateMetadata({ params }) {
     let noteTitle = 'Note';
 
     const { data: noteData, error } = await supabase
-        .from('Lessons')
+        .from('lessons')
         .select('title')
         .eq('id', note)
         .single();
@@ -58,7 +58,7 @@ export default async function NotePage({ params }) {
     try {
         // Fetch lesson data
         const { data: lesson, error: lessonError } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .select('*')
             .eq('id', note)
             .single();

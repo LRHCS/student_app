@@ -102,7 +102,7 @@ export default function NotesClient({ initialData }) {
         if (!initialData.lessonId) return;
 
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .update({ content: JSON.stringify(updatedBlocks) })
             .eq('id', initialData.lessonId);
 
@@ -144,23 +144,26 @@ export default function NotesClient({ initialData }) {
             removedBlock.content &&
             removedBlock.content.includes('storage/v1/object/public/screenshot/')
         ) {
-            const parts = removedBlock.content.split('storage/v1/object/public/screenshot/');
-            if (parts.length > 1) {
-                const filePath = parts[1].split('?')[0];
-                const { error } = await supabase.storage
-                    .from('screenshot')
-                    .remove([filePath]);
-                if (error) {
-                    console.error("Error deleting screenshot from Supabase:", error.message);
+            try {
+                const parts = removedBlock.content.split('storage/v1/object/public/screenshot/');
+                if (parts.length > 1) {
+                    const filePath = decodeURIComponent(parts[1].split('?')[0]);
+                    const { error } = await supabase.storage
+                        .from('screenshot')
+                        .remove([filePath]);
+                    if (error) {
+                        console.error("Error deleting screenshot from Supabase:", error.message);
+                    }
                 }
+            } catch (error) {
+                console.error("Error processing file deletion:", error);
             }
         }
 
-        if (blocks.length === 1) {
-            setBlocks([createDefaultBlock()]);
-            return;
-        }
-        const updatedBlocks = blocks.filter((_, i) => i !== index);
+        const updatedBlocks = blocks.length === 1 
+            ? [createDefaultBlock()]
+            : blocks.filter((_, i) => i !== index);
+        
         setBlocks(updatedBlocks);
         saveNote(updatedBlocks);
     };
@@ -358,7 +361,17 @@ export default function NotesClient({ initialData }) {
         if (e.target === e.currentTarget || 
             (e.target.classList && e.target.classList.contains('note-bottom-area'))) {
             
+            if (blocks.length === 0) {
+                const newBlock = createDefaultBlock();
+                const updatedBlocks = [newBlock];
+                setBlocks(updatedBlocks);
+                saveNote(updatedBlocks);
+                setTimeout(() => focusLastBlock(), 0);
+                return;
+            }
+
             const lastBlock = blocks[blocks.length - 1];
+            
             if (lastBlock && lastBlock.content.trim() === '') {
                 focusLastBlock();
                 return;
@@ -368,16 +381,7 @@ export default function NotesClient({ initialData }) {
             const updatedBlocks = [...blocks, newBlock];
             setBlocks(updatedBlocks);
             saveNote(updatedBlocks);
-            
-            setTimeout(() => {
-                const lastBlockElement = document.querySelector(`[data-block-index="${updatedBlocks.length - 1}"]`);
-                if (lastBlockElement) {
-                    const input = lastBlockElement.querySelector('input[type="text"], textarea');
-                    if (input) {
-                        input.focus();
-                    }
-                }
-            }, 0);
+            setTimeout(() => focusLastBlock(), 0);
         }
     };
 
@@ -389,7 +393,9 @@ export default function NotesClient({ initialData }) {
             if (input) {
                 input.focus();
                 const length = input.value.length;
-                input.setSelectionRange(length, length);
+                if (input.setSelectionRange) {
+                    input.setSelectionRange(length, length);
+                }
             }
         }
     };

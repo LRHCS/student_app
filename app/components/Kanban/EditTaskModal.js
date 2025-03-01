@@ -4,7 +4,7 @@ import { supabase } from '../../utils/supabase/client';
 const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
     const [title, setTitle] = useState(task?.title || '');
     const [date, setDate] = useState(task?.date ? new Date(task.date).toISOString().split('T')[0] : '');
-    const [selectedTopic, setSelectedTopic] = useState(task?.topicId || '');
+    const [selectedTopic, setSelectedTopic] = useState(task?.topic_id || '');
     const [topics, setTopics] = useState([]);
 
     useEffect(() => {
@@ -13,12 +13,12 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
 
     const loadTopics = async () => {
         const { data, error } = await supabase
-            .from('Topics')
+            .from('topics')
             .select(`
                 id,
                 title,
                 course_id,
-                Courses (
+                courses (
                     title
                 )
             `);
@@ -31,27 +31,27 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
         const updates = {
             title,
             date,
-            topicId: selectedTopic || null
+            topic_id: selectedTopic || null
         };
 
         let response;
         if (task.type === 'exam') {
             response = await supabase
-                .from('Exams')
+                .from('exams')
                 .update(updates)
                 .match({ id: task.id })
                 .select(`
                     *,
-                    Topics (
+                    topics (
                         title,
-                        Courses (
+                        courses (
                             title
                         )
                     )
                 `);
         } else {
             response = await supabase
-                .from('Assignments')
+                .from('assignments')
                 .update(updates)
                 .match({ id: task.id })
                 .select();
@@ -61,8 +61,8 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
             const updatedTask = {
                 ...response.data[0],
                 type: task.type,
-                topic_name: response.data[0].Topics?.title || "Unassigned",
-                course_name: response.data[0].Topics?.Courses?.title || "Unassigned"
+                topic_name: response.data[0].topics?.title || "Unassigned",
+                course_name: response.data[0].topics?.courses?.title || "Unassigned"
             };
             onUpdate(updatedTask);
             onClose();
@@ -106,7 +106,7 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
                             <option value="">Unassigned</option>
                             {topics.map((topic) => (
                                 <option key={topic.id} value={topic.id}>
-                                    {topic.Courses.title} - {topic.title}
+                                    {topic.courses.title} - {topic.title}
                                 </option>
                             ))}
                         </select>

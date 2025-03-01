@@ -18,7 +18,7 @@ export default function PracticeQuestionsList({ examId }) {
     const fetchQuestions = async () => {
         setLoading(true);
         const { data: lessonsData } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .select("id, title, practice_question")
             .eq("topic_id", examId);
 
@@ -56,21 +56,21 @@ export default function PracticeQuestionsList({ examId }) {
                     </span>
                     <div className="flex gap-2">
                         <Link
-                            href={`/flashcards?topicId=${examId}&mode=normal`}
+                            href={`/flashcards?topic_id=${examId}&mode=normal`}
                             className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                 hover:bg-gray-50 transition-colors duration-200"
                         >
                             Flashcards
                         </Link>
                         <Link
-                            href={`/flashcards?topicId=${examId}&mode=learning`}
+                            href={`/flashcards?topic_id=${examId}&mode=learning`}
                             className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                 hover:bg-gray-50 transition-colors duration-200"
                         >
                             Learning Mode
                         </Link>
                         <Link
-                            href={`/flashcards?topicId=${examId}&mode=test`}
+                            href={`/flashcards?topic_id=${examId}&mode=test`}
                             className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                 hover:bg-gray-50 transition-colors duration-200"
                         >

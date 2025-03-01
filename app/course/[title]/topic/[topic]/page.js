@@ -43,7 +43,7 @@ export default async function TopicPage({ params }) {
     try {
         // Fetch topic data
         const { data: topic, error: topicError } = await supabase
-            .from('Topics')
+            .from('topics')
             .select('*')
             .eq('title', topicTitle)
             .single();
@@ -52,7 +52,7 @@ export default async function TopicPage({ params }) {
 
         // Fetch lessons for this topic
         const { data: lessons, error: lessonsError } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .select('*')
             .eq('topic_id', topic.id)
             .order('id', { ascending: true });
@@ -61,9 +61,9 @@ export default async function TopicPage({ params }) {
 
         // Fetch assignments for this topic
         const { data: assignments, error: assignmentsError } = await supabase
-            .from('Assignments')
+            .from('assignments')
             .select('*')
-            .eq('topicId', topic.id);
+            .eq('topic_id', topic.id);
 
         if (assignmentsError) throw assignmentsError;
 

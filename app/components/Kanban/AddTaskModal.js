@@ -18,9 +18,9 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
             if (session?.user) {
                 // Fetch only user's coursesx
                 const { data: userCourses } = await supabase
-                    .from('Courses')
+                    .from('courses')
                     .select('*')
-                    .eq('user_id', session.user.id);
+                    .eq('uid', session.user.id);
                 
                 setCourses(userCourses || []);
             }
@@ -33,7 +33,7 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
         const fetchTopics = async () => {
             if (selectedCourse) {
                 const { data: courseTopics } = await supabase
-                    .from('Topics')
+                    .from('topics')
                     .select('*')
                     .eq('course_id', selectedCourse);
                 
@@ -64,7 +64,7 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
         };
 
         // Add to appropriate table based on type
-        const table = type === 'Exams' ? 'Exams' : 'Assignments';
+        const table = type === 'exams' ? 'Exams' : 'assignments';
         const { data, error } = await supabase
             .from(table)
             .insert([newTask])

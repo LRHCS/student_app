@@ -13,12 +13,12 @@ const AddExamModal = ({ isOpen, onClose, status, onAdd }) => {
 
     const loadTopics = async () => {
         const { data, error } = await supabase
-            .from('Topics')
+            .from('topics')
             .select(`
                 id,
                 title,
                 course_id,
-                Courses (
+                courses (
                     title
                 )
             `);
@@ -32,17 +32,17 @@ const AddExamModal = ({ isOpen, onClose, status, onAdd }) => {
             title,
             date,
             status,
-            topicId: selectedTopic || null
+            topic_id: selectedTopic || null
         };
 
         const response = await supabase
-            .from('Exams')
+            .from('exams')
             .insert([newExam])
             .select(`
                 *,
-                Topics (
+                topics (
                     title,
-                    Courses (
+                    courses (
                         title
                     )
                 )
@@ -52,8 +52,8 @@ const AddExamModal = ({ isOpen, onClose, status, onAdd }) => {
             const addedExam = {
                 ...response.data[0],
                 type: 'exam',
-                topic_name: response.data[0].Topics?.title || "Unassigned",
-                course_name: response.data[0].Topics?.Courses?.title || "Unassigned"
+                topic_name: response.data[0].topics?.title || "Unassigned",
+                course_name: response.data[0].topics?.courses?.title || "Unassigned"
             };
             onAdd(addedExam);
             onClose();
@@ -100,7 +100,7 @@ const AddExamModal = ({ isOpen, onClose, status, onAdd }) => {
                             <option value="">Unassigned</option>
                             {topics.map((topic) => (
                                 <option key={topic.id} value={topic.id}>
-                                    {topic.Courses.title} - {topic.title}
+                                    {topic.courses.title} - {topic.title}
                                 </option>
                             ))}
                         </select>

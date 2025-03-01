@@ -20,7 +20,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     setIsLoading(true);
     
     const { data, error } = await supabase
-      .from("Lessons")
+      .from("lessons")
       .select("practice_question")
       .eq("id", lessonId)
       .maybeSingle();
@@ -45,7 +45,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     );
 
     const { error } = await supabase
-      .from("Lessons")
+      .from("lessons")
       .update({
         practice_question: {
           questions: updatedQuestions
@@ -71,7 +71,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     const updatedQuestions = [...questions, newQuestion];
     
     const { error } = await supabase
-      .from("Lessons")
+      .from("lessons")
       .update({
         practice_question: {
           questions: updatedQuestions
@@ -92,7 +92,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     const updatedQuestions = questions.filter(q => q.id !== questionId);
     
     const { error } = await supabase
-      .from("Lessons")
+      .from("lessons")
       .update({
         practice_question: {
           questions: updatedQuestions

@@ -20,7 +20,7 @@ export function UserProvider({ children }) {
         if (session?.user) {
           // Try to fetch existing profile by user ID first
           let { data: profile, error: profileError } = await supabase
-            .from('Profiles')
+            .from('profiles')
             .select('*')
             .eq('id', session.user.id)
             .single()
@@ -28,7 +28,7 @@ export function UserProvider({ children }) {
           // If no profile found by ID, try finding by email
           if (profileError && profileError.code === 'PGRST116') {
             const { data: emailProfile, error: emailError } = await supabase
-              .from('Profiles')
+              .from('profiles')
               .select('*')
               .eq('email', session.user.email)
               .single()
@@ -36,7 +36,7 @@ export function UserProvider({ children }) {
             if (!emailError && emailProfile) {
               // Update the profile's ID to match the current user's ID
               const { error: updateError } = await supabase
-                .from('Profiles')
+                .from('profiles')
                 .update({ id: session.user.id })
                 .eq('email', session.user.email)
 
@@ -46,7 +46,7 @@ export function UserProvider({ children }) {
             } else {
               // No profile exists at all, create new one
               const { data: newProfile, error: createError } = await supabase
-                .from('Profiles')
+                .from('profiles')
                 .insert({
                   id: session.user.id,
                   email: session.user.email,

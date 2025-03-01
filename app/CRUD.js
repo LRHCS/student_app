@@ -8,8 +8,8 @@ export const fetchUserData = async () => {
 
     // Then fetch the user's data from your users table
     const { data: userData, error } = await supabase
-      .from('Profiles')  // replace with your actual table name if different
-      .select('avatar, display_name')
+      .from('profiles')  // replace with your actual table name if different
+      .select('avatar_url, display_name')
       .eq('id', authData.user.id)
       .single();
 

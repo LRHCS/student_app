@@ -159,7 +159,7 @@ export default function ExamClient({ initialData }) {
         );
 
         const { error } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .update({ status: newStatus })
             .eq("id", lessonId);
 
@@ -174,7 +174,7 @@ export default function ExamClient({ initialData }) {
         );
 
         const { error } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .delete()
             .eq("id", lessonId);
 
@@ -192,7 +192,7 @@ export default function ExamClient({ initialData }) {
         };
         
         const { error } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .insert(newLesson);
 
         if (error) {
@@ -201,7 +201,7 @@ export default function ExamClient({ initialData }) {
         }
 
         const { data: updatedLessons } = await supabase
-            .from("Lessons")
+            .from("lessons")
             .select("id, title, content, status")
             .eq("topic_id", exam.topic.id);
 
@@ -210,7 +210,7 @@ export default function ExamClient({ initialData }) {
 
     const handleDateUpdate = async () => {
         const { error } = await supabase
-            .from("Exams")
+            .from("exams")
             .update({ date: editedDate })
             .eq("id", exam.id);
 
@@ -294,7 +294,7 @@ export default function ExamClient({ initialData }) {
                 </div>
 
 
-                <PracticeQuestionsList examId={exam.topicId} />
+                <PracticeQuestionsList examId={exam.topic_id} />
 
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>

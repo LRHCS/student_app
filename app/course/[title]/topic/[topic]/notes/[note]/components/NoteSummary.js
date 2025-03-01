@@ -20,7 +20,7 @@ function NoteSummary({ lessonId, title }) {
       
       try {
         const { data, error } = await supabase
-          .from("Lessons")
+          .from("lessons")
           .select("summary")
           .eq("id", lessonId)
           .maybeSingle();
@@ -47,7 +47,7 @@ function NoteSummary({ lessonId, title }) {
 
   const handleSave = async () => {
     const { error } = await supabase
-      .from("Lessons")
+      .from("lessons")
       .update({ summary: tempSummary })
       .eq("id", lessonId);
 

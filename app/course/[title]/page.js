@@ -50,7 +50,7 @@ export default async function CoursePage(props) {
     try {
         // Fetch course data
         const { data: course, error: courseError } = await supabase
-                .from("Courses")
+                .from("courses")
                 .select("id")
                 .eq("title", title)
                 .single();
@@ -59,7 +59,7 @@ export default async function CoursePage(props) {
 
         // Fetch topics
         const { data: topics, error: topicsError } = await supabase
-                .from("Topics")
+                .from("topics")
                 .select("*")
             .eq("course_id", course.id)
 
@@ -74,15 +74,15 @@ export default async function CoursePage(props) {
             { data: lessons, error: lessonsError }
         ] = await Promise.all([
             supabase
-                .from("Exams")
+                .from("exams")
                 .select("*")
-                .in("topicId", topicIds),
+                .in("topic_id", topicIds),
             supabase
-                .from("Assignments")
+                .from("assignments")
                 .select("*")
-                .in("topicId", topicIds),
+                .in("topic_id", topicIds),
             supabase
-                .from("Lessons")
+                .from("lessons")
                 .select("*")
                 .in("topic_id", topicIds)
         ]);
@@ -104,7 +104,7 @@ export default async function CoursePage(props) {
         const examLessonsMap = {};
         exams.forEach(exam => {
             examLessonsMap[exam.id] = lessons.filter(lesson => 
-                lesson.topic_id === exam.topicId
+                lesson.topic_id === exam.topic_id
             );
         });
 

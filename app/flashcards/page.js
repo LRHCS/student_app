@@ -118,7 +118,7 @@ function FlashcardContent() {
     easyMultiplier: 7           // "Easy" -> review in 7 days
   });
 
-  const topicId = searchParams.get("topicId");
+  const topic_id = searchParams.get("topic_id");
 
   const handleNext = useCallback(() => {
     if (showAnswer) {
@@ -175,12 +175,12 @@ function FlashcardContent() {
   }, [handleNext, handlePrev]);
 
   // Fetch lessons that have practice questions and extract individual flashcards.
-  // If topicId is provided in the URL, filter lessons by topic_id.
+  // If topic_id is provided in the URL, filter lessons by topic_id.
   const fetchFlashcards = async () => {
     setLoading(true);
-    let query = supabase.from("Lessons").select("id, title, practice_question");
-    if (topicId) {
-      query = query.eq("topic_id", topicId);
+    let query = supabase.from("lessons").select("id, title, practice_question");
+    if (topic_id) {
+      query = query.eq("topic_id", topic_id);
     }
     const { data: lessonsData, error } = await query;
 
@@ -233,7 +233,7 @@ function FlashcardContent() {
     
     try {
       const { data: lessonData, error: fetchError } = await supabase
-        .from('Lessons')
+        .from('lessons')
         .select('practice_question')
         .eq('id', currentCard.lessonId)
         .single();
@@ -254,7 +254,7 @@ function FlashcardContent() {
       });
 
       await supabase
-        .from('Lessons')
+        .from('lessons')
         .update({
           practice_question: {
             ...lessonData.practice_question,

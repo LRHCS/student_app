@@ -50,11 +50,17 @@ export default function TopicClient({ initialData }) {
     // New handler for adding lesson via modal:
     const handleAddLessonSubmit = async () => {
         if (!newLessonTitle) return;
+        
+        // Get the current user first
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return console.error("User is not authenticated");
+
         const { data, error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .insert([{ 
                 title: newLessonTitle, 
-                topic_id: initialData.topic.id 
+                topic_id: initialData.topic.id,
+                uid: user.id // now user is properly defined
             }])
             .select();
 
@@ -74,11 +80,11 @@ export default function TopicClient({ initialData }) {
         if (!user) return console.error("User is not authenticated");
 
         const { data, error } = await supabase
-            .from('Assignments')
+            .from('assignments')
             .insert([{ 
                 title: newAssignmentTitle, 
                 date: newAssignmentDueDate,
-                topicId: initialData.topic.id,
+                topic_id: initialData.topic.id,
                 uid: user.id, // added uid to satisfy the RLS policy
             }])
             .select();
@@ -95,7 +101,7 @@ export default function TopicClient({ initialData }) {
     const handleEditSubmit = async (lessonId) => {
         if (!editTitle) return;
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .update({ title: editTitle })
             .eq('id', lessonId);
 
@@ -112,7 +118,7 @@ export default function TopicClient({ initialData }) {
 
     const handleDeleteConfirm = async (lessonId) => {
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .delete()
             .eq('id', lessonId);
 
@@ -127,7 +133,7 @@ export default function TopicClient({ initialData }) {
 
     const handleInlineAssignmentStatusChange = async (assignment, newStatus) => {
         const { error } = await supabase
-            .from('Assignments')
+            .from('assignments')
             .update({ status: newStatus })
             .eq('id', assignment.id);
 
@@ -137,6 +143,20 @@ export default function TopicClient({ initialData }) {
             setAssignments(assignments.map(a =>
                 a.id === assignment.id ? { ...a, status: newStatus } : a
             ));
+        }
+    };
+
+    // Add this new function after handleInlineAssignmentStatusChange
+    const handleDeleteAssignment = async (assignmentId) => {
+        const { error } = await supabase
+            .from('assignments')
+            .delete()
+            .eq('id', assignmentId);
+
+        if (error) {
+            console.error('Error deleting assignment:', error);
+        } else {
+            setAssignments(assignments.filter(a => a.id !== assignmentId));
         }
     };
 
@@ -225,7 +245,7 @@ export default function TopicClient({ initialData }) {
                 </div>
             </div>
 
-            {/* Assignments Section */}
+            {/* assignments Section */}
             <div className="mt-8">
                 <div className="flex items-center mb-4">
                     <h2 className="text-2xl font-semibold mr-2">Assignments</h2>
@@ -244,7 +264,7 @@ export default function TopicClient({ initialData }) {
                 {upcomingAssignments.length > 0 ? (
                     <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {upcomingAssignments.map(assignment => (
-                            <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm">
+                            <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm relative group">
                                 <span className="font-medium">{assignment.title}</span>
                                 <span className="text-sm text-gray-500 block">
                                     {assignment.formattedDate}
@@ -262,6 +282,12 @@ export default function TopicClient({ initialData }) {
                                         <option value={2} className="bg-green-500">Finished</option>
                                     </select>
                                 </div>
+                                <button
+                                    onClick={() => handleDeleteAssignment(assignment.id)}
+                                    className="absolute top-2 right-2 p-2 text-red-700 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                                >
+                                    <RiDeleteBin5Line />
+                                </button>
                             </Card>
                         ))}
                     </ul>

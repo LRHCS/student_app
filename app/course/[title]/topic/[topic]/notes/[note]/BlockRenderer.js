@@ -67,6 +67,8 @@ const BlockRenderer = ({
     onMoveBlock
 }) => {
     const [isEditing, setIsEditing] = useState(false);
+    const [filePreviewContent, setFilePreviewContent] = useState(null);
+    const [isPreviewLoading, setIsPreviewLoading] = useState(false);
     const [showCommandPalette, setShowCommandPalette] = useState(false);
     const inputRef = useRef(null);
     const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
@@ -316,7 +318,7 @@ const BlockRenderer = ({
 
             if (user) {
                 let { data, error, status } = await supabase
-                    .from("Profiles")
+                    .from("profiles")
                     .select(`id, display_name, avatar`)
                     .eq("id", user.id)
                     .single();
@@ -379,36 +381,78 @@ const BlockRenderer = ({
                 throw new Error('Please sign in to upload files');
             }
 
-            // Generate unique file path
-            const fileName = `${Date.now()}_${file.name}`;
+            // Validate file size (e.g., 100MB limit)
+            const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB in bytes
+            if (file.size > MAX_FILE_SIZE) {
+                throw new Error('File size exceeds 100MB limit');
+            }
+
+            // Generate unique file path with original file extension
+            const fileExt = file.name.split('.').pop().toLowerCase();
+            const uniqueId = uuidv4();
+            const fileName = `${uniqueId}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
             const filePath = `${user.id}/${fileName}`;
 
-            // Upload file to Supabase
-            const { error: uploadError } = await supabase.storage
+            // Show upload progress (you can add a progress indicator in the UI)
+            const { error: uploadError, data } = await supabase.storage
                 .from("file")
-                .upload(filePath, file);
+                .upload(filePath, file, {
+                    cacheControl: '3600',
+                    upsert: false,
+                    contentType: file.type
+                });
 
             if (uploadError) {
                 throw uploadError;
             }
 
-            // Get public URL
+            // Get public URL with custom cache settings
             const { data: urlData } = supabase.storage
                 .from("file")
-                .getPublicUrl(filePath);
+                .getPublicUrl(filePath, {
+                    download: true, // Enables download header
+                    transform: {
+                        quality: 80 // Optional: compress images
+                    }
+                });
 
-            // Update block content with file information
+            // Update block with comprehensive file metadata
             onChange('', {
                 ...block.properties,
                 fileUrl: urlData.publicUrl,
                 fileName: file.name,
                 fileSize: file.size,
-                fileType: file.type
+                fileType: file.type,
+                uploadDate: new Date().toISOString(),
+                filePath: filePath, // Store for deletion reference
+                mimeCategory: file.type.split('/')[0], // 'image', 'video', 'audio', etc.
             });
 
         } catch (error) {
             console.error('Error uploading file:', error);
             alert(error.message || 'Error uploading file');
+        }
+    };
+
+    const handleFileDelete = async () => {
+        try {
+            if (!user?.id || !block.properties?.filePath) {
+                throw new Error('Unable to delete file: Missing user or file information');
+            }
+
+            // Delete file from storage using stored file path
+            const { error: deleteError } = await supabase.storage
+                .from('file')
+                .remove([block.properties.filePath]);
+
+            if (deleteError) throw deleteError;
+
+            // Clear file properties from block
+            onChange('', {});
+
+        } catch (error) {
+            console.error('Error deleting file:', error);
+            alert(error.message || 'Error deleting file');
         }
     };
 
@@ -1085,6 +1129,14 @@ const BlockRenderer = ({
             case 'file':
                 return (
                     <div className="group relative mb-2">
+                        {/* Add delete button that shows on hover */}
+                        <button
+                            onClick={onRemove}
+                            className="absolute -right-6 top-0 opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-700"
+                        >
+                            ×
+                        </button>
+                        
                         <input
                             ref={inputRef}
                             type="text"
@@ -1096,7 +1148,14 @@ const BlockRenderer = ({
                             <div className="relative border-2 border-dashed border-gray-300 rounded-lg p-4 hover:border-gray-400 transition-colors">
                                 <input
                                     type="file"
-                                    onChange={(e) => handleFileUpload(e.target.files[0])}
+                                    onChange={(e) => {
+                                        const file = e.target.files[0];
+                                        if (file && !isValidFileType(file)) {
+                                            alert('Invalid file type. Please upload a supported file format.');
+                                            return;
+                                        }
+                                        handleFileUpload(e.target.files[0]);
+                                    }}
                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                 />
                                 <div className="text-center pointer-events-none">
@@ -1104,13 +1163,13 @@ const BlockRenderer = ({
                                     <p className="mt-1 text-sm text-gray-500">
                                         Click or drag file to upload
                                     </p>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        Supported formats: Images, Videos, Audio, PDF, Text files
+                                    </p>
+                                    <p className="text-xs text-gray-400">
+                                        Max size: 100MB
+                                    </p>
                                 </div>
-                                <button
-                                    onClick={onRemove}
-                                    className="absolute top-2 right-2 p-1 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
-                                >
-                                    ×
-                                </button>
                             </div>
                         ) : (
                             <div className="border rounded-lg bg-gray-50">
@@ -1194,7 +1253,7 @@ const BlockRenderer = ({
                                             <div className="max-h-[500px] overflow-auto p-4 bg-white">
                                                 <pre className="text-sm whitespace-pre-wrap font-mono">
                                                     {filePreviewContent}
-                                                </pre>
+                                                </pre>  
                                             </div>
                                         )}
                                     </div>
@@ -1439,7 +1498,7 @@ const BlockRenderer = ({
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none bg-transparent focus:ring-0 p-0 leading-[1.5] min-h-[1em]"
+                                className="w-full resize-none overflow-hidden bg-transparent  border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em]"
                                 placeholder="Toggle header..."
                             />
                         </div>
@@ -1455,7 +1514,7 @@ const BlockRenderer = ({
                                         adjustTextareaHeight(e.target);
                                     }}
                                     onInput={(e) => adjustTextareaHeight(e.target)}
-                                    className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em] h-fit"
+                                    className="w-full resize-none overflow-hidden bg-transparent border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em] h-fit"
                                     placeholder="Toggle content..."
                                 />
                             </div>
@@ -1465,6 +1524,14 @@ const BlockRenderer = ({
             case 'file':
                 return (
                     <div className="group relative mb-2">
+                        {/* Add delete button that shows on hover */}
+                        <button
+                            onClick={onRemove}
+                            className="absolute -right-6 top-0 opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-700"
+                        >
+                            ×
+                        </button>
+                        
                         <input
                             ref={inputRef}
                             type="text"
@@ -1476,7 +1543,14 @@ const BlockRenderer = ({
                             <div className="relative border-2 border-dashed border-gray-300 rounded-lg p-4 hover:border-gray-400 transition-colors">
                                 <input
                                     type="file"
-                                    onChange={(e) => handleFileUpload(e.target.files[0])}
+                                    onChange={(e) => {
+                                        const file = e.target.files[0];
+                                        if (file && !isValidFileType(file)) {
+                                            alert('Invalid file type. Please upload a supported file format.');
+                                            return;
+                                        }
+                                        handleFileUpload(e.target.files[0]);
+                                    }}
                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                 />
                                 <div className="text-center pointer-events-none">
@@ -1484,13 +1558,13 @@ const BlockRenderer = ({
                                     <p className="mt-1 text-sm text-gray-500">
                                         Click or drag file to upload
                                     </p>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        Supported formats: Images, Videos, Audio, PDF, Text files
+                                    </p>
+                                    <p className="text-xs text-gray-400">
+                                        Max size: 100MB
+                                    </p>
                                 </div>
-                                <button
-                                    onClick={onRemove}
-                                    className="absolute top-2 right-2 p-1 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
-                                >
-                                    ×
-                                </button>
                             </div>
                         ) : (
                             <div className="border rounded-lg bg-gray-50">
@@ -1588,35 +1662,6 @@ const BlockRenderer = ({
         }
     };
 
-    const handleFileDelete = async () => {
-        try {
-            if (!user?.id) return;
-            
-            // Extract file path from URL
-            const urlParts = block.properties.fileUrl.split('file/');
-            if (urlParts.length > 1) {
-                const filePath = urlParts[1].split('?')[0];
-                
-                // Delete file from storage
-                const { error: deleteError } = await supabase.storage
-                    .from('file')
-                    .remove([filePath]);
-
-                if (deleteError) throw deleteError;
-            }
-            
-            // Clear file properties from block
-            onChange('', {});
-            
-        } catch (error) {
-            console.error('Error deleting file:', error);
-            alert('Error deleting file');
-        }
-    };
-
-    const [filePreviewContent, setFilePreviewContent] = useState(null);
-    const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-
     const handleFilePreview = async () => {
         try {
             setIsPreviewLoading(true);
@@ -1665,6 +1710,20 @@ const BlockRenderer = ({
         const videoExtensions = ['mp4', 'webm', 'mov', 'avi', 'mkv'];
         const extension = fileName?.split('.').pop()?.toLowerCase();
         return videoExtensions.includes(extension);
+    };
+
+    const isValidFileType = (file) => {
+        const allowedTypes = [
+            'image/',
+            'video/',
+            'audio/',
+            'application/pdf',
+            'text/',
+            'application/json',
+            'application/javascript',
+            'application/xml'
+        ];
+        return allowedTypes.some(type => file.type.startsWith(type));
     };
 
     return (

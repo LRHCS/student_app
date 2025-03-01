@@ -21,7 +21,7 @@ export default function StudyGroupClient({
 }) {
   const router = useRouter();
   const params = useParams();
-  const groupId = params.groupId;
+  const group_id = params.groupId;
   
   const [group, setGroup] = useState(initialGroup);
   const [messages, setMessages] = useState(initialMessages);
@@ -144,16 +144,16 @@ export default function StudyGroupClient({
 
   const generateNoteUrl = async (noteId) => {
     const { data: noteData, error } = await supabase
-      .from('Lessons')
+      .from('lessons')
       .select(`
         id,
         title,
         topic_id,
-        Topics!inner (
+        topics!inner (
           id,
           title,
           course_id,
-          Courses!inner (
+          courses!inner (
             id,
             title
           )
@@ -162,14 +162,14 @@ export default function StudyGroupClient({
       .eq('id', noteId)
       .single();
 
-    if (error || !noteData?.Topics?.Courses) {
+    if (error || !noteData?.topics?.courses) {
       console.error('Error fetching note details:', error);
       return '#';
     }
 
     try {
-      const courseTitle = encodeURIComponent(noteData.Topics.Courses.title.replace(/\s+/g, '-').toLowerCase());
-      const topicTitle = encodeURIComponent(noteData.Topics.title.replace(/\s+/g, '-').toLowerCase());
+      const courseTitle = encodeURIComponent(noteData.topics.courses.title.replace(/\s+/g, '-').toLowerCase());
+      const topicTitle = encodeURIComponent(noteData.topics.title.replace(/\s+/g, '-').toLowerCase());
       
       return `/course/${courseTitle}/topic/${topicTitle}/notes/${noteId}`;
     } catch (error) {
@@ -181,7 +181,7 @@ export default function StudyGroupClient({
   const shareNote = async (noteId) => {
     try {
       const { data: noteData, error: noteError } = await supabase
-        .from('Lessons')
+        .from('lessons')
         .select('*')
         .eq('id', noteId)
         .single();
@@ -200,8 +200,9 @@ export default function StudyGroupClient({
 
       const sharedMessage = {
         channel_id: selectedChannel.id,
-        user_id: currentUser.id,
-        username: currentUser.email,
+        group_id: group_id,
+        uid: currentUser.id,
+        display_name: currentUser.email,
         message: `Shared note: ${noteData.title}\n\n${noteData.content}`,
         type: 'shared_note',
         metadata: {
@@ -212,7 +213,7 @@ export default function StudyGroupClient({
       };
 
       const { error: sendError } = await supabase
-        .from('GroupMessages')
+        .from('group_messages')
         .insert([sharedMessage]);
 
       if (sendError) {
@@ -231,7 +232,7 @@ export default function StudyGroupClient({
   const shareExam = async (examId) => {
     try {
       const { data: examData, error: examError } = await supabase
-        .from('Exams')
+        .from('exams')
         .select('*')
         .eq('id', examId)
         .single();
@@ -246,8 +247,9 @@ export default function StudyGroupClient({
 
       const sharedMessage = {
         channel_id: selectedChannel.id,
-        user_id: currentUser.id,
-        username: currentUser.email,
+        group_id: group_id,
+        uid: currentUser.id,
+        display_name: currentUser.email,
         message: `Shared exam: ${examData.title}`,
         type: 'shared_exam',
         metadata: {
@@ -258,7 +260,7 @@ export default function StudyGroupClient({
       };
 
       const { error: sendError } = await supabase
-        .from('GroupMessages')
+        .from('group_messages')
         .insert([sharedMessage]);
 
       if (sendError) {
@@ -384,14 +386,15 @@ export default function StudyGroupClient({
 
     const messageData = {
       channel_id: selectedChannel.id,
-      user_id: currentUser.id,
-      username: currentUser.email,
+      group_id: group_id,
+      uid: currentUser.id,
+      display_name: currentUser.display_name,
       message: messageText,
       type: 'text'
     };
 
     const { error } = await supabase
-      .from("GroupMessages")
+      .from("group_messages")
       .insert([messageData]);
     
     if (error) {
@@ -408,9 +411,9 @@ export default function StudyGroupClient({
 
     try {
       const { data, error } = await supabase
-        .from("GroupChannels")
+        .from("group_channels")
         .insert([{ 
-          group_id: groupId, 
+          group_id: group_id, 
           title: newChannel.title, 
           description: newChannel.description, 
           folder_id: newChannel.folder || null 
@@ -435,8 +438,8 @@ export default function StudyGroupClient({
       if (!inviteEmail.trim()) return showAlert("Please enter an email.", "error");
 
       const { data, error } = await supabase
-         .from("GroupInvitations")
-         .insert([{ group_id: groupId, email: inviteEmail, invited_by: currentUser.id }])
+         .from("group_invitations")
+         .insert([{ group_id: group_id, email: inviteEmail, invited_by: currentUser.id }])
          .select();
       if (error) {
          console.error("Error inviting user:", error);
@@ -481,7 +484,7 @@ export default function StudyGroupClient({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mobileView, setMobileView] = useState('chat');
 
-  const [showGroupSettings, setShowGroupSettings] = useState(false);
+  const [showgroupsettings, setShowgroupsettings] = useState(false);
   const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
   const [showMemberSettings, setShowMemberSettings] = useState(false);
 
@@ -511,7 +514,7 @@ export default function StudyGroupClient({
   }, [ungroupedChannels]);
 
   useEffect(() => {
-    const currentMember = members.find(m => m.user_id === currentUser?.id);
+    const currentMember = members.find(m => m.uid === currentUser?.id);
     setIsCurrentUserAdmin(currentMember?.is_admin || false);
   }, [members, currentUser]);
 
@@ -567,7 +570,7 @@ export default function StudyGroupClient({
     if (data.type !== "channel") return;
 
     const { error } = await supabase
-      .from("GroupChannels")
+      .from("group_channels")
       .update({ folder_id: toFolderId })
       .eq("id", data.channelId);
 
@@ -642,9 +645,9 @@ export default function StudyGroupClient({
 
     try {
       const { data, error } = await supabase
-        .from("GroupFolders")
+        .from("group_folders")
         .insert([{ 
-          group_id: groupId,
+          group_id: group_id,
           name: newFolderName,
           order: folders.length
         }])
@@ -666,9 +669,9 @@ export default function StudyGroupClient({
     const fetchFolders = async () => {
       try {
         const { data, error } = await supabase
-          .from("GroupFolders")
+          .from("group_folders")
           .select("*")
-          .eq("group_id", groupId)
+          .eq("group_id", group_id)
           .order("order");
 
         if (error) throw error;
@@ -682,10 +685,10 @@ export default function StudyGroupClient({
       }
     };
 
-    if (groupId) {
+    if (group_id) {
       fetchFolders();
     }
-  }, [groupId]);
+  }, [group_id]);
 
   const handleDeleteFolder = async (folderId) => {
     setConfirmModal({
@@ -697,14 +700,14 @@ export default function StudyGroupClient({
       onConfirm: async () => {
         try {
           const { error } = await supabase
-            .from("GroupFolders")
+            .from("group_folders")
             .delete()
             .eq("id", folderId);
 
           if (error) throw error;
 
           const { error: channelError } = await supabase
-            .from("GroupChannels")
+            .from("group_channels")
             .update({ folder_id: null })
             .eq("folder_id", folderId);
 
@@ -735,7 +738,7 @@ export default function StudyGroupClient({
 
         try {
           const { error } = await supabase
-            .from("GroupFolders")
+            .from("group_folders")
             .update({ name: newName })
             .eq("id", folder.id);
 
@@ -765,7 +768,7 @@ export default function StudyGroupClient({
 
         try {
           const { error } = await supabase
-            .from("GroupChannels")
+            .from("group_channels")
             .update({ title: newTitle })
             .eq("id", channel.id);
 
@@ -793,7 +796,7 @@ export default function StudyGroupClient({
       onConfirm: async () => {
         try {
           const { error } = await supabase
-            .from("GroupChannels")
+            .from("group_channels")
             .delete()
             .eq("id", channelId);
 
@@ -818,13 +821,13 @@ export default function StudyGroupClient({
   };
 
   const renderMessage = (message) => {
-    const sender = members.find((m) => m.user_id === message.user_id);
+    const sender = members.find((m) => m.uid === message.uid);
     const messageDate = new Date(message.created_at);
     const prevMessage = messages[messages.indexOf(message) - 1];
     const showTimestamp = shouldShowTimestamp(message, prevMessage);
     
     return (
-      <div key={`message-${message.id}-${message.created_at}`} className="mb-3">
+      <div key={`message-${message.id}`} className="mb-3">
         {showTimestamp && (
           <div className="flex justify-center mb-2">
             <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
@@ -845,7 +848,7 @@ export default function StudyGroupClient({
 
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-gray-600">{sender?.display_name || message.username}</span>
+              <span className="font-bold text-gray-600">{sender?.display_name || message.display_name}</span>
               <span className="text-xs text-gray-400">
                 {messageDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
@@ -952,14 +955,15 @@ export default function StudyGroupClient({
         
       const messageData = {
         channel_id: selectedChannel.id,
-        user_id: currentUser.id,
-        username: currentUser.email,
+        group_id: group_id,
+        uid: currentUser.id,
+        display_name: currentUser.email,
         message: publicUrl,
         type: 'image'
       };
       
       const { error: messageError } = await supabase
-        .from("GroupMessages")
+        .from("group_messages")
         .insert([messageData]);
         
       if (messageError) throw messageError;
@@ -976,7 +980,7 @@ export default function StudyGroupClient({
 
     const fetchMessages = async () => {
       const { data, error } = await supabase
-        .from("GroupMessages")
+        .from("group_messages")
         .select("*")
         .eq("channel_id", selectedChannel.id)
         .order("created_at", { ascending: true });
@@ -1000,7 +1004,7 @@ export default function StudyGroupClient({
       {
         event: "INSERT",
         schema: "public",
-        table: "GroupMessages",
+        table: "group_messages",
         filter: `channel_id=eq.${selectedChannel.id}`,
       },
       (payload) => {
@@ -1044,9 +1048,9 @@ export default function StudyGroupClient({
       onConfirm: async () => {
         try {
           const { error } = await supabase
-            .from("Groups")
+            .from("groups")
             .delete()
-            .eq("id", groupId);
+            .eq("id", group_id);
 
           if (error) throw error;
           
@@ -1069,9 +1073,9 @@ export default function StudyGroupClient({
       onConfirm: async (newName) => {
         try {
           const { error } = await supabase
-            .from("StudyGroups")
+            .from("Studygroups")
             .update({ title: newName })
-            .eq("id", groupId);
+            .eq("id", group_id);
 
           if (error) throw error;
 
@@ -1086,23 +1090,23 @@ export default function StudyGroupClient({
   };
 
   const toggleMemberAdmin = async (memberId) => {
-    const member = members.find(m => m.user_id === memberId);
+    const member = members.find(m => m.uid === memberId);
     if (!member) return;
 
     try {
       const { error } = await supabase
-        .from("GroupMembers")
+        .from("group_members")
         .update({ is_admin: !member.is_admin })
-        .eq("user_id", memberId)
-        .eq("group_id", groupId);
+        .eq("uid", memberId)
+        .eq("group_id", group_id);
 
       if (error) throw error;
 
       setMembers(prev => prev.map(m => 
-        m.user_id === memberId ? { ...m, is_admin: !m.is_admin } : m
+        m.uid === memberId ? { ...m, is_admin: !m.is_admin } : m
       ));
 
-      showAlert(`Admin rights ${member.is_admin ? 'removed from' : 'granted to'} ${member.display_name || member.username}`, "success");
+      showAlert(`Admin rights ${member.is_admin ? 'removed from' : 'granted to'} ${member.display_name || member.display_name}`, "success");
     } catch (error) {
       console.error("Error updating member admin status:", error);
       showAlert("Failed to update admin status", "error");
@@ -1110,26 +1114,26 @@ export default function StudyGroupClient({
   };
 
   const handleKickMember = async (memberId) => {
-    const member = members.find(m => m.user_id === memberId);
+    const member = members.find(m => m.uid === memberId);
     if (!member) return;
 
     setConfirmModal({
       isOpen: true,
       title: "Kick Member",
-      message: `Are you sure you want to remove ${member.display_name || member.username} from the group?`,
+      message: `Are you sure you want to remove ${member.display_name || member.display_name} from the group?`,
       confirmText: "Remove Member",
       confirmStyle: "danger",
       onConfirm: async () => {
         try {
           const { error } = await supabase
-            .from("GroupMembers")
+            .from("group_members")
             .delete()
-            .eq("user_id", memberId)
-            .eq("group_id", groupId);
+            .eq("uid", memberId)
+            .eq("group_id", group_id);
 
           if (error) throw error;
 
-          setMembers(prev => prev.filter(m => m.user_id !== memberId));
+          setMembers(prev => prev.filter(m => m.uid !== memberId));
           showAlert("Member removed successfully", "success");
         } catch (error) {
           console.error("Error removing member:", error);
@@ -1140,22 +1144,22 @@ export default function StudyGroupClient({
   };
 
   const sortedMembers = () => {
-    const owner = members.find(m => m.is_admin && m.user_id === group.created_by);
-    const currentUserMember = members.find(m => m.user_id === currentUser?.id);
+    const owner = members.find(m => m.is_admin && m.uid === group.created_by);
+    const currentUserMember = members.find(m => m.uid === currentUser?.id);
     const otherMembers = members.filter(m => 
-      m.user_id !== group.created_by && 
-      m.user_id !== currentUser?.id
+      m.uid !== group.created_by && 
+      m.uid !== currentUser?.id
     );
 
     let sortedList = [];
     
     // Add owner first if they're not the current user
-    if (owner && owner.user_id !== currentUser?.id) {
+    if (owner && owner.uid !== currentUser?.id) {
       sortedList.push(owner);
     }
     
     // Add current user if they're not the owner
-    if (currentUserMember && currentUserMember.user_id !== group.created_by) {
+    if (currentUserMember && currentUserMember.uid !== group.created_by) {
       sortedList.push(currentUserMember);
     }
     
@@ -1198,12 +1202,12 @@ export default function StudyGroupClient({
         {isCurrentUserAdmin && (
           <div className="relative">
             <button
-              onClick={() => setShowGroupSettings(!showGroupSettings)}
+              onClick={() => setShowgroupsettings(!showgroupsettings)}
               className="p-2 hover:bg-gray-100 rounded-full"
             >
               <AiOutlineSetting size={24} />
             </button>
-            {showGroupSettings && (
+            {showgroupsettings && (
               <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
                 <div
                   onClick={handleRenameGroup}
@@ -1621,9 +1625,9 @@ export default function StudyGroupClient({
             <ul className="space-y-3">
               {sortedMembers().map((member) => (
                 <li 
-                  key={member.user_id} 
+                  key={member.uid} 
                   className={`flex items-center gap-3 p-2 border rounded transition-colors ${
-                    member.user_id === currentUser?.id ? 'bg-blue-50 hover:bg-blue-100' : 'hover:bg-gray-50'
+                    member.uid === currentUser?.id ? 'bg-blue-50 hover:bg-blue-100' : 'hover:bg-gray-50'
                   }`}
                 >
                   <div className="w-12 h-12 relative">
@@ -1636,15 +1640,15 @@ export default function StudyGroupClient({
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span>{member.display_name || member.username}</span>
-                      {member.user_id === group.created_by && (
+                      <span>{member.display_name || member.display_name}</span>
+                      {member.uid === group.created_by && (
                         <AiOutlineCrown className="text-yellow-500" title="Owner" />
                       )}
-                      {member.is_admin && member.user_id !== group.created_by && (
+                      {member.is_admin && member.uid !== group.created_by && (
                         <AiOutlineSetting className="text-blue-500" title="Admin" />
                       )}
                     </div>
-                    {member.user_id === currentUser?.id && (
+                    {member.uid === currentUser?.id && (
                       <span className="text-sm text-blue-600">You</span>
                     )}
                   </div>
@@ -1852,10 +1856,10 @@ export default function StudyGroupClient({
                   </thead>
                   <tbody>
                     {members
-                      .filter(member => member.user_id !== group.created_by && member.user_id !== currentUser?.id)
+                      .filter(member => member.uid !== group.created_by && member.uid !== currentUser?.id)
                       .map((member) => (
                         <tr 
-                          key={member.user_id}
+                          key={member.uid}
                           className="border-b last:border-b-0"
                         >
                           <td className="py-4 px-4">
@@ -1868,16 +1872,16 @@ export default function StudyGroupClient({
                                   className="rounded-full"
                                 />
                               </div>
-                              <span className="font-medium">{member.display_name || member.username}</span>
+                              <span className="font-medium">{member.display_name || member.display_name}</span>
                             </div>
                           </td>
                           <td className="py-4 px-4 text-gray-600">
-                            {member.username}
+                            {member.display_name}
                           </td>
                           <td className="py-4 px-4">
                             <div className="flex items-center justify-end gap-2">
                               <button
-                                onClick={() => toggleMemberAdmin(member.user_id)}
+                                onClick={() => toggleMemberAdmin(member.uid)}
                                 className={`px-4 py-2 rounded-md text-sm flex items-center gap-2 ${
                                   member.is_admin 
                                     ? 'bg-red-100 text-red-600 hover:bg-red-200'
@@ -1889,7 +1893,7 @@ export default function StudyGroupClient({
                                 }
                               </button>
                               <button
-                                onClick={() => handleKickMember(member.user_id)}
+                                onClick={() => handleKickMember(member.uid)}
                                 className="p-2 text-red-600 hover:bg-red-100 rounded-md"
                                 title="Remove from group"
                               >
@@ -1902,7 +1906,7 @@ export default function StudyGroupClient({
                   </tbody>
                 </table>
               </div>
-              {members.filter(member => member.user_id !== group.created_by && member.user_id !== currentUser?.id).length === 0 && (
+              {members.filter(member => member.uid !== group.created_by && member.uid !== currentUser?.id).length === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   No other members to manage
                 </div>

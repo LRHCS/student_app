@@ -77,7 +77,7 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         if (!lessonId) return;
         
         const { data, error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .select('drawings')
             .eq('id', lessonId)
             .single();
@@ -196,7 +196,7 @@ const DrawingLayer = ({ isActive, lessonId }) => {
 
     const saveDrawings = async (updatedDrawings) => {
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .update({ drawings: updatedDrawings })
             .eq('id', lessonId);
 
@@ -223,7 +223,7 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         setDrawings([]);
         
         const { error } = await supabase
-            .from('Lessons')
+            .from('lessons')
             .update({ drawings: [] })
             .eq('id', lessonId);
 

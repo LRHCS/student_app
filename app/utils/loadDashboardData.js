@@ -26,29 +26,29 @@ export async function loadDashboardData() {
 
         // Fetch courses
         const { data: courses, error: coursesError } = await supabase
-            .from('Courses')
+            .from('courses')
             .select('*')
-            .eq('user_id', user.id);
+            .eq('uid', user.id);
 
         if (coursesError) {
             console.error('Error fetching courses:', coursesError);
         }
 
         // First get the groups where the user is a member
-        const { data: memberGroups, error: memberError } = await supabase
-            .from('GroupMembers')
+        const { data: membergroups, error: memberError } = await supabase
+            .from('group_members')
             .select('group_id')
-            .eq('user_id', user.id);
+            .eq('uid', user.id);
 
         if (memberError) {
             console.error('Error fetching group memberships:', memberError);
         }
 
         // Get the actual groups data
-        const { data: studyGroups, error: groupsError } = await supabase
-            .from('Groups')
+        const { data: studygroups, error: groupsError } = await supabase
+            .from('groups')
             .select('*')
-            .in('id', memberGroups?.map(m => m.group_id) || []);
+            .in('id', membergroups?.map(m => m.group_id) || []);
 
         if (groupsError) {
             console.error('Error fetching groups:', groupsError);
@@ -62,29 +62,29 @@ export async function loadDashboardData() {
             { data: lessons }
         ] = await Promise.all([
             supabase
-                .from('Topics')
+                .from('topics')
                 .select('*'),
             supabase
-                .from('Exams')
+                .from('exams')
                 .select('*')
                 .eq('uid', user.id),
             supabase
-                .from('Assignments')
+                .from('assignments')
                 .select('*'),
             supabase
-                .from('Lessons')
+                .from('lessons')
                 .select('*')
         ]);
 
         // Format dates in the data before passing to client
-        const formattedStudyGroups = studyGroups?.map(group => ({
+        const formattedStudygroups = studygroups?.map(group => ({
             ...group,
         })) || [];
 
         // Fetch pending invitations
         // Fetch pending group invitations for the user
         const { data: invitations, error: invitationsError } = await supabase
-            .from('GroupInvitations')
+            .from('group_invitations')
             .select(`
                 *,
                 group:group_id (
@@ -109,7 +109,7 @@ export async function loadDashboardData() {
             user: user,
             assignments: assignments || [],
             lessons: lessons || [],
-            studyGroups: formattedStudyGroups,
+            studygroups: formattedStudygroups,
             pendingInvitations: invitations || []
         };
     } catch (error) {

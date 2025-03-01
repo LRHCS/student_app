@@ -8,16 +8,16 @@ export async function loadKanbanData() {
 
     const [assignmentsRes, examsRes] = await Promise.all([
         supabase
-            .from("Assignments")
-            .select("*, Topics(title, Courses(title))")
+            .from("assignments")
+            .select("*, topics(title, courses(title))")
             .order('date', { ascending: true }),
         supabase
-            .from("Exams")
+            .from("exams")
             .select(`
                 *,
-                Topics (
+                topics (
                     title,
-                    Courses ( title )
+                    courses ( title )
                 )
             `)
             .order('date', { ascending: true })
@@ -37,8 +37,8 @@ export async function loadKanbanData() {
         ...assignment,
         type: "assignment",
         status: assignment.status || 0,
-        course_name: assignment.Topics?.Courses?.title || "Unknown Course",
-        topic_name: assignment.Topics?.title || "Unknown Topic"
+        course_name: assignment.topics?.courses?.title || "Unknown Course",
+        topic_name: assignment.topics?.title || "Unknown Topic"
     }));
 
     // Process exams data
@@ -46,8 +46,8 @@ export async function loadKanbanData() {
         ...exam,
         type: "exam",
         status: exam.status || 0,
-        course_name: exam.Topics?.Courses?.title || "Unknown Course",
-        topic_name: exam.Topics?.title || "Unknown Topic"
+        course_name: exam.topics?.courses?.title || "Unknown Course",
+        topic_name: exam.topics?.title || "Unknown Topic"
     }));
 
     return {

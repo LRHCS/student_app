@@ -151,8 +151,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     // For handling add modal for exam/assignment
     const [isChoosingModal, setIsChoosingModal] = useState(false);
     const [modalType, setModalType] = useState(null); // 'exam' or 'assignment'
-    const [newExam, setNewExam] = useState({ title: "", date: "", topicId: "" });
-    const [newAssignment, setNewAssignment] = useState({ title: "", date: "", topicId: "" });
+    const [newExam, setNewExam] = useState({ title: "", date: "", topic_id: "" });
+    const [newAssignment, setNewAssignment] = useState({ title: "", date: "", topic_id: "" });
 
     // NEW: Loading state for the calendar data
     const [loading, setLoading] = useState(true);
@@ -176,7 +176,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             
             if (type === "exam") {
                 const { error, data: updatedExam } = await supabase
-                    .from("Exams")
+                    .from("exams")
                     .update({ date: dropDate })
                     .eq("id", id)
                     .eq("uid", userId)
@@ -191,7 +191,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             } else if (type === "assignment") {
                 // First update the assignment
                 const { error: updateError } = await supabase
-                    .from("Assignments")
+                    .from("assignments")
                     .update({ date: dropDate })
                     .eq("id", id)
                     .eq("uid", userId);
@@ -199,7 +199,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 if (!updateError) {
                     // Then fetch the updated assignment
                     const { data: updatedAssignment, error: fetchError } = await supabase
-                        .from("Assignments")
+                        .from("assignments")
                         .select("*")
                         .eq("id", id)
                         .eq("uid", userId)
@@ -313,11 +313,11 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         if (newExam.id) {
             // Update existing exam
             const { data, error } = await supabase
-                .from("Exams")
+                .from("exams")
                 .update({
                     title: newExam.title,
                     date: newExam.date,
-                    topicId: newExam.topicId,
+                    topic_id: newExam.topic_id,
                     uid: userId
                 })
                 .eq('id', newExam.id)
@@ -336,7 +336,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         } else {
             // Create new exam
             const { data, error } = await supabase
-                .from("Exams")
+                .from("exams")
                 .insert([{ ...newExam, uid: userId }])
                 .select()
                 .single();
@@ -356,11 +356,11 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         if (newAssignment.id) {
             // Update existing assignment
             const { data, error } = await supabase
-                .from("Assignments")
+                .from("assignments")
                 .update({
                     title: newAssignment.title,
                     date: newAssignment.date,
-                    topicId: newAssignment.topicId,
+                    topic_id: newAssignment.topic_id,
                     uid: userId
                 })
                 .eq('id', newAssignment.id)
@@ -379,7 +379,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         } else {
             // Create new assignment
             const { data, error } = await supabase
-                .from("Assignments")
+                .from("assignments")
                 .insert([{ ...newAssignment, status: 0, uid: userId }])
                 .select()
                 .single();
@@ -395,7 +395,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
     const updateAssignmentStatus = async (assignmentId, newStatus) => {
         const { error } = await supabase
-            .from("Assignments")
+            .from("assignments")
             .update({ status: newStatus })
             .eq("id", assignmentId)
             .eq("uid", userId);
@@ -415,8 +415,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     const resetModals = () => {
         setModalType(null);
         setIsChoosingModal(false);
-        setNewExam({ title: "", date: "", topicId: "" });
-        setNewAssignment({ title: "", date: "", topicId: "" });
+        setNewExam({ title: "", date: "", topic_id: "" });
+        setNewAssignment({ title: "", date: "", topic_id: "" });
     };
 
     // Add this function to handle click events
@@ -429,7 +429,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     const handleDeleteExam = async (examId) => {
         if (window.confirm('Are you sure you want to delete this exam?')) {
             const { error } = await supabase
-                .from("Exams")
+                .from("exams")
                 .delete()
                 .eq("id", examId)
                 .eq("uid", userId);
@@ -445,7 +445,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     const handleDeleteAssignment = async (assignmentId) => {
         if (window.confirm('Are you sure you want to delete this assignment?')) {
             const { error } = await supabase
-                .from("Assignments")
+                .from("assignments")
                 .delete()
                 .eq("id", assignmentId)
                 .eq("uid", userId);
@@ -462,7 +462,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         setNewExam({
             title: exam.title,
             date: exam.date,
-            topicId: exam.topicId,
+            topic_id: exam.topic_id,
             id: exam.id
         });
         setModalType("exam");
@@ -472,7 +472,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         setNewAssignment({
             title: assignment.title,
             date: assignment.date,
-            topicId: assignment.topicId,
+            topic_id: assignment.topic_id,
             id: assignment.id
         });
         setModalType("assignment");
@@ -753,9 +753,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 onChange={async (e) => {
                                     const courseId = e.target.value;
                                     setSelectedCourse(courseId);
-                                    const { data } = await supabase.from("Topics").select("*").eq("course_id", courseId);
+                                    const { data } = await supabase.from("topics").select("*").eq("course_id", courseId);
                                     if (data) setTopics(data);
-                                    setNewExam({ ...newExam, topicId: "" });
+                                    setNewExam({ ...newExam, topic_id: "" });
                                 }}
                                 className="w-full p-2 border rounded"
                                 required
@@ -772,8 +772,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         <label className="block mb-2">
                             Topic:
                             <select
-                                value={newExam.topicId}
-                                onChange={(e) => setNewExam({ ...newExam, topicId: e.target.value })}
+                                value={newExam.topic_id}
+                                onChange={(e) => setNewExam({ ...newExam, topic_id: e.target.value })}
                                 className="w-full p-2 border rounded"
                                 required
                                 disabled={!selectedCourse}
@@ -819,9 +819,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 onChange={async (e) => {
                                     const courseId = e.target.value;
                                     setSelectedCourse(courseId);
-                                    const { data } = await supabase.from("Topics").select("*").eq("course_id", courseId);
+                                    const { data } = await supabase.from("topics").select("*").eq("course_id", courseId);
                                     if (data) setTopics(data);
-                                    setNewAssignment({ ...newAssignment, topicId: "" });
+                                    setNewAssignment({ ...newAssignment, topic_id: "" });
                                 }}
                                 className="w-full p-2 border rounded"
                                 required
@@ -837,8 +837,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         <label className="block mb-2">
                             Topic:
                             <select
-                                value={newAssignment.topicId}
-                                onChange={(e) => setNewAssignment({ ...newAssignment, topicId: e.target.value })}
+                                value={newAssignment.topic_id}
+                                onChange={(e) => setNewAssignment({ ...newAssignment, topic_id: e.target.value })}
                                 className="w-full p-2 border rounded"
                                 required
                                 disabled={!selectedCourse}
