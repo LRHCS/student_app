@@ -262,7 +262,7 @@ export default function TopicClient({ initialData }) {
                     </button>
                 </div>
                 {upcomingAssignments.length > 0 ? (
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <ul className="flex gap-4">
                         {upcomingAssignments.map(assignment => (
                             <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm relative group">
                                 <span className="font-medium">{assignment.title}</span>

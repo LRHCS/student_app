@@ -1337,7 +1337,7 @@ const BlockRenderer = ({
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em]"
+                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em] bg-transparent"
                                 placeholder="List item..."
                             />
                         </div>
@@ -1362,7 +1362,7 @@ const BlockRenderer = ({
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em]"
+                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em] bg-transparent"
                                 placeholder="List item..."
                             />
                         </div>

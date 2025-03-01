@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { supabase } from '../../../../../../../utils/supabase/client';
 
-const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubleClick, onConnectionStart, onConnectionEnd, isConnecting, panOffset, onDelete }) => {
+const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubleClick, onConnectionStart, onConnectionEnd, isConnecting, panOffset, onDelete, style }) => {
     const nodeRef = useRef(null);
     const [isDragging, setIsDragging] = useState(false);
     const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
@@ -58,26 +58,19 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
         <div
             id={`node-${node.id}`}
             ref={nodeRef}
-            className={`absolute p-4 bg-white rounded-lg shadow-lg z-0
-                ${node.isCenter ? 'cursor-default' : 'cursor-pointer'} border-2 
-                ${selected ? 'border-blue-500' : 'border-gray-200'} 
-                ${isDragging ? 'opacity-75' : ''}
-                ${isConnecting ? 'cursor-crosshair' : ''}`}
+            className={`absolute p-4 rounded-lg shadow-lg z-0 transform -translate-x-1/2 -translate-y-1/2
+                ${node.isCenter ? 'bg-gray-900 text-white' : 'bg-white'} 
+                ${selected ? 'ring-4 ring-blue-500 shadow-xl scale-110' : 'ring-1 ring-gray-200 hover:ring-2 hover:ring-gray-300'} 
+                ${isConnecting ? 'cursor-crosshair' : 'cursor-pointer'}
+                transition-all duration-200`}
             style={{
                 left: node.x + (panOffset?.x || 0),
                 top: node.y + (panOffset?.y || 0),
-                transform: 'translate(-50%, -50%)',
-                minWidth: '120px',
-                backgroundColor: node.isCenter ? 'black' : 'white',
-                color: node.isCenter ? 'white' : 'black',
-                height: node.isCenter ? '100px' : '',
-                width: node.isCenter ? '200px' : '50px',
-                fontSize: node.isCenter ? '20px' : '16px',
-                display: node.isCenter ? 'flex' : 'block',
-                alignItems: node.isCenter ? 'center' : 'flex-start',
-                justifyContent: node.isCenter ? 'center' : 'flex-start',
-                zIndex: node.isCenter ? 1 : 0,
-                position: 'absolute'
+                minWidth: node.isCenter ? '200px' : '150px',
+                minHeight: node.isCenter ? '80px' : '60px',
+                zIndex: selected ? 10 : node.isCenter ? 5 : 0,
+                opacity: node.isCollapsed ? 0.7 : 1,
+                ...style
             }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
@@ -97,17 +90,28 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
             }}
         >
             {isHovered && !node.isCenter && (
-                <button
-                    className="absolute top-1 right-1 bg-transparent border-0 text-red-500 text-lg font-bold cursor-pointer"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete?.();
-                    }}
-                >
-                    ×
-                </button>
+                <div className="absolute -top-2 -right-2 flex gap-1">
+                    <button
+                        className="w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center hover:bg-blue-600 transition-colors"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            node.onToggleCollapse?.();
+                        }}
+                    >
+                        {node.isCollapsed ? '+' : '-'}
+                    </button>
+                    <button
+                        className="w-6 h-6 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete?.();
+                        }}
+                    >
+                        ×
+                    </button>
+                </div>
             )}
-            <div className="text-center">
+            <div className={`text-center ${selected ? 'font-semibold' : ''}`}>
                 {node.isEditing ? (
                     <input
                         type="text"
@@ -120,7 +124,7 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
                                 node.onEditComplete?.();
                             }
                         }}
-                        className="w-full text-center border-b border-gray-300 focus:outline-none focus:border-blue-500"
+                        className="w-full text-center bg-transparent border-b border-gray-300 focus:outline-none focus:border-blue-500"
                         autoFocus
                     />
                 ) : (
@@ -131,7 +135,7 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
     );
 };
 
-const Connection = ({ start, end, isTemp = false, panOffset }) => {
+const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     // Adjust the end point so that the arrow stops at the edge of an elliptical node.
     let adjustedEnd = end;
     if (end && end.id) {
@@ -140,14 +144,12 @@ const Connection = ({ start, end, isTemp = false, panOffset }) => {
         const angle = Math.atan2(dy, dx);
 
         // Define horizontal and vertical radii for the ellipse.
-        const a = end.isCenter ? 100 : 60; // horizontal radius: 100 if center node, else 60
-        const b = end.isCenter ? 50 : 40;  // vertical radius: 50 if center node, else 40
+        const a = end.isCenter ? 100 : 60;
+        const b = end.isCenter ? 50 : 40;
 
-        // Solve for t in: (t*cos(angle))^2/(a^2) + (t*sin(angle))^2/(b^2) = 1
         let t = 1 / Math.sqrt((Math.pow(Math.cos(angle), 2) / (a * a)) + (Math.pow(Math.sin(angle), 2) / (b * b)));
-        // For the center node, increase the offset slightly so the arrow lands further out
         if (end.isCenter) {
-            t = t * 1.15; // increase factor as needed for a better fit
+            t = t * 1.15;
         }
 
         adjustedEnd = {
@@ -155,6 +157,10 @@ const Connection = ({ start, end, isTemp = false, panOffset }) => {
             y: end.y - Math.sin(angle) * t,
         };
     }
+
+    // Calculate the midpoint for the collapse arrow
+    const midX = (start.x + adjustedEnd.x) / 2;
+    const midY = (start.y + adjustedEnd.y) / 2;
 
     return (
         <svg
@@ -182,19 +188,131 @@ const Connection = ({ start, end, isTemp = false, panOffset }) => {
                 y1={start.y + (panOffset?.y || 0)}
                 x2={adjustedEnd.x + (panOffset?.x || 0)}
                 y2={adjustedEnd.y + (panOffset?.y || 0)}
-                stroke={isTemp ? "#000000" : "#000000"}
+                stroke={isTemp ? "#93C5FD" : "#000000"}
                 strokeWidth="2"
                 strokeDasharray={isTemp ? "5,5" : "none"}
                 markerEnd="url(#arrowhead)"
             />
+            {!isTemp && isCollapsed && (
+                <circle
+                    cx={midX + (panOffset?.x || 0)}
+                    cy={midY + (panOffset?.y || 0)}
+                    r="8"
+                    fill="white"
+                    stroke="#000000"
+                    strokeWidth="1"
+                />
+            )}
+            {!isTemp && isCollapsed && (
+                <text
+                    x={midX + (panOffset?.x || 0)}
+                    y={midY + (panOffset?.y || 0)}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fontSize="12"
+                    fill="#000000"
+                >
+                    +
+                </text>
+            )}
         </svg>
     );
+};
+
+// Add these utility functions at the top level
+const HORIZONTAL_SPACING = 200;  // Space between nodes horizontally
+const VERTICAL_SPACING = 100;   // Space between nodes vertically
+const ANIMATION_DURATION = 300; // Duration for smooth transitions
+
+const calculateTreeLayout = (nodes, connections) => {
+    if (!nodes.length) return nodes;
+
+    const centerNode = nodes.find(n => n.isCenter);
+    if (!centerNode) return nodes;
+
+    // Create adjacency lists for both directions
+    const childrenMap = new Map();
+    const parentMap = new Map();
+    nodes.forEach(node => {
+        childrenMap.set(node.id, []);
+        parentMap.set(node.id, []);
+    });
+    
+    connections.forEach(conn => {
+        childrenMap.get(conn.start).push(conn.end);
+        parentMap.get(conn.end).push(conn.start);
+    });
+
+    // Calculate levels using BFS
+    const levels = new Map();
+    const queue = [{id: centerNode.id, level: 0}];
+    const visited = new Set();
+    let minLevel = 0;
+    let maxLevel = 0;
+    
+    levels.set(0, [centerNode.id]);
+    visited.add(centerNode.id);
+
+    while (queue.length > 0) {
+        const {id, level} = queue.shift();
+        
+        // Process children (right side)
+        const children = childrenMap.get(id) || [];
+        if (!levels.has(level + 1)) {
+            levels.set(level + 1, []);
+        }
+        children.forEach(childId => {
+            if (!visited.has(childId)) {
+                visited.add(childId);
+                levels.get(level + 1).push(childId);
+                queue.push({id: childId, level: level + 1});
+                maxLevel = Math.max(maxLevel, level + 1);
+            }
+        });
+
+        // Process parents (left side)
+        const parents = parentMap.get(id) || [];
+        if (!levels.has(level - 1)) {
+            levels.set(level - 1, []);
+        }
+        parents.forEach(parentId => {
+            if (!visited.has(parentId)) {
+                visited.add(parentId);
+                levels.get(level - 1).push(parentId);
+                queue.push({id: parentId, level: level - 1});
+                minLevel = Math.min(minLevel, level - 1);
+            }
+        });
+    }
+
+    // Calculate positions for each node
+    const positions = new Map();
+    levels.forEach((nodeIds, level) => {
+        const levelWidth = nodeIds.length;
+        nodeIds.forEach((id, index) => {
+            const x = level * HORIZONTAL_SPACING; // Level can be negative for left side
+            const y = ((index - (levelWidth - 1) / 2) * VERTICAL_SPACING);
+            positions.set(id, {x, y});
+        });
+    });
+
+    // Update node positions
+    return nodes.map(node => {
+        if (positions.has(node.id)) {
+            return {
+                ...node,
+                position: positions.get(node.id)
+            };
+        }
+        return node;
+    });
 };
 
 const MindMap = ({ lessonId, title }, ref) => {
     const [nodes, setNodes] = useState([]);
     const [connections, setConnections] = useState([]);
     const [selectedNode, setSelectedNode] = useState(null);
+    const [collapsedNodes, setCollapsedNodes] = useState(new Set());
     const containerRef = useRef(null);
     const [isConnecting, setIsConnecting] = useState(false);
     const [connectionStart, setConnectionStart] = useState(null);
@@ -204,6 +322,7 @@ const MindMap = ({ lessonId, title }, ref) => {
     const [panStart, setPanStart] = useState(null);
     const [centerPosition, setCenterPosition] = useState({ x: 0, y: 0 });
     const [scale, setScale] = useState(1);
+    const [isAnimating, setIsAnimating] = useState(false);
 
     useEffect(() => {
         loadMindMap();
@@ -252,19 +371,14 @@ const MindMap = ({ lessonId, title }, ref) => {
         }
 
         if (data?.mindmap?.nodes?.length > 0) {
-            // Keep center node at (0,0) relative position
-            const updatedNodes = data.mindmap.nodes.map((node, index) => {
-                if (index === 0) {
-                    return {
-                        ...node,
-                        position: { x: 0, y: 0 },
-                        isCenter: true,
-                        label: title
-                    };
-                }
-                return node;
-            });
-            setNodes(updatedNodes);
+            const initialNodes = data.mindmap.nodes.map((node, index) => ({
+                ...node,
+                isCenter: index === 0,
+                label: index === 0 ? title : node.label
+            }));
+
+            const layoutedNodes = calculateTreeLayout(initialNodes, data.mindmap.connections || []);
+            setNodes(layoutedNodes);
             setConnections(data.mindmap.connections || []);
         } else {
             const centerNode = {
@@ -315,34 +429,35 @@ const MindMap = ({ lessonId, title }, ref) => {
         saveMindMap(nodes, connections);
     };
 
-    const addNode = (x, y) => {
+    const addNode = (parentId) => {
         if (!containerRef.current) return;
-
-        const containerRect = containerRef.current.getBoundingClientRect();
-        const newX = (typeof x === 'number') ? x : containerRect.width / 2;
-        const newY = (typeof y === 'number') ? y : containerRect.height / 2;
 
         const newNode = {
             id: Date.now().toString(),
             label: 'New Node',
-            position: { x: newX, y: newY },
+            position: { x: 0, y: 0 }, // Initial position will be calculated by layout
         };
 
         const newNodes = [...nodes, newNode];
-        setNodes(newNodes);
+        const newConnection = {
+            id: Date.now().toString(),
+            start: parentId,
+            end: newNode.id,
+        };
+        const newConnections = [...connections, newConnection];
 
-        if (selectedNode) {
-            const newConnection = {
-                id: Date.now().toString(),
-                start: selectedNode,
-                end: newNode.id,
-            };
-            const newConnections = [...connections, newConnection];
-            setConnections(newConnections);
-            saveMindMap(newNodes, newConnections);
-        } else {
-            saveMindMap(newNodes, connections);
-        }
+        // Calculate new layout
+        const layoutedNodes = calculateTreeLayout(newNodes, newConnections);
+        
+        setIsAnimating(true);
+        setNodes(layoutedNodes);
+        setConnections(newConnections);
+        setSelectedNode(newNode.id);
+        
+        setTimeout(() => {
+            setIsAnimating(false);
+            saveMindMap(layoutedNodes, newConnections);
+        }, ANIMATION_DURATION);
     };
 
     const handleNodeClick = (nodeId) => {
@@ -401,16 +516,32 @@ const MindMap = ({ lessonId, title }, ref) => {
     };
 
     const deleteNode = (nodeId) => {
-        const updatedNodes = nodes.filter(node => node.id !== nodeId);
-        const updatedConnections = connections.filter(
-            conn => conn.start !== nodeId && conn.end !== nodeId
-        );
-        
-        setNodes(updatedNodes);
-        setConnections(updatedConnections);
-        saveMindMap(updatedNodes, updatedConnections);
-        
-        if (selectedNode === nodeId) {
+        // Use a Set to collect all node IDs to remove
+        const nodesToDelete = new Set();
+
+        const traverse = (id) => {
+            nodesToDelete.add(id);
+            // Find children nodes that are connected from this node
+            connections.forEach(conn => {
+                if (conn.start === id && !nodesToDelete.has(conn.end)) {
+                    traverse(conn.end);
+                }
+            });
+        };
+
+        traverse(nodeId);
+
+        // Filter out nodes to remove
+        const newNodes = nodes.filter(n => !nodesToDelete.has(n.id));
+        // Filter out any connections that involve deleted nodes
+        const newConnections = connections.filter(conn => !nodesToDelete.has(conn.start) && !nodesToDelete.has(conn.end));
+
+        setNodes(newNodes);
+        setConnections(newConnections);
+        saveMindMap(newNodes, newConnections);
+
+        // If the selected node was among the deleted, clear selection
+        if (selectedNode && nodesToDelete.has(selectedNode)) {
             setSelectedNode(null);
         }
     };
@@ -472,50 +603,35 @@ const MindMap = ({ lessonId, title }, ref) => {
         return () => container.removeEventListener('wheel', handleWheelEvent);
     }, []);
 
-    // Add keyboard handlers
+    // Update keyboard handlers
     useEffect(() => {
         const handleKeyDown = (e) => {
             if (selectedNode) {
+                const node = nodes.find(n => n.id === selectedNode);
+                if (!node) return;
+
                 switch (e.key) {
                     case 'Tab':
                         e.preventDefault();
-                        const parentNode = nodes.find(n => n.id === selectedNode);
-                        if (parentNode) {
-                            const parentPos = getAbsolutePosition(parentNode);
-                            const newNode = {
-                                id: Date.now().toString(),
-                                label: 'New Node',
-                                position: {
-                                    x: (parentPos.x - centerPosition.x) + 150,
-                                    y: (parentPos.y - centerPosition.y) + 50
-                                }
-                            };
-                            const newNodes = [...nodes, newNode];
-                            const newConnection = {
-                                id: Date.now().toString(),
-                                start: selectedNode,
-                                end: newNode.id
-                            };
-                            setNodes(newNodes);
-                            setConnections([...connections, newConnection]);
-                            setSelectedNode(newNode.id);
-                            saveMindMap(newNodes, [...connections, newConnection]);
-                        }
-                        break;
-                    case ' ': // Space key
-                        e.preventDefault();
-                        setNodes(nodes.map(node =>
-                            node.id === selectedNode ? { ...node, isEditing: true } : node
-                        ));
+                        addNode(selectedNode);
                         break;
                     case 'Enter':
-                        if (nodes.find(n => n.id === selectedNode)?.isEditing) {
-                            e.preventDefault();
+                        e.preventDefault();
+                        if (node.isEditing) {
                             handleEditComplete(selectedNode);
+                        } else {
+                            setNodes(nodes.map(n =>
+                                n.id === selectedNode ? { ...n, isEditing: true } : n
+                            ));
                         }
                         break;
+                    case 'Space':
+                        e.preventDefault();
+                        toggleNodeCollapse(selectedNode);
+                        break;
+                    case 'Delete':
                     case 'Backspace':
-                        if (!nodes.find(n => n.id === selectedNode)?.isEditing) {
+                        if (!node.isEditing) {
                             e.preventDefault();
                             deleteNode(selectedNode);
                         }
@@ -583,19 +699,94 @@ const MindMap = ({ lessonId, title }, ref) => {
         }
     };
 
-    
+    const toggleNodeCollapse = (nodeId) => {
+        setCollapsedNodes(prev => {
+            const newCollapsed = new Set(prev);
+            if (newCollapsed.has(nodeId)) {
+                newCollapsed.delete(nodeId);
+            } else {
+                newCollapsed.add(nodeId);
+            }
+            return newCollapsed;
+        });
+    };
 
+    const getVisibleNodes = useCallback(() => {
+        const visibleNodes = new Set();
+        
+        const traverse = (nodeId, isVisible) => {
+            if (!isVisible) return;
+            
+            visibleNodes.add(nodeId);
+            
+            // Only traverse children if the node is not collapsed
+            if (!collapsedNodes.has(nodeId)) {
+                // Find all child connections
+                connections.forEach(conn => {
+                    if (conn.start === nodeId) {
+                        traverse(conn.end, true);
+                    }
+                });
+            }
+        };
 
+        // Find all nodes that are not descendants of any collapsed node
+        const isDescendantOfCollapsed = (nodeId) => {
+            let current = nodeId;
+            while (current) {
+                // Find parent connection
+                const parentConn = connections.find(conn => conn.end === current);
+                if (!parentConn) break;
+                
+                // If any ancestor is collapsed, this node should be hidden
+                if (collapsedNodes.has(parentConn.start)) {
+                    return true;
+                }
+                current = parentConn.start;
+            }
+            return false;
+        };
+
+        // Start from center node
+        const centerNode = nodes.find(n => n.isCenter);
+        if (centerNode) {
+            traverse(centerNode.id, true);
+        }
+
+        // Filter out nodes that are descendants of collapsed nodes
+        return nodes.filter(node => 
+            visibleNodes.has(node.id) && !isDescendantOfCollapsed(node.id)
+        );
+    }, [nodes, connections, collapsedNodes]);
+
+    const getVisibleConnections = useCallback(() => {
+        const visibleNodes = new Set(getVisibleNodes().map(n => n.id));
+        
+        return connections.filter(conn => 
+            visibleNodes.has(conn.start) && 
+            visibleNodes.has(conn.end) && 
+            !collapsedNodes.has(conn.start)
+        );
+    }, [connections, nodes, collapsedNodes, getVisibleNodes]);
 
     // Add a prop to expose the center function
     useImperativeHandle(ref, () => ({
         centerMindMap
     }));
 
+    const handleContainerClick = (e) => {
+        // If the click target is the container (empty space), confirm editing on the selected node
+        const editingNode = nodes.find(n => n.id === selectedNode && n.isEditing);
+        if (editingNode) {
+            handleEditComplete(selectedNode);
+        }
+    };
+
     return (
         <div 
             ref={containerRef} 
             className="relative w-full h-full bg-gray-50 overflow-hidden"
+            onClick={handleContainerClick}
             onMouseDown={(e) => {
                 // Change to left mouse button (button 0)
                 if (e.button === 0) {
@@ -643,7 +834,7 @@ const MindMap = ({ lessonId, title }, ref) => {
                 position: 'relative',
                 transition: isPanning ? 'none' : 'transform 0.1s ease-out'
             }}>
-                {connections.map(connection => {
+                {getVisibleConnections().map(connection => {
                     const startNode = nodes.find(n => n.id === connection.start);
                     const endNode = nodes.find(n => n.id === connection.end);
                     if (!startNode || !endNode) return null;
@@ -657,6 +848,7 @@ const MindMap = ({ lessonId, title }, ref) => {
                             start={{ ...startNode, x: startPos.x, y: startPos.y }}
                             end={{ ...endNode, x: endPos.x, y: endPos.y }}
                             panOffset={panOffset}
+                            isCollapsed={collapsedNodes.has(connection.start)}
                         />
                     );
                 })}
@@ -667,10 +859,11 @@ const MindMap = ({ lessonId, title }, ref) => {
                         end={tempConnection}
                         isTemp={true}
                         panOffset={panOffset}
+                        isCollapsed={collapsedNodes.has(connectionStart.id)}
                     />
                 )}
 
-                {nodes.map(node => {
+                {getVisibleNodes().map(node => {
                     const absPos = getAbsolutePosition(node);
                     return (
                         <Node
@@ -682,6 +875,8 @@ const MindMap = ({ lessonId, title }, ref) => {
                                 label: node.isCenter ? title : node.label,
                                 onLabelChange: (label) => handleLabelChange(node.id, label),
                                 onEditComplete: () => handleEditComplete(node.id),
+                                isCollapsed: collapsedNodes.has(node.id),
+                                onToggleCollapse: () => toggleNodeCollapse(node.id)
                             }}
                             selected={selectedNode === node.id}
                             onDrag={handleNodeDrag}
@@ -693,6 +888,9 @@ const MindMap = ({ lessonId, title }, ref) => {
                             isConnecting={isConnecting}
                             panOffset={panOffset}
                             onDelete={() => deleteNode(node.id)}
+                            style={{
+                                transition: isAnimating ? `all ${ANIMATION_DURATION}ms ease-in-out` : 'none'
+                            }}
                         />
                     );
                 })}

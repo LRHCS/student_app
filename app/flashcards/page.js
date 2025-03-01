@@ -196,7 +196,7 @@ function FlashcardContent() {
 
     lessonsData.forEach((lesson) => {
       if (lesson.practice_question?.questions) {
-        lesson.practice_question.questions.forEach((q, idx) => {
+        lesson.practice_question.questions.forEach((q) => {
           const card = {
             ...q,
             lessonTitle: lesson.title,
@@ -207,20 +207,25 @@ function FlashcardContent() {
           cards.push(card);
           
           if (q.rating) {
-            ratings[`${lesson.id}_${idx}`] = q.rating;
+            ratings[`${lesson.id}_${q.question}`] = q.rating;
           }
         });
       }
     });
 
-    // For learning mode, filter cards due for review
-    if (mode === 'learning') {
-      const dueCards = cards.filter(card => new Date(card.nextReview) <= now);
-      setDueCards(dueCards);
-    }
-
     setFlashcards(cards);
     setUserRatings(ratings);
+
+    // For learning mode, filter cards due for review
+    if (mode === 'learning') {
+      const dueCards = cards.filter(card => {
+        const reviewDate = new Date(card.nextReview);
+        return reviewDate <= now;
+      });
+      setDueCards(dueCards);
+      setCurrentIndex(0);
+    }
+
     setLoading(false);
   };
 
@@ -240,8 +245,8 @@ function FlashcardContent() {
 
       if (fetchError) throw fetchError;
 
-      const updatedQuestions = lessonData.practice_question.questions.map((q, idx) => {
-        if (idx === currentIndex) {
+      const updatedQuestions = lessonData.practice_question.questions.map((q) => {
+        if (q.question === currentCard.question && q.answer === currentCard.answer) {
           return {
             ...q,
             rating: rating,
@@ -266,27 +271,39 @@ function FlashcardContent() {
       // Update local state
       setUserRatings(prev => ({
         ...prev,
-        [currentCard.lessonId + '_' + currentIndex]: rating
+        [`${currentCard.lessonId}_${currentCard.question}`]: rating
       }));
       
       if (mode === 'learning') {
-        // Remove current card from due cards and adjust currentIndex if needed
+        // Remove current card from due cards
         setDueCards(prev => {
-          const newArr = prev.filter((_, idx) => idx !== currentIndex);
-          if (newArr.length > 0 && currentIndex >= newArr.length) {
-            setCurrentIndex(0);
-          } else if (newArr.length === 0) {
+          const newCards = prev.filter(card => 
+            !(card.question === currentCard.question && card.answer === currentCard.answer)
+          );
+          // Reset currentIndex if needed
+          if (currentIndex >= newCards.length) {
             setCurrentIndex(0);
           }
-          return newArr;
+          return newCards;
         });
+
+        // Update the flashcards array to reflect the new review time
+        setFlashcards(prev => prev.map(card => {
+          if (card.question === currentCard.question && card.answer === currentCard.answer) {
+            return {
+              ...card,
+              nextReview: nextReview.toISOString(),
+              interval: interval,
+              rating: rating
+            };
+          }
+          return card;
+        }));
       }
 
     } catch (error) {
       console.error('Error saving rating:', error);
     }
-
-    handleNext();
   };
 
   const getRatingColor = (rating) => {
@@ -369,7 +386,7 @@ function FlashcardContent() {
 
     if (confidenceAdjustment !== undefined) {
       const newConfidence = adjustConfidence(
-        userRatings[currentCard.lessonId + '_' + currentIndex],
+        userRatings[`${currentCard.lessonId}_${currentCard.question}`],
         confidenceAdjustment
       );
       handleRating(newConfidence);
@@ -527,7 +544,7 @@ function FlashcardContent() {
                   {/* Always show current confidence level */}
                   {currentIndex < dueCards.length && (() => {
                     const card = dueCards[currentIndex];
-                    const cardKey = card.lessonId + '_' + currentIndex;
+                    const cardKey = `${card.lessonId}_${card.question}`;
                     return (
                       <div className="mt-2 text-sm text-gray-400 text-center">
                         Confidence Level: {userRatings[cardKey] || "Not rated"}

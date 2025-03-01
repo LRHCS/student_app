@@ -79,24 +79,6 @@ export default function CourseClient({ initialData }) {
                 const filteredAssignmentData = assignmentData.filter(assignment => validTopicIds.includes(assignment.topic_id));
                 setAssignments(filteredAssignmentData);
 
-                // Fetch lessons for exams
-                const { data: lessonData, error: lessonError } = await supabase
-                    .from("lessons")
-                    .select("*")
-                    .eq("uid", currentUser.id);
-                if (lessonError) throw lessonError;
-
-                // Group lessons by exam_id
-                const groupedLessons = lessonData.reduce((acc, lesson) => {
-                    if (!acc[lesson.exam_id]) {
-                        acc[lesson.exam_id] = [];
-                    }
-                    acc[lesson.exam_id].push(lesson);
-                    return acc;
-                }, {});
-
-                setExamLessons(groupedLessons);
-
             } catch (error) {
                 console.error("Error fetching updated data:", error);
             }
@@ -490,21 +472,9 @@ export default function CourseClient({ initialData }) {
 
                                     </div>
                                     
-                                    {/* Notes/Lessons section header with add button */}
-                                    <div className="flex items-center justify-between mt-4 mb-2">
-                                        <h3 className="text-sm font-medium text-gray-700">Study Notes</h3>
-                                        <Link 
-                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topic_id)?.title || '')}/notes/new?examId=${exam.id}`}
-                                            className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200"
-                                        >
-                                            <AiOutlinePlus className="w-4 h-4" />
-                                            Add Note
-                                        </Link>
-                                    </div>
-                                    
-                                    {/* Notes/Lessons list */}
+                                    {/* Exam Notes listing, shown below the exam details */}
                                     {examLessons[exam.id]?.length > 0 ? (
-                                        <div className="space-y-2">
+                                        <div className="space-y-2 mt-2">
                                             {examLessons[exam.id].map((lesson) => (
                                                 <div 
                                                     key={lesson.id} 
@@ -538,8 +508,17 @@ export default function CourseClient({ initialData }) {
                                             ))}
                                         </div>
                                     ) : (
-                                        <p className="text-sm text-gray-500 italic">No notes available</p>
+                                        <p className="text-sm text-gray-500 italic mt-2">No notes available</p>
                                     )}
+                                    <div className="flex justify-end mt-2">
+                                        <Link 
+                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topic_id)?.title || '')}/notes/new?examId=${exam.id}`}
+                                            className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200"
+                                        >
+                                            <AiOutlinePlus className="w-4 h-4" />
+                                            Add Note
+                                        </Link>
+                                    </div>
                                 </div>
                             ))
                         ) : (

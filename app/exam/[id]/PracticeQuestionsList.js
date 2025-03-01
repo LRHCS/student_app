@@ -10,6 +10,7 @@ export default function PracticeQuestionsList({ examId }) {
     const [questions, setQuestions] = useState([]);
     const [expandedAnswers, setExpandedAnswers] = useState({});
     const [loading, setLoading] = useState(true);
+    const [dueCardsCount, setDueCardsCount] = useState(0);
 
     useEffect(() => {
         fetchQuestions();
@@ -23,15 +24,25 @@ export default function PracticeQuestionsList({ examId }) {
             .eq("topic_id", examId);
 
         if (lessonsData) {
+            const now = new Date();
             const allQuestions = lessonsData.reduce((acc, lesson) => {
                 if (lesson.practice_question?.questions) {
                     return [...acc, ...lesson.practice_question.questions.map(q => ({
                         ...q,
-                        lessonTitle: lesson.title
+                        lessonTitle: lesson.title,
+                        nextReview: q.nextReview ? new Date(q.nextReview) : now
                     }))];
                 }
                 return acc;
             }, []);
+
+            // Calculate due cards
+            const dueCards = allQuestions.filter(card => {
+                const reviewDate = new Date(card.nextReview);
+                return reviewDate <= now;
+            });
+
+            setDueCardsCount(dueCards.length);
             setQuestions(allQuestions);
         }
         setLoading(false);
@@ -65,9 +76,12 @@ export default function PracticeQuestionsList({ examId }) {
                         <Link
                             href={`/flashcards?topic_id=${examId}&mode=learning`}
                             className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200"
+                                hover:bg-gray-50 transition-colors duration-200 relative"
                         >
                             Learning Mode
+                            <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                {dueCardsCount}
+                            </span>
                         </Link>
                         <Link
                             href={`/flashcards?topic_id=${examId}&mode=test`}
