@@ -151,6 +151,10 @@ export default function ExamClient({ initialData }) {
     const [isEditingDate, setIsEditingDate] = useState(false);
     const [editedDate, setEditedDate] = useState(exam.date);
 
+    // Add console.log statements for debugging
+    console.log('Initial lessons:', initialData.lessons);
+    console.log('Current lessons state:', lessons);
+
     const moveLesson = async (lessonId, newStatus) => {
         setLessons((prevLessons) =>
             prevLessons.map((lesson) =>
@@ -184,27 +188,41 @@ export default function ExamClient({ initialData }) {
     };
 
     const addLesson = async (status, title) => {
+        // Add console.log to debug the new lesson data
+        console.log('Adding new lesson with status:', status);
+        
         const newLesson = { 
             title: title,
             content: "",
-            status,
+            status: 0, // Always set initial status to 0 (Not Started)
             topic_id: exam.topic.id
         };
         
-        const { error } = await supabase
+        console.log('New lesson data:', newLesson);
+        
+        const { data, error } = await supabase
             .from("lessons")
-            .insert(newLesson);
+            .insert(newLesson)
+            .select(); // Add select() to get the inserted data
 
         if (error) {
             console.error("Error adding lesson:", error);
             return;
         }
 
-        const { data: updatedLessons } = await supabase
+        console.log('Inserted lesson:', data);
+
+        const { data: updatedLessons, error: fetchError } = await supabase
             .from("lessons")
             .select("id, title, content, status")
             .eq("topic_id", exam.topic.id);
 
+        if (fetchError) {
+            console.error("Error fetching updated lessons:", fetchError);
+            return;
+        }
+
+        console.log('Updated lessons:', updatedLessons);
         setLessons(updatedLessons || []);
     };
 
@@ -299,17 +317,23 @@ export default function ExamClient({ initialData }) {
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">
-                    {[0, 1, 2, 3].map((status) => (
-                        <StatusColumn
-                            key={status}
-                            status={status}
-                            lessons={lessons.filter((lesson) => lesson?.status === status)}
-                            moveLesson={moveLesson}
-                            exam={exam}
-                            addLesson={addLesson}
-                            deleteLesson={deleteLesson}
-                        />
-                    ))}
+                    {[0, 1, 2, 3].map((status) => {
+                        // Add console.log for filtered lessons
+                        const filteredLessons = lessons.filter((lesson) => lesson?.status === status);
+                        console.log(`Lessons for status ${status}:`, filteredLessons);
+                        
+                        return (
+                            <StatusColumn
+                                key={status}
+                                status={status}
+                                lessons={filteredLessons}
+                                moveLesson={moveLesson}
+                                exam={exam}
+                                addLesson={addLesson}
+                                deleteLesson={deleteLesson}
+                            />
+                        );
+                    })}
                 </div>
             </div>
         </DndProvider>

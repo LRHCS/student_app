@@ -70,7 +70,8 @@ export async function loadDashboardData() {
                 .eq('uid', user.id),
             supabase
                 .from('assignments')
-                .select('*'),
+                .select('*')
+                .eq('uid', user.id),
             supabase
                 .from('lessons')
                 .select('*')
@@ -99,7 +100,7 @@ export async function loadDashboardData() {
                 )
             `)
             .eq('email', user.email)
-            .is('accepted', null);  // Only get pending invitations
+            .is('accepted', false);  // Only get pending invitations
         if (invitationsError) throw invitationsError;
 
         return {

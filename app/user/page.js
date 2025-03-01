@@ -5,10 +5,11 @@ import { supabase } from "../utils/supabase/client";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useUser } from "../contexts/UserContext";
+import PomodoroHeatmap from "../components/PomodoroHeatmap";
 
 export default function UserProfile() {
     const router = useRouter();
-    const { user } = useUser()
+    const { user, setUser } = useUser()
     const [loading, setLoading] = useState(false);
     const [avatar_url, setAvatarUrl] = useState("");
     const [uploading, setUploading] = useState(false);
@@ -125,7 +126,8 @@ export default function UserProfile() {
 
     async function signOut() {
         await supabase.auth.signOut();
-        router.push("/");
+        setUser(null);
+        router.replace("/");
     }
 
     async function updateDisplayName(e) {
@@ -306,6 +308,11 @@ export default function UserProfile() {
                     </div>
                 </div>
             )}
+
+            {/* Pomodoro Heatmap */}
+            <div className="mt-8 flex justify-center">
+                <PomodoroHeatmap userId={user?.id} />
+            </div>
         </div>
     );
 }

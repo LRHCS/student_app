@@ -60,7 +60,8 @@ export default function TopicClient({ initialData }) {
             .insert([{ 
                 title: newLessonTitle, 
                 topic_id: initialData.topic.id,
-                uid: user.id // now user is properly defined
+                status: 0, // Explicitly set status to 0 (Not Started)
+                uid: user.id
             }])
             .select();
 

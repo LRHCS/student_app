@@ -30,6 +30,11 @@ const formatDate = (dateString) => {
 export default function DashboardClient({ initialData, calendarData }) {
     const { user, setUser } = useUser();
     const supabase = createClientComponentClient();
+    
+    // Add logging for initial data
+    console.log('Initial Data:', initialData);
+    console.log('Pending Invitations:', initialData.pendingInvitations);
+    
     const [courses, setCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);
     const [exams, setExams] = useState(initialData.exams);
@@ -37,6 +42,8 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [studygroups, setStudygroups] = useState(initialData.studygroups);
     const [pendingInvitations, setPendingInvitations] = useState(initialData.pendingInvitations);
+    // Add logging for state
+    console.log('Pending Invitations State:', pendingInvitations);
     const [isAddingCourse, setIsAddingCourse] = useState(false);
     const [newCourse, setNewCourse] = useState({ title: "" });
     const [editingCourse, setEditingCourse] = useState(null);
@@ -445,7 +452,10 @@ export default function DashboardClient({ initialData, calendarData }) {
                 <h2 className="text-3xl font-bold m-4 mb-6">Study groups</h2>
                 <div className="flex items-center gap-4">
                 <button
-                        onClick={() => setShowInvitations(!showInvitations)}
+                        onClick={() => {
+                            console.log('Toggling invitations, current state:', showInvitations);
+                            setShowInvitations(!showInvitations);
+                        }}
                         className="flex items-center justify-center gap-2 px-4 py-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
                     >
                         <span className="text-sm">

@@ -161,6 +161,40 @@ const BlockRenderer = ({
             return;
         }
 
+        // Handle Notion-like shortcuts
+        if (block.type === 'text' && block.content) {
+            const shortcuts = {
+                '>': { type: 'quote' },
+                '-': { type: 'bullet-list' },
+                '#': { type: 'heading' },
+                '##': { type: 'heading', properties: { level: 'h2' } },
+                '###': { type: 'heading', properties: { level: 'h3' } },
+                '---': { type: 'divider' }
+            };
+
+            // Check for shortcuts at the start of the line
+            for (const [shortcut, blockType] of Object.entries(shortcuts)) {
+                if (block.content === shortcut || block.content.startsWith(`${shortcut} `)) {
+                    e.preventDefault();
+                    const newContent = block.content.slice(shortcut.length).trim();
+                    // First update the content
+                    onChange(newContent, blockType.properties);
+                    // Then transform the block type
+                    onTransformBlock(index, blockType.type, blockType.properties);
+                    // Focus on the input after transformation
+                    setTimeout(() => {
+                        if (inputRef.current) {
+                            inputRef.current.focus();
+                            // Place cursor at the end of the content
+                            const length = inputRef.current.value.length;
+                            inputRef.current.setSelectionRange(length, length);
+                        }
+                    }, 0);
+                    return;
+                }
+            }
+        }
+
         // Handle Tab for list items
         if (isListType && e.key === 'Tab') {
             e.preventDefault();
@@ -1514,7 +1548,7 @@ const BlockRenderer = ({
                                         adjustTextareaHeight(e.target);
                                     }}
                                     onInput={(e) => adjustTextareaHeight(e.target)}
-                                    className="w-full resize-none overflow-hidden bg-transparent border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em] h-fit"
+                                    className="w-full resize-none overflow-hidden bg-transparent border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em]"
                                     placeholder="Toggle content..."
                                 />
                             </div>
@@ -1648,7 +1682,7 @@ const BlockRenderer = ({
                                             <div className="max-h-[500px] overflow-auto p-4 bg-white">
                                                 <pre className="text-sm whitespace-pre-wrap font-mono">
                                                     {filePreviewContent}
-                                                </pre>
+                                                </pre>  
                                             </div>
                                         )}
                                     </div>

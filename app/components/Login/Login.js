@@ -97,31 +97,37 @@ export default function Login() {
         }
         setError('Please check your email for the confirmation link')
       } else {
-        // For sign in, fetch existing profile
+        // For sign in, retrieve a secure user object
+        const { data: { user: secureUser }, error: userError } = await supabase.auth.getUser();
+        if (userError) {
+          console.error('Error getting secure user:', userError);
+          throw userError;
+        }
+
+        // Fetch existing profile using secure user id
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('*')
-          .eq('id', authResponse.data.user.id)
-          .single()
+          .eq('id', secureUser.id)
+          .single();
 
         if (profileError) {
-          console.error('Error fetching profile:', profileError)
-          throw profileError
+          console.error('Error fetching profile:', profileError);
+          throw profileError;
         }
 
-        // Set user in context with profile data
+        // Set user in context with secure user data and profile
         setUser({
-          ...authResponse.data.user,
+          ...secureUser,
           ...profile
-        })
-
-        router.push('/dashboard')
-        router.refresh()
+        });
+        // Redirect to dashboard since sign in succeeded
+        setTimeout(() => router.replace('/dashboard'), 200);      
       }
     } catch (error) {
-      setError(error.message)
+      setError(error.message);
     } finally {
-      setLoading(false)
+      setTimeout(() => router.replace('/dashboard'), 200);
     }
   }
 
@@ -138,8 +144,8 @@ export default function Login() {
           captchaToken,
           redirectTo: `${getBaseUrl()}/auth/callback`,
         }
-      })
-      if (error) throw error
+      });
+      if (error) throw error;
 
       // Create or update profile after OAuth login
       if (data?.user) {
@@ -147,7 +153,7 @@ export default function Login() {
           .from('Profiles')
           .select()
           .eq('id', data.user.id)
-          .single()
+          .single();
 
         if (!existingProfile) {
           const { error: profileError } = await supabase
@@ -158,10 +164,10 @@ export default function Login() {
               display_name: data.user.user_metadata?.full_name || data.user.email.split('@')[0],
               avatar: data.user.user_metadata?.avatar_url || 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg',
               created_at: new Date().toISOString()
-            })
+            });
 
           if (profileError) {
-            console.error('Error creating profile:', profileError)
+            console.error('Error creating profile:', profileError);
           }
         }
 
@@ -170,12 +176,13 @@ export default function Login() {
           ...data.user,
           display_name: data.user.user_metadata?.full_name || data.user.email.split('@')[0],
           avatar: data.user.user_metadata?.avatar_url || 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
-        })
+        });
+        // Redirect after successful OAuth login
       }
     } catch (error) {
-      setError(error.message)
+      setError(error.message);
     } finally {
-      router.refresh()
+      setTimeout(() => router.replace('/dashboard'), 300);
     }
   }
 

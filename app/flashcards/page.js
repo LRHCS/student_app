@@ -98,6 +98,8 @@ function FlashcardContent() {
   const [answerFeedback, setAnswerFeedback] = useState(null);
   const [dueCards, setDueCards] = useState([]);
   const [currentInterval, setCurrentInterval] = useState(0);
+  const [cardResults, setCardResults] = useState([]);
+  const [normalModeStats, setNormalModeStats] = useState({ correct: 0, incorrect: 0 });
   const [testSettings, setTestSettings] = useState({
     caseSensitive: false,
     strictMode: false,
@@ -119,6 +121,24 @@ function FlashcardContent() {
   });
 
   const topic_id = searchParams.get("topic_id");
+
+  const handleAnswer = (isCorrect) => {
+    // Update overall stats
+    setNormalModeStats(prev => ({
+      ...prev,
+      correct: isCorrect ? prev.correct + 1 : prev.correct,
+      incorrect: isCorrect ? prev.incorrect : prev.incorrect + 1
+    }));
+
+    // Update individual card results
+    setCardResults(prev => {
+      const newResults = [...prev];
+      newResults[currentIndex] = isCorrect ? 'correct' : 'incorrect';
+      return newResults;
+    });
+
+    handleNext();
+  };
 
   const handleNext = useCallback(() => {
     if (showAnswer) {
@@ -157,7 +177,8 @@ function FlashcardContent() {
   // Keyboard shortcuts: Space or ArrowUp/ArrowDown flip card, ArrowLeft/ArrowRight for navigation.
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === " " || e.key === "ArrowUp" || e.key === "ArrowDown") {
+      // Only use space for flipping cards when not in test mode
+      if (mode !== "test" && (e.key === " " || e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         setShowAnswer((prev) => !prev);
       } else if (e.key === "ArrowLeft") {
@@ -172,7 +193,7 @@ function FlashcardContent() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleNext, handlePrev]);
+  }, [handleNext, handlePrev, mode]);
 
   // Fetch lessons that have practice questions and extract individual flashcards.
   // If topic_id is provided in the URL, filter lessons by topic_id.
@@ -227,6 +248,33 @@ function FlashcardContent() {
     }
 
     setLoading(false);
+  };
+
+  // Initialize cardResults when flashcards are loaded
+  useEffect(() => {
+    if (flashcards.length > 0) {
+      setCardResults(new Array(flashcards.length).fill(null));
+    }
+  }, [flashcards.length]);
+
+  const renderProgressBar = () => {
+    const segmentWidth = 100 / flashcards.length;
+    return (
+      <div className="w-full h-2.5 bg-gray-700 rounded-full overflow-hidden flex">
+        {cardResults.map((result, index) => (
+          <div
+            key={index}
+            className={`h-full transition-all duration-300 ${
+              index === currentIndex ? 'bg-blue-500' :
+              result === 'correct' ? 'bg-green-500' :
+              result === 'incorrect' ? 'bg-red-500' :
+              'bg-gray-700'
+            }`}
+            style={{ width: `${segmentWidth}%` }}
+          />
+        ))}
+      </div>
+    );
   };
 
   const handleRating = async (rating) => {
@@ -420,10 +468,20 @@ function FlashcardContent() {
         return (
           <div className="flex items-center justify-center min-h-screen w-full">
             <div className="w-full max-w-2xl">
-              {/* Simple flashcard without ratings */}
+              {/* Progress Bar */}
+              <div className="mb-6 px-4">
+                {renderProgressBar()}
+                <div className="flex justify-between items-center mt-2 text-sm px-1">
+                  <span className="text-green-400">Correct: {normalModeStats.correct}</span>
+                  <span className="text-gray-400">{currentIndex + 1} of {flashcards.length} cards</span>
+                  <span className="text-red-400">Wrong: {normalModeStats.incorrect}</span>
+                </div>
+              </div>
+
+              {/* Flashcard */}
               <div className="mb-6 flex justify-center items-center">
                 <div
-                  onClick={() => setShowAnswer(prev => !prev)}
+                  onClick={() => !showAnswer && setShowAnswer(true)}
                   className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
                   style={{ 
                     transformStyle: "preserve-3d",
@@ -432,28 +490,43 @@ function FlashcardContent() {
                 >
                   {/* Front Side (Question) */}
                   <div
-                    className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                    className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
                     style={{ 
                       backfaceVisibility: "hidden",
                       WebkitBackfaceVisibility: "hidden"
                     }}
                   >
-                    <span className="text-2xl font-semibold p-4">
+                    <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
                       {flashcards[currentIndex].question}
                     </span>
+                    <div className="text-gray-400 text-sm">Click to see answer</div>
                   </div>
                   {/* Back Side (Answer) */}
                   <div
-                    className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                    className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
                     style={{ 
                       backfaceVisibility: "hidden",
                       WebkitBackfaceVisibility: "hidden",
                       transform: "rotateY(180deg)"
                     }}
                   >
-                    <span className="text-2xl font-semibold p-4">
+                    <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
                       {flashcards[currentIndex].answer}
                     </span>
+                    <div className="flex gap-4 mt-4">
+                      <button
+                        onClick={() => handleAnswer(false)}
+                        className="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+                      >
+                        I Was Wrong
+                      </button>
+                      <button
+                        onClick={() => handleAnswer(true)}
+                        className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
+                      >
+                        I Got It!
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -466,9 +539,6 @@ function FlashcardContent() {
                 <button onClick={handleNext} className="text-blue-500 hover:text-blue-700">
                   <MdKeyboardArrowRight size={24} />
                 </button>
-              </div>
-              <div className="mt-4 text-sm text-gray-500 text-center">
-                {currentIndex + 1} / {flashcards.length}
               </div>
             </div>
           </div>
@@ -485,6 +555,13 @@ function FlashcardContent() {
                 </div>
               ) : (
                 <>
+                  {/* Progress Bar for Learning Mode */}
+                  <div className="mb-6 px-4">
+                    {renderProgressBar()}
+                    <div className="text-gray-400 text-sm text-center mt-2">
+                      {dueCards.length - currentIndex} of {dueCards.length} cards remaining
+                    </div>
+                  </div>
                   {currentIndex < dueCards.length && (() => {
                     const card = dueCards[currentIndex];
                     return (

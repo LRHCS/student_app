@@ -3,6 +3,9 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from 'next/navigation';
 import { timerState, useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
+import { supabase } from "../utils/supabase/client";
+import PomodoroStreak from "./PomodoroStreak";
+import StreakCelebration from "./StreakCelebration";
 
 const PomodoroTimer = ({ 
   initiallyMinimized = true, 
@@ -17,6 +20,19 @@ const PomodoroTimer = ({
     const updatingRef = useRef(false);
     const [transitionState, setTransitionState] = useState('normal'); // 'normal', 'transitioning', 'minimized'
     const [isMobile, setIsMobile] = useState(false);
+    const [user, setUser] = useState(null);
+    const [pomodoroSessions, setPomodoroSessions] = useState({});
+    const [streak, setStreak] = useState(0);
+    const [showCelebration, setShowCelebration] = useState(false);
+    const [previousStreak, setPreviousStreak] = useState(0);
+
+    useEffect(() => {
+        const getUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            setUser(user);
+        };
+        getUser();
+    }, []);
 
     useEffect(() => {
         setMounted(true);
@@ -88,6 +104,11 @@ const PomodoroTimer = ({
                 setLocalTimeLeft(nextSessionTime);
             }
             
+            // Record completed work session
+            if (isWorkSession) {
+                recordPomodoroSession();
+            }
+            
             // Play sound or show notification when timer ends
             new Audio('/notification.mp3').play().catch(e => console.log('Audio failed to play:', e));
             if (Notification.permission === 'granted') {
@@ -116,6 +137,59 @@ const PomodoroTimer = ({
             Notification.requestPermission();
         }
     }, []);
+
+    useEffect(() => {
+        const fetchPomodoroSessions = async () => {
+            if (!user) return;
+            
+            try {
+                const { data, error } = await supabase
+                    .from('profiles')
+                    .select('pomodoro_sessions')
+                    .eq('id', user.id)
+                    .single();
+                
+                if (error) throw error;
+                setPomodoroSessions(data?.pomodoro_sessions || {});
+            } catch (error) {
+                console.error('Error fetching pomodoro sessions:', error);
+            }
+        };
+
+        fetchPomodoroSessions();
+    }, [user]);
+
+    // Calculate streak whenever pomodoroSessions changes
+    useEffect(() => {
+        calculateStreak();
+    }, [pomodoroSessions]);
+
+    const calculateStreak = () => {
+        if (!pomodoroSessions) return;
+
+        const today = new Date();
+        let currentStreak = 0;
+        let date = new Date();
+
+        // Start counting from today backwards
+        while (true) {
+            const dateStr = date.toISOString().split('T')[0];
+            if (pomodoroSessions[dateStr]) {
+                currentStreak++;
+                date.setDate(date.getDate() - 1);
+            } else {
+                break;
+            }
+        }
+
+        // Show celebration only when streak increases
+        if (currentStreak > previousStreak) {
+            setShowCelebration(true);
+        }
+        
+        setPreviousStreak(currentStreak);
+        setStreak(currentStreak);
+    };
 
     const adjustTime = (type, amount) => {
         const newTime = type === "work" 
@@ -179,6 +253,56 @@ const PomodoroTimer = ({
             }, 0);
         } else {
             setLocalTimeLeft(resetTime);
+        }
+    };
+
+    const handleSkip = () => {
+        const nextSessionTime = isWorkSession ? breakTime : workTime;
+        if (timerContext) {
+            updatingRef.current = true;
+            timerContext.setIsWorkSession(!isWorkSession);
+            timerContext.setTimeLeft(nextSessionTime);
+            setTimeout(() => {
+                updatingRef.current = false;
+            }, 0);
+        } else {
+            setLocalTimeLeft(nextSessionTime);
+        }
+        // Record completed work session if skipping from work to break
+        if (isWorkSession) {
+            recordPomodoroSession();
+        }
+    };
+
+    const recordPomodoroSession = async () => {
+        if (!user) {
+            console.log('No user logged in, skipping pomodoro session recording');
+            return;
+        }
+
+        try {
+            const today = new Date().toISOString().split('T')[0];
+            // Fetch current pomodoro_sessions from profiles
+            const { data: profileData, error } = await supabase
+                .from('profiles')
+                .select('pomodoro_sessions')
+                .eq('id', user.id)
+                .single();
+            if (error) throw error;
+            let sessions = profileData?.pomodoro_sessions || {};
+            // Increment count for today's session
+            sessions[today] = (sessions[today] || 0) + 1;
+            // Update the pomodoro_sessions column in profiles
+            const { error: updateError } = await supabase
+                .from('profiles')
+                .update({ pomodoro_sessions: sessions })
+                .eq('id', user.id);
+            if (updateError) throw updateError;
+            
+            // Update local state
+            setPomodoroSessions(sessions);
+        } catch (error) {
+            console.error('Error recording pomodoro session:', error);
         }
     };
 
@@ -256,86 +380,104 @@ const PomodoroTimer = ({
     // For the minimized floating timer (only show if running or not inline)
     if (isRunning || !inline) {
         return (
-            <div className={`fixed bottom-4 right-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
-                inline && transitionState === 'transitioning' ? 
-                'opacity-0 transform scale-150 -translate-y-16' : 
-                'opacity-100 transform scale-100'
-            }`}>
-                <div className={`rounded-lg shadow-lg transition-all duration-300 ${
-                    isMinimized ? 'w-[130px]' : 'w-[400px]'
+            <>
+                <StreakCelebration 
+                    streak={streak} 
+                    show={showCelebration} 
+                    onAnimationComplete={() => setShowCelebration(false)} 
+                />
+                
+                <div className={`fixed bottom-4 right-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
+                    inline && transitionState === 'transitioning' ? 
+                    'opacity-0 transform scale-150 -translate-y-16' : 
+                    'opacity-100 transform scale-100'
                 }`}>
-                    {/* Minimized View */}
-                    <div 
-                        className="flex items-center justify-between p-3 cursor-pointer"
-                        onClick={() => setIsMinimized(!isMinimized)}
-                    >
-                        <div className="flex items-center space-x-2">
-                            <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-green-500' : 'bg-gray-400'}`} />
-                            <span className="font-mono text-[1.5rem] ">
-                                {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
-                                {String(timeLeft % 60).padStart(2, "0")}
-                            </span>
-                        </div>
-                        <button 
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                if (!isRunning) {
-                                    handleStart();
-                                } else {
-                                    handlePause();
-                                }
-                            }}
-                            className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
+                    <div className={`rounded-lg shadow-lg transition-all duration-300 ${
+                        isMinimized ? 'w-[130px]' : 'w-[400px]'
+                    }`}>
+                        {/* Minimized View */}
+                        <div 
+                            className="flex items-center justify-between p-3 cursor-pointer"
+                            onClick={() => setIsMinimized(!isMinimized)}
                         >
-                            {isRunning ? '⏸️' : '▶️'}
-                        </button>
-                    </div>
-
-                    {/* Expanded View */}
-                    {!isMinimized && (
-                        <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-                            <h1 
-                                className="text-2xl mb-4 font-bold"
-                            >
-                                {isWorkSession ? "Work Session" : "Break Session"}
-                            </h1>
-                            
-                            <div className="space-y-4">
-                                {["work", "break"].map((type) => (
-                                    <div key={type} className="flex items-center justify-between">
-                                        <span className="text-sm font-medium">
-                                            {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
-                                        </span>
-                                        <div className="flex space-x-2">
-                                            <button
-                                                onClick={() => adjustTime(type, -60)}
-                                                className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
-                                            >
-                                                -
-                                            </button>
-                                            <button
-                                                onClick={() => adjustTime(type, 60)}
-                                                className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
-                                            >
-                                                +
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
+                            <div className="flex items-center space-x-2">
+                                <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-green-500' : 'bg-gray-400'}`} />
+                                <span className="font-mono text-[1.5rem] ">
+                                    {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
+                                    {String(timeLeft % 60).padStart(2, "0")}
+                                </span>
                             </div>
+                            <div className="flex items-center space-x-2">
 
-                            <div className="mt-4 flex justify-end space-x-2">
-                                <button
-                                    onClick={handleReset}
-                                    className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                                <button 
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isRunning) {
+                                            handleStart();
+                                        } else {
+                                            handlePause();
+                                        }
+                                    }}
+                                    className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
                                 >
-                                    Reset
+                                    {isRunning ? '⏸️' : '▶️'}
                                 </button>
                             </div>
                         </div>
-                    )}
+
+                        {/* Expanded View */}
+                        {!isMinimized && (
+                            <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h1 className="text-2xl font-bold">
+                                        {isWorkSession ? "Work Session" : "Break Session"}
+                                    </h1>
+                                    {user && <PomodoroStreak streak={streak} />}
+                                </div>
+                                
+                                <div className="space-y-4">
+                                    {["work", "break"].map((type) => (
+                                        <div key={type} className="flex items-center justify-between">
+                                            <span className="text-sm font-medium">
+                                                {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
+                                            </span>
+                                            <div className="flex space-x-2">
+                                                <button
+                                                    onClick={() => adjustTime(type, -60)}
+                                                    className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                                >
+                                                    -
+                                                </button>
+                                                <button
+                                                    onClick={() => adjustTime(type, 60)}
+                                                    className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="mt-4 flex justify-end space-x-2">
+                                    <button
+                                        onClick={handleReset}
+                                        className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                                    >
+                                        Reset
+                                    </button>
+                                    <button
+                                        onClick={handleSkip}
+                                        className="px-3 py-1 text-sm bg-blue-600 text-white rounded-full hover:bg-blue-700 transition"
+                                    >
+                                        Skip to {isWorkSession ? 'Break' : 'Work'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
-            </div>
+            </>
         );
     }
 
