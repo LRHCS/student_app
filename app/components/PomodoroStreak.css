@@ -1,0 +1,12 @@
+@keyframes wave {
+    0% {
+        transform: translateX(0) translateY(0);
+    }
+    100% {
+        transform: translateX(-20px) translateY(0);
+    }
+}
+
+.animate-wave {
+    animation: wave 2s linear infinite;
+} 
