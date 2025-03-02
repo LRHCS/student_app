@@ -8,6 +8,8 @@ import { AiOutlinePlus } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import Header from "../../components/Header";
 import { useUser } from "../../contexts/UserContext";
+import { MdNoteAdd } from "react-icons/md";
+
 // Helper function for status text
 const getStatusText = (status) => {
     switch (status) {
@@ -22,6 +24,27 @@ const getStatusText = (status) => {
     }
 };
 
+// Helper function to calculate days until a date
+const getDaysUntil = (date) => {
+    if (!date) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const targetDate = new Date(date);
+    targetDate.setHours(0, 0, 0, 0);
+    const diffTime = targetDate - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays;
+};
+
+// Helper function to format days until text
+const formatDaysUntil = (daysUntil) => {
+    if (daysUntil === null) return 'No date set';
+    if (daysUntil < 0) return `${Math.abs(daysUntil)} days ago`;
+    if (daysUntil === 0) return 'Today';
+    if (daysUntil === 1) return 'Tomorrow';
+    return `In ${daysUntil} days`;
+};
+
 export default function CourseClient({ initialData }) {
     const [topics, setTopics] = useState(initialData.topics);
     const [courseId] = useState(initialData.courseId);
@@ -32,11 +55,14 @@ export default function CourseClient({ initialData }) {
     const [modalMode, setModalMode] = useState("add");
     const [currentTopic, setCurrentTopic] = useState(null);
     const [newTopicTitle, setNewTopicTitle] = useState("");
-    const [newExamData, setNewExamData] = useState({ title: '', date: '', topic_id: '' });
+    const [newExamData, setNewExamData] = useState({ title: '', date: '', topic_ids: [] });
     const [newAssignmentData, setNewAssignmentData] = useState({ title: '', date: '', topic_id: '' });
     const {user: currentUser} = useUser();
     const [isLoading, setIsLoading] = useState(true);
     const [isAddingNote, setIsAddingNote] = useState(false);
+    const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
+    const [newNoteData, setNewNoteData] = useState({ title: '', topic_id: ''});
+    const [expandedTopics, setExpandedTopics] = useState({});
 
     // Add a useEffect to check user authentication
     useEffect(() => {
@@ -56,17 +82,57 @@ export default function CourseClient({ initialData }) {
     useEffect(() => {
         const fetchUpdatedData = async () => {
             try {
-                // Fetch exams
-                const { data: examData, error: examError } = await supabase
-                    .from("exams")
-                    .select("*")
-                    .eq("uid", currentUser.id);
+                // Fetch exams, exam_topics, and lessons
+                const [
+                    { data: examData, error: examError }, 
+                    { data: examTopicsData, error: examTopicsError },
+                    { data: lessonsData, error: lessonsError }
+                ] = await Promise.all([
+                    supabase
+                        .from("exams")
+                        .select("*")
+                        .eq("uid", currentUser.id),
+                    supabase
+                        .from("exam_topics")
+                        .select("*"),
+                    supabase
+                        .from("lessons")
+                        .select("*")
+                        .eq("uid", currentUser.id)
+                ]);
 
                 if (examError) throw examError;
-                // Filter exams to only those with topic_id in the current course topics
+                if (examTopicsError) throw examTopicsError;
+                if (lessonsError) throw lessonsError;
+
+                // Filter exams to only those with topics in the current course
                 const validTopicIds = topics.map(topic => topic.id);
-                const filteredExamData = examData.filter(exam => validTopicIds.includes(exam.topic_id));
+                const filteredExamData = examData.filter(exam => {
+                    const examTopicIds = examTopicsData
+                        .filter(et => et.exam_id === exam.id)
+                        .map(et => et.topic_id);
+                    return examTopicIds.some(topicId => validTopicIds.includes(topicId));
+                });
+
+                // Group lessons by exam using exam_topics
+                const groupedLessons = {};
+                filteredExamData.forEach(exam => {
+                    const examTopicIds = examTopicsData
+                        .filter(et => et.exam_id === exam.id)
+                        .map(et => et.topic_id);
+                    
+                    const examLessons = lessonsData.filter(lesson => 
+                        examTopicIds.includes(lesson.topic_id)
+                    );
+                    
+                    if (examLessons.length > 0) {
+                        groupedLessons[exam.id] = examLessons;
+                    }
+                });
+
                 setExams(filteredExamData);
+                setExamTopics(examTopicsData);
+                setExamLessons(groupedLessons);
 
                 // Fetch assignments
                 const { data: assignmentData, error: assignmentError } = await supabase
@@ -87,7 +153,7 @@ export default function CourseClient({ initialData }) {
         if (currentUser?.id) {
             fetchUpdatedData();
         }
-    }, [currentUser?.id]); // Only run when user ID changes
+    }, [currentUser?.id, topics]); // Added topics as a dependency since we use it in filtering
 
     // Modify the filtering logic to handle undefined dates
     const today = new Date().toISOString().split("T")[0];
@@ -100,6 +166,14 @@ export default function CourseClient({ initialData }) {
         if (!assignment.date) return true;
         return new Date(assignment.date) >= new Date(today);
     }) || [];
+
+    // Add a helper function to get topics for an exam
+    const getExamTopics = (examId) => {
+        const topicIds = examTopics
+            .filter(et => et.exam_id === examId)
+            .map(et => et.topic_id);
+        return topics.filter(topic => topicIds.includes(topic.id));
+    };
 
     const openModal = (mode, topic = null) => {
         setModalMode(mode);
@@ -126,6 +200,8 @@ export default function CourseClient({ initialData }) {
             await addExam();
         } else if (modalMode === "addAssignment") {
             await addAssignment();
+        } else if (modalMode === "addNote") {
+            await handleAddNoteSubmit();
         }
         closeModal();
     };
@@ -208,25 +284,43 @@ export default function CourseClient({ initialData }) {
     };
 
     const addExam = async () => {
-        if (newExamData.title && newExamData.date && newExamData.topic_id) {
-            const { data, error } = await supabase
-                .from("exams")
-                .insert([{
-                    title: newExamData.title,
-                    date: newExamData.date,
-                    topic_id: newExamData.topic_id,
-                    uid: currentUser.id,
+        if (newExamData.title && newExamData.date && newExamData.topic_ids.length > 0) {
+            try {
+                // First, create the exam
+                const { data: examData, error: examError } = await supabase
+                    .from("exams")
+                    .insert([{
+                        title: newExamData.title,
+                        date: newExamData.date,
+                        uid: currentUser.id,
+                    }])
+                    .select();
 
-                }])
-                .select();
+                if (examError) {
+                    console.error("Error adding exam:", examError);
+                    return;
+                }
 
-            if (error) {
-                console.error("Error adding exam:", error);
-                return;
+                const exam = examData[0];
+
+                // Then, create the topic associations
+                const examTopicsPromises = newExamData.topic_ids.map(topic_id => 
+                    supabase
+                        .from("exam_topics")
+                        .insert([{
+                            exam_id: exam.id,
+                            topic_id: topic_id
+                        }])
+                );
+
+                await Promise.all(examTopicsPromises);
+
+                // Update the UI with the new exam
+                setExams([...exams, exam]);
+                setNewExamData({ title: '', date: '', topic_ids: [] });
+            } catch (error) {
+                console.error("Error in exam creation process:", error);
             }
-
-            setExams([...exams, data[0]]);
-            setNewExamData({ title: '', date: '', topic_id: '' });
         }
     };
 
@@ -351,15 +445,15 @@ export default function CourseClient({ initialData }) {
         ));
     };
 
-    const addNote = async (examId, topic_id, noteData) => {
+    const handleAddNoteSubmit = async () => {
+        if (!newNoteData.title || !newNoteData.topic_id) return;
+        
         try {
             const { data, error } = await supabase
                 .from("lessons")
                 .insert([{
-                    title: noteData.title,
-                    content: noteData.content,
-                    exam_id: examId,
-                    topic_id: topic_id,
+                    title: newNoteData.title,
+                    topic_id: newNoteData.topic_id,
                     status: 0,
                     uid: currentUser.id
                 }])
@@ -367,17 +461,40 @@ export default function CourseClient({ initialData }) {
 
             if (error) throw error;
 
-            // Update the examLessons state
-            setExamLessons(prev => ({
-                ...prev,
-                [examId]: [...(prev[examId] || []), data[0]]
-            }));
+            // Find all exams that have this topic
+            const relevantExamIds = examTopics
+                .filter(et => et.topic_id === newNoteData.topic_id)
+                .map(et => et.exam_id);
 
-            return data[0];
+            // Update examLessons state for each relevant exam
+            setExamLessons(prevLessons => {
+                const newLessons = { ...prevLessons };
+                relevantExamIds.forEach(examId => {
+                    if (!newLessons[examId]) {
+                        newLessons[examId] = [];
+                    }
+                    newLessons[examId] = [...newLessons[examId], data[0]];
+                });
+                return newLessons;
+            });
+
+            setModalMode(null);
+            setNewNoteData({ title: '', topic_id: ''});
         } catch (error) {
             console.error("Error adding note:", error);
-            throw error;
         }
+    };
+
+    // Add helper function to group notes by topic
+    const getNotesGroupedByTopic = (examId) => {
+        const notes = examLessons[examId] || [];
+        return notes.reduce((acc, note) => {
+            if (!acc[note.topic_id]) {
+                acc[note.topic_id] = [];
+            }
+            acc[note.topic_id].push(note);
+            return acc;
+        }, {});
     };
 
     // Add loading state to UI
@@ -461,63 +578,97 @@ export default function CourseClient({ initialData }) {
                                                 {exam.title}
                                             </Link>
                                             <p className="text-sm text-gray-600">
-                                                Due: {new Date(exam.date).toLocaleDateString('en-US', {
-                                                    weekday: 'long',
-                                                    year: 'numeric',
-                                                    month: 'long',
-                                                    day: 'numeric'
-                                                })}
+                                                Due: {formatDaysUntil(getDaysUntil(exam.date))}
                                             </p>
+                                            <div className="flex flex-wrap gap-2 mt-2">
+                                                {getExamTopics(exam.id).map(topic => (
+                                                    <span 
+                                                        key={topic.id}
+                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full"
+                                                    >
+                                                        {topic.title}
+                                                    </span>
+                                                ))}
+                                            </div>
                                         </div>
-
                                     </div>
                                     
-                                    {/* Exam Notes listing, shown below the exam details */}
+                                    {/* Exam Notes listing */}
                                     {examLessons[exam.id]?.length > 0 ? (
-                                        <div className="space-y-2 mt-2">
-                                            {examLessons[exam.id].map((lesson) => (
-                                                <div 
-                                                    key={lesson.id} 
-                                                    className="flex items-center justify-between p-3 bg-gray-50 rounded-md hover:bg-gray-100 transition-colors duration-200"
-                                                >
-                                                    <Link 
-                                                        href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === lesson.topic_id)?.title || '')}/notes/${lesson.id}`}
-                                                        className="text-sm hover:text-blue-600 transition-colors duration-200 flex-1"
-                                                    >
-                                                        {lesson.title}
-                                                    </Link>
-                                                    <div className="flex items-center gap-3">
-                                                        <select
-                                                            value={lesson.status || 0}
-                                                            onChange={(e) => updateLessonStatus(lesson.id, Number(e.target.value))}
-                                                            className={`text-sm px-2 py-1 rounded-md transition-colors duration-200 ${getStatusText(lesson.status).color} border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none`}
-                                                        >
-                                                            <option value={0}>Not Started</option>
-                                                            <option value={1}>In Progress</option>
-                                                            <option value={2}>Completed</option>
-                                                        </select>
+                                        <div className="space-y-2 mt-4">
+                                            {getExamTopics(exam.id).map(topic => {
+                                                const topicNotes = getNotesGroupedByTopic(exam.id)[topic.id] || [];
+                                                const isExpanded = expandedTopics[`${exam.id}-${topic.id}`];
+                                                
+                                                return topicNotes.length > 0 ? (
+                                                    <div key={topic.id} className="border rounded-lg overflow-hidden">
                                                         <button
-                                                            onClick={() => deleteLesson(lesson.id)}
-                                                            className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
-                                                            aria-label="Delete lesson"
+                                                            onClick={() => setExpandedTopics(prev => ({
+                                                                ...prev,
+                                                                [`${exam.id}-${topic.id}`]: !prev[`${exam.id}-${topic.id}`]
+                                                            }))}
+                                                            className="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 transition-colors duration-200"
                                                         >
-                                                            <RiDeleteBin5Line className="w-4 h-4" />
+                                                            <span className="font-medium text-gray-700">{topic.title}</span>
+                                                            <span className="transform transition-transform duration-200 text-gray-500">
+                                                                {isExpanded ? '▼' : '▶'}
+                                                            </span>
                                                         </button>
+                                                        
+                                                        {isExpanded && (
+                                                            <div className="divide-y divide-gray-100">
+                                                                {topicNotes.map((note) => (
+                                                                    <div 
+                                                                        key={note.id} 
+                                                                        className="flex items-center justify-between p-3 bg-white hover:bg-gray-50 transition-colors duration-200"
+                                                                    >
+                                                                        <Link 
+                                                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topic.title)}/notes/${note.id}`}
+                                                                            className="text-sm hover:text-blue-600 transition-colors duration-200 flex-1"
+                                                                        >
+                                                                            {note.title}
+                                                                        </Link>
+                                                                        <div className="flex items-center gap-3">
+                                                                            <select
+                                                                                value={note.status || 0}
+                                                                                onChange={(e) => updateLessonStatus(note.id, Number(e.target.value))}
+                                                                                className={`text-sm px-2 py-1 rounded-md transition-colors duration-200 ${getStatusText(note.status).color} border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none`}
+                                                                            >
+                                                                                <option value={0}>Not Started</option>
+                                                                                <option value={1}>In Progress</option>
+                                                                                <option value={2}>Completed</option>
+                                                                            </select>
+                                                                            <button
+                                                                                onClick={() => deleteLesson(note.id)}
+                                                                                className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
+                                                                                aria-label="Delete note"
+                                                                            >
+                                                                                <RiDeleteBin5Line className="w-4 h-4" />
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                </div>
-                                            ))}
+                                                ) : null;
+                                            })}
                                         </div>
                                     ) : (
                                         <p className="text-sm text-gray-500 italic mt-2">No notes available</p>
                                     )}
                                     <div className="flex justify-end mt-2">
-                                        <Link 
-                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topics.find(t => t.id === exam.topic_id)?.title || '')}/notes/new?examId=${exam.id}`}
+                                        <button 
+                                            onClick={() => {
+                                                setNewNoteData({ ...newNoteData, exam_id: exam.id });
+                                                setModalMode("addNote");
+                                                setIsModalOpen(true);
+                                            }}
                                             className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200"
                                         >
-                                            <AiOutlinePlus className="w-4 h-4" />
+                                            <MdNoteAdd className="w-4 h-4"/>
                                             Add Note
-                                        </Link>
+                                        </button>
                                     </div>
                                 </div>
                             ))
@@ -560,12 +711,7 @@ export default function CourseClient({ initialData }) {
                                             </select>
 
                                             <p className="text-sm text-gray-600">
-                                                {new Date(assignment.date).toLocaleDateString('en-US', {
-                                                    weekday: 'long',
-                                                    year: 'numeric',
-                                                    month: 'long',
-                                                    day: 'numeric'
-                                                })}
+                                                {formatDaysUntil(getDaysUntil(assignment.date))}
                                             </p>
                                         </div>
                                     </div>
@@ -593,7 +739,9 @@ export default function CourseClient({ initialData }) {
                                         ? "Delete Topic"
                                         : modalMode === "addExam"
                                             ? "Add New Exam"
-                                            : "Add New Assignment"}
+                                            : modalMode === "addNote"
+                                                ? "Add New Note"
+                                                : "Add New Assignment"}
                         </h2>
                         <form onSubmit={handleSubmit}>
                             {modalMode === "addExam" && (
@@ -613,17 +761,34 @@ export default function CourseClient({ initialData }) {
                                         className="w-full p-2 border rounded mb-4"
                                         required
                                     />
-                                    <select
-                                        value={newExamData.topic_id}
-                                        onChange={(e) => setNewExamData({...newExamData, topic_id: e.target.value})}
-                                        className="w-full p-2 border rounded mb-4"
-                                        required
-                                    >
-                                        <option value="">Select a topic</option>
-                                        {topics.map(topic => (
-                                            <option key={topic.id} value={topic.id}>{topic.title}</option>
-                                        ))}
-                                    </select>
+                                    <div className="mb-4">
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Select Topics</label>
+                                        <div className="max-h-40 overflow-y-auto border rounded p-2">
+                                            {topics.map(topic => (
+                                                <div key={topic.id} className="flex items-center mb-2">
+                                                    <input
+                                                        type="checkbox"
+                                                        id={`topic-${topic.id}`}
+                                                        value={topic.id}
+                                                        checked={newExamData.topic_ids.includes(topic.id)}
+                                                        onChange={(e) => {
+                                                            const topicId = topic.id;
+                                                            setNewExamData(prev => ({
+                                                                ...prev,
+                                                                topic_ids: e.target.checked
+                                                                    ? [...prev.topic_ids, topicId]
+                                                                    : prev.topic_ids.filter(id => id !== topicId)
+                                                            }));
+                                                        }}
+                                                        className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                                    />
+                                                    <label htmlFor={`topic-${topic.id}`} className="ml-2 block text-sm text-gray-900">
+                                                        {topic.title}
+                                                    </label>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
                                 </>
                             )}
                             {modalMode === "addAssignment" && (
@@ -656,18 +821,32 @@ export default function CourseClient({ initialData }) {
                                     </select>
                                 </>
                             )}
-                            {(modalMode !== "delete" && modalMode !== "addExam" && modalMode !== "addAssignment") && (
-                                <input
-                                    type="text"
-                                    value={newTopicTitle}
-                                    onChange={(e) => setNewTopicTitle(e.target.value)}
-                                    className="w-full p-2 border rounded mb-4"
-                                    placeholder="Topic title"
-                                    required
-                                />
-                            )}
+
                             {modalMode === "delete" && (
                                 <p>Are you sure you want to delete this topic?</p>
+                            )}
+                            {modalMode === "addNote" && (
+                                <>
+                                    <input
+                                        type="text"
+                                        value={newNoteData.title}
+                                        onChange={(e) => setNewNoteData({...newNoteData, title: e.target.value})}
+                                        className="w-full p-2 border rounded mb-4"
+                                        placeholder="Lesson title"
+                                        required
+                                    />
+                                    <select
+                                        value={newNoteData.topic_id}
+                                        onChange={(e) => setNewNoteData({...newNoteData, topic_id: e.target.value})}
+                                        className="w-full p-2 border rounded mb-4"
+                                        required
+                                    >
+                                        <option value="">Select a topic</option>
+                                        {topics.map(topic => (
+                                            <option key={topic.id} value={topic.id}>{topic.title}</option>
+                                        ))}
+                                    </select>
+                                </>
                             )}
                             <div className="flex justify-end gap-2">
                                 <button

@@ -492,7 +492,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             <div className="flex justify-around items-center mb-4">
                 <div className="flex items-center gap-4">
                     <button 
-                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors dark:text-gray-100" 
+                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors " 
                         onClick={prevMonth}
                         title="Previous Month"
                     >
@@ -509,7 +509,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         Today
                     </button> 
                     <button 
-                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors dark:text-gray-100" 
+                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors" 
                         onClick={nextMonth}
                         title="Next Month"
                     >

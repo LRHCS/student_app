@@ -9,8 +9,21 @@ const inter = Inter({ subsets: ["latin"] });
 
 
 export const metadata = {
-  title: "Learnindoo",
-  description: "Learn in Dooo",
+  title: 'Learnindoo',
+  description: 'A comprehensive student management application',
+  manifest: '/manifest.json',
+  themeColor: '#000000',
+  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Learnindoo',
+  },
+  icons: {
+    icon: '/icons/web-app-manifest-192x192.png',
+    shortcut: '/icons/web-app-manifest-192x192.png',
+    apple: '/icons/web-app-manifest-192x192.png',
+  },
 };
 
 
@@ -21,9 +34,9 @@ export default function RootLayout({ children }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" sizes="512x512" href="/apple-touch-icon.png" />
-        <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png" />
-        <link rel="icon" type="image/png" sizes="128x128" href="/icons/icon-128x128.png" />
+        <link rel="apple-touch-icon" sizes="512x512" href="/icons/web-app-manifest-512x512.png" />
+        <link rel="icon" type="image/png" sizes="512x512" href="/icons/web-app-manifest-512x512.png" />
+        <link rel="icon" type="image/png" sizes="128x128" href="/icons/web-app-manifest-128x128.png" />
         <link rel="shortcut icon" href="/favicon.ico" />
 
         {/* Google Analytics */}

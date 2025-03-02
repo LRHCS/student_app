@@ -232,7 +232,7 @@ const KanbanBoard = ({ data }) => {
             <div ref={drop} className={`p-4 border h-full rounded bg-gray-100 ${isOver ? "bg-gray-200" : ""}`}>
                 <h2 className="text-lg font-bold mb-4">{status.title}</h2>               
                 <TaskGroup 
-                    title="assignments" 
+                    title="Assignments" 
                     tasks={sortedTasks.assignments} 
                     status={status.id} 
                 />

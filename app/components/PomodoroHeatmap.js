@@ -19,10 +19,14 @@ const PomodoroHeatmap = ({ userId }) => {
                 .eq('id', userId)
                 .single();
             if (error) throw error;
-            // Expecting pomodoro_sessions to be a JSON object where keys are date strings and values are session counts
+            // Expecting pomodoro_sessions to be a JSON object where keys are date strings and values are objects with count and timeSpent
             const sessionsData = profileData?.pomodoro_sessions || {};
             // Convert the JSON object to an array of objects
-            const sessionsArray = Object.keys(sessionsData).map(date => ({ date, count: sessionsData[date] }));
+            const sessionsArray = Object.keys(sessionsData).map(date => ({
+                date,
+                count: sessionsData[date].count || 0,
+                timeSpent: sessionsData[date].timeSpent || 0
+            }));
             setSessions(sessionsArray);
         } catch (error) {
             console.error('Error fetching sessions:', error);
@@ -31,12 +35,13 @@ const PomodoroHeatmap = ({ userId }) => {
         }
     };
 
-    const getContributionLevel = (count) => {
-        if (!count) return 0;
-        if (count <= 2) return 1;
-        if (count <= 4) return 2;
-        if (count <= 6) return 3;
-        return 4;
+    const getContributionLevel = (timeSpent) => {
+        if (!timeSpent) return 0;
+        // Adjust these thresholds based on minutes spent
+        if (timeSpent <= 60) return 1;      // Up to 1 hour
+        if (timeSpent <= 120) return 2;     // Up to 2 hours
+        if (timeSpent <= 180) return 3;     // Up to 3 hours
+        return 4;                           // More than 3 hours
     };
 
     const generateYearData = () => {
@@ -51,7 +56,8 @@ const PomodoroHeatmap = ({ userId }) => {
             days.push({
                 date: new Date(d),
                 count: session ? session.count : 0,
-                level: getContributionLevel(session?.count || 0)
+                timeSpent: session ? session.timeSpent : 0,
+                level: getContributionLevel(session?.timeSpent || 0)
             });
         }
         return days;
@@ -114,7 +120,7 @@ const PomodoroHeatmap = ({ userId }) => {
                                                   day.level === 3 ? 'bg-green-400' :
                                                                   'bg-green-500'}
                                             `}
-                                            title={`${day.date.toDateString()}: ${day.count} sessions`}
+                                            title={`${day.date.toDateString()}: ${Math.round(day.timeSpent)} minutes (${day.count} sessions)`}
                                         />
                                     ))}
                             </div>
@@ -123,11 +129,11 @@ const PomodoroHeatmap = ({ userId }) => {
                     <div className="flex items-center justify-end mt-2 text-xs text-gray-500 gap-2">
                         <span>Less</span>
                         <div className="flex gap-1">
-                            <div className="w-4 h-4 bg-gray-100 rounded-sm"></div>
-                            <div className="w-4 h-4 bg-green-200 rounded-sm"></div>
-                            <div className="w-4 h-4 bg-green-300 rounded-sm"></div>
-                            <div className="w-4 h-4 bg-green-400 rounded-sm"></div>
-                            <div className="w-4 h-4 bg-green-500 rounded-sm"></div>
+                            <div className="w-4 h-4 bg-gray-100 rounded-sm" title="0 minutes"></div>
+                            <div className="w-4 h-4 bg-green-200 rounded-sm" title="Up to 1 hour"></div>
+                            <div className="w-4 h-4 bg-green-300 rounded-sm" title="Up to 2 hours"></div>
+                            <div className="w-4 h-4 bg-green-400 rounded-sm" title="Up to 3 hours"></div>
+                            <div className="w-4 h-4 bg-green-500 rounded-sm" title="More than 3 hours"></div>
                         </div>
                         <span>More</span>
                     </div>

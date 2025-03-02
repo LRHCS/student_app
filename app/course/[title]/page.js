@@ -70,13 +70,17 @@ export default async function CoursePage(props) {
         
         const [
             { data: exams, error: examsError },
+            { data: examTopics, error: examTopicsError },
             { data: assignments, error: assignmentsError },
             { data: lessons, error: lessonsError }
         ] = await Promise.all([
             supabase
                 .from("exams")
                 .select("*")
-                .in("topic_id", topicIds),
+                .eq("uid", user.id),
+            supabase
+                .from("exam_topics")
+                .select("*"),
             supabase
                 .from("assignments")
                 .select("*")
@@ -88,8 +92,17 @@ export default async function CoursePage(props) {
         ]);
 
         if (examsError) throw examsError;
+        if (examTopicsError) throw examTopicsError;
         if (assignmentsError) throw assignmentsError;
         if (lessonsError) throw lessonsError;
+
+        // Filter exams that are associated with the course's topics
+        const courseExams = exams.filter(exam => {
+            const examTopicIds = examTopics
+                .filter(et => et.exam_id === exam.id)
+                .map(et => et.topic_id);
+            return examTopicIds.some(topicId => topicIds.includes(topicId));
+        });
 
         // Process assignments to get only upcoming ones
                 const today = new Date();
@@ -100,16 +113,8 @@ export default async function CoursePage(props) {
             return assignmentDate >= today;
         });
 
-        // Group lessons by exam
-        const examLessonsMap = {};
-        exams.forEach(exam => {
-            examLessonsMap[exam.id] = lessons.filter(lesson => 
-                lesson.topic_id === exam.topic_id
-            );
-        });
-
         // Format dates before sending to client
-        const formattedExams = exams.map(exam => ({
+        const formattedExams = courseExams.map(exam => ({
             ...exam,
             date: formatDate(exam.date)
         }));
@@ -124,8 +129,17 @@ export default async function CoursePage(props) {
             title,
             topics,
             exams: formattedExams,
+            examTopics,
             assignments: formattedAssignments,
-            examLessons: examLessonsMap
+            examLessons: lessons.reduce((acc, lesson) => {
+                if (lesson.exam_id) {
+                    if (!acc[lesson.exam_id]) {
+                        acc[lesson.exam_id] = [];
+                    }
+                    acc[lesson.exam_id].push(lesson);
+                }
+                return acc;
+            }, {})
         };
 
         return <CourseClient initialData={initialData} />;

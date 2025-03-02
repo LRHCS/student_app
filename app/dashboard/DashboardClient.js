@@ -42,6 +42,9 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [studygroups, setStudygroups] = useState(initialData.studygroups);
     const [pendingInvitations, setPendingInvitations] = useState(initialData.pendingInvitations);
+    const [draggedCourse, setDraggedCourse] = useState(null);
+    const [dragOverCourse, setDragOverCourse] = useState(null);
+    const [dropPosition, setDropPosition] = useState(null);
     // Add logging for state
     console.log('Pending Invitations State:', pendingInvitations);
     const [isAddingCourse, setIsAddingCourse] = useState(false);
@@ -66,7 +69,47 @@ export default function DashboardClient({ initialData, calendarData }) {
         }
     }, [initialData, router]);
 
+    // Add effect to initialize course order if not present
+    useEffect(() => {
+        const initializeCourseOrder = async () => {
+            if (!courses || courses.length === 0) return;
+            
+            // Check if any course is missing order
+            const needsOrder = courses.some(course => course.order === null || course.order === undefined);
+            
+            if (needsOrder) {
+                // Create updates with initial order
+                const updates = courses.map((course, index) => ({
+                    id: course.id,
+                    order: index
+                }));
 
+                try {
+                    const { error } = await supabase
+                        .from('courses')
+                        .upsert(updates, { onConflict: 'id' });
+
+                    if (error) {
+                        console.error('Error initializing course order:', error);
+                    }
+                } catch (error) {
+                    console.error('Error initializing course order:', error);
+                }
+            }
+        };
+
+        initializeCourseOrder();
+    }, [courses]);
+
+    // Add effect to sort courses by order when they are loaded
+    useEffect(() => {
+        if (initialData?.courses) {
+            const sortedCourses = [...initialData.courses].sort((a, b) => 
+                (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)
+            );
+            setCourses(sortedCourses);
+        }
+    }, [initialData?.courses]);
 
     useEffect(() => {
         const registerUserProfile = async () => {
@@ -179,12 +222,16 @@ export default function DashboardClient({ initialData, calendarData }) {
                 ));
             }
         } else {
+            // Get the maximum order value
+            const maxOrder = Math.max(...courses.map(c => c.order ?? -1), -1);
+            
             const { data, error } = await supabase
                 .from('courses')
                 .insert([{ 
                     title: newCourse.title, 
                     id: uuidv4(), 
-                    uid: user.id 
+                    uid: user.id,
+                    order: maxOrder + 1 // Add new courses at the end
                 }])
                 .select();
 
@@ -388,6 +435,73 @@ export default function DashboardClient({ initialData, calendarData }) {
         }
     };
 
+    const handleDragStart = (e, course) => {
+        setDraggedCourse(course);
+        e.currentTarget.classList.add('opacity-50');
+    };
+
+    const handleDragEnd = (e) => {
+        setDraggedCourse(null);
+        setDragOverCourse(null);
+        setDropPosition(null);
+        e.currentTarget.classList.remove('opacity-50');
+    };
+
+    const handleDragOver = (e, course) => {
+        e.preventDefault();
+        if (draggedCourse?.id === course.id) return;
+
+        const rect = e.currentTarget.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const cardCenterX = rect.width / 2;
+        
+        setDragOverCourse(course);
+        setDropPosition(mouseX < cardCenterX ? 'before' : 'after');
+    };
+
+    const handleDrop = async (e, targetCourse) => {
+        e.preventDefault();
+        if (!draggedCourse || draggedCourse.id === targetCourse.id) return;
+
+        const newCourses = [...courses];
+        const draggedIndex = newCourses.findIndex(c => c.id === draggedCourse.id);
+        const targetIndex = newCourses.findIndex(c => c.id === targetCourse.id);
+        
+        // Remove dragged course from array
+        const [removed] = newCourses.splice(draggedIndex, 1);
+        
+        // Insert at the correct position based on dropPosition
+        const adjustedTargetIndex = dropPosition === 'after' ? targetIndex : targetIndex - 1;
+        const finalTargetIndex = adjustedTargetIndex < 0 ? 0 : adjustedTargetIndex;
+        newCourses.splice(finalTargetIndex + 1, 0, removed);
+
+        // Update local state
+        setCourses(newCourses);
+        setDraggedCourse(null);
+        setDragOverCourse(null);
+        setDropPosition(null);
+
+        try {
+            // Update order in database
+            const updates = newCourses.map((course, index) => ({
+                id: course.id,
+                order: index
+            }));
+
+            const { error } = await supabase
+                .from('courses')
+                .upsert(updates, { onConflict: 'id' });
+
+            if (error) {
+                console.error('Error updating course order:', error);
+                // Optionally revert the local state if the update fails
+                // setCourses(previousCourses);
+            }
+        } catch (error) {
+            console.error('Error updating course order:', error);
+        }
+    };
+
     return (
         <div className="p-4 relative">
             <div className="flex items-center justify-between">
@@ -406,33 +520,50 @@ export default function DashboardClient({ initialData, calendarData }) {
                     courses.map((course) => {
                         const counts = getUnfinishedCounts(course.id);
                         return (
-                            <Card key={course.id} className="mb-2 flex flex-col relative group">
-                                <div className="w-fit">
-                                    <Link href={`/course/${course.title}`} className="mr-4 text-xl font-bold">
-                                        {course.title}
-                                    </Link>
-                                    <div className="text-sm text-gray-600 mt-2 flex gap-2">
-                                        <MdOutlineAssignment className="text-xl" alt="assignment"/>
-                                        <p>{counts.assignments}</p>
+                            <div key={course.id} className="relative">
+                                {dragOverCourse?.id === course.id && dropPosition === 'before' && (
+                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-full -ml-2 z-10" />
+                                )}
+                                <Card 
+                                    className={`mb-2 flex flex-col relative group cursor-move transition-all duration-200
+                                        ${draggedCourse?.id === course.id ? 'opacity-50' : ''}
+                                        ${dragOverCourse?.id === course.id ? 'scale-105 shadow-lg' : ''}`}
+                                    draggable="true"
+                                    onDragStart={(e) => handleDragStart(e, course)}
+                                    onDragEnd={handleDragEnd}
+                                    onDragOver={(e) => handleDragOver(e, course)}
+                                    onDrop={(e) => handleDrop(e, course)}
+                                >
+                                    <div className="w-fit">
+                                        <Link href={`/course/${course.title}`} className="mr-4 text-xl font-bold">
+                                            {course.title}
+                                        </Link>
+                                        <div className="text-sm text-gray-600 mt-2 flex gap-2">
+                                            <MdOutlineAssignment className="text-xl" alt="assignment"/>
+                                            <p>{counts.assignments}</p>
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-4">
-                                    <button 
-                                        onClick={() => handleEditClick(course)}
-                                        className="text-gray-950 p-1 hover:bg-gray-100 rounded-full transition-colors"
-                                        title="Edit course"
-                                    >
-                                        <CiEdit className="text-xl" />
-                                    </button>
-                                    <button 
-                                        onClick={() => handleDeleteClick(course.id)}
-                                        className="p-1 text-red-700 hover:bg-red-50 rounded-full transition-colors"
-                                        title="Delete course"
-                                    >
-                                        <RiDeleteBin5Line className="text-xl" />
-                                    </button>
-                                </div>
-                            </Card>
+                                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-4">
+                                        <button 
+                                            onClick={() => handleEditClick(course)}
+                                            className="text-gray-950 p-1 hover:bg-gray-100 rounded-full transition-colors"
+                                            title="Edit course"
+                                        >
+                                            <CiEdit className="text-xl" />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleDeleteClick(course.id)}
+                                            className="p-1 text-red-700 hover:bg-red-50 rounded-full transition-colors"
+                                            title="Delete course"
+                                        >
+                                            <RiDeleteBin5Line className="text-xl" />
+                                        </button>
+                                    </div>
+                                </Card>
+                                {dragOverCourse?.id === course.id && dropPosition === 'after' && (
+                                    <div className="absolute right-0 top-0 bottom-0 w-1 bg-blue-500 rounded-full -mr-2 z-10" />
+                                )}
+                            </div>
                         );
                     })
                 ) : (
@@ -459,7 +590,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                         className="flex items-center justify-center gap-2 px-4 py-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
                     >
                         <span className="text-sm">
-                        <MdOutlineGroupAdd />
+                        <MdOutlineGroupAdd title="Invitations"/>
                         {pendingInvitations.length > 0 && (
                                 <span className="ml-2 px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-xs">
                                     {pendingInvitations.length}

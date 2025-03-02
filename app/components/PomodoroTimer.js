@@ -290,8 +290,24 @@ const PomodoroTimer = ({
                 .single();
             if (error) throw error;
             let sessions = profileData?.pomodoro_sessions || {};
-            // Increment count for today's session
-            sessions[today] = (sessions[today] || 0) + 1;
+            
+            // Calculate time spent in minutes for this session
+            const sessionTimeInMinutes = workTime / 60;
+            
+            // If there's no entry for today, create one with both count and time
+            if (!sessions[today]) {
+                sessions[today] = {
+                    count: 1,
+                    timeSpent: sessionTimeInMinutes
+                };
+            } else {
+                // If entry exists, increment both count and time
+                sessions[today] = {
+                    count: (sessions[today].count || 1) + 1,
+                    timeSpent: (sessions[today].timeSpent || 0) + sessionTimeInMinutes
+                };
+            }
+            
             // Update the pomodoro_sessions column in profiles
             const { error: updateError } = await supabase
                 .from('profiles')

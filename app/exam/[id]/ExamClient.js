@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
@@ -9,12 +9,34 @@ import { supabase } from "../../utils/supabase/client";
 import ProfileLink from "../../components/Header";
 import PracticeQuestionsList from "./PracticeQuestionsList";
 import { useDrag, useDrop } from "react-dnd";
+import { CiEdit } from "react-icons/ci";
 
 const STATUS_LABELS = {
     0: "Not Started",
     1: "In Progress",
     2: "Good",
     3: "Completed",
+};
+
+// Helper function to calculate days until a date
+const getDaysUntil = (date) => {
+    if (!date) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const targetDate = new Date(date);
+    targetDate.setHours(0, 0, 0, 0);
+    const diffTime = targetDate - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays;
+};
+
+// Helper function to format days until text
+const formatDaysUntil = (daysUntil) => {
+    if (daysUntil === null) return 'No date set';
+    if (daysUntil < 0) return `${Math.abs(daysUntil)} days ago`;
+    if (daysUntil === 0) return 'Today';
+    if (daysUntil === 1) return 'Tomorrow';
+    return `In ${daysUntil} days`;
 };
 
 // Lesson card component (Draggable)
@@ -27,6 +49,13 @@ const LessonCard = ({ lesson, moveLesson, exam, onDelete }) => {
         }),
     });
 
+    // Find the topic for this lesson
+    const topic = exam.topics.find(t => t.id === lesson.topic_id);
+    
+    // Create the URL-safe versions of the course and topic titles
+    const courseTitle = encodeURIComponent(topic?.course?.title || '');
+    const topicTitle = encodeURIComponent(topic?.title || '');
+
     return (
         <div
             ref={drag}
@@ -34,7 +63,7 @@ const LessonCard = ({ lesson, moveLesson, exam, onDelete }) => {
                 ${isDragging ? "opacity-100" : ""} hover:shadow-lg transition-shadow`}
         >
             <Link 
-                href={`/course/${exam.course.title}/topic/${exam.topic.title}/notes/${lesson.id}`} 
+                href={`/course/${courseTitle}/topic/${topicTitle}/notes/${lesson.id}`}
                 className="font-semibold block pr-8"
             >
                 {lesson.title}
@@ -65,13 +94,51 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
     });
     const [isAddingLesson, setIsAddingLesson] = useState(false);
     const [newLessonTitle, setNewLessonTitle] = useState("");
+    const [expandedTopics, setExpandedTopics] = useState(
+        exam.topics.reduce((acc, topic) => ({ ...acc, [topic.id]: true }), {})
+    );
+    const [selectedTopicId, setSelectedTopicId] = useState(null);
+    const [error, setError] = useState("");
+
+    // Group lessons by topic
+    const lessonsByTopic = useMemo(() => {
+        return lessons.reduce((acc, lesson) => {
+            if (!acc[lesson.topic_id]) {
+                acc[lesson.topic_id] = [];
+            }
+            acc[lesson.topic_id].push(lesson);
+            return acc;
+        }, {});
+    }, [lessons]);
 
     const handleAddLesson = () => {
-        if (newLessonTitle.trim()) {
-            addLesson(status, newLessonTitle.trim());
-            setNewLessonTitle("");
-            setIsAddingLesson(false);
+        setError("");
+        if (!selectedTopicId) {
+            setError("Please select a topic");
+            return;
         }
+        if (!newLessonTitle.trim()) {
+            setError("Please enter a title");
+            return;
+        }
+
+        addLesson(status, newLessonTitle.trim(), selectedTopicId);
+        setNewLessonTitle("");
+        setIsAddingLesson(false);
+        setSelectedTopicId(null);
+    };
+
+    const toggleTopic = (topicId) => {
+        setExpandedTopics(prev => ({
+            ...prev,
+            [topicId]: !prev[topicId]
+        }));
+    };
+
+    const handleTopicAdd = (topicId) => {
+        setError("");
+        setSelectedTopicId(topicId);
+        setIsAddingLesson(true);
     };
 
     return (
@@ -82,64 +149,109 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
         >
             <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold">{STATUS_LABELS[status]}</h2>
-                <button 
-                    onClick={() => setIsAddingLesson(true)} 
-                    className="p-1 hover:bg-gray-200 rounded-full"
-                    title="Add Note"
-                >
-                    <AiOutlinePlus className="text-xl text-gray-500 hover:text-gray-700" />
-                </button>
             </div>
 
-            {isAddingLesson && (
-                <div className="mb-4 p-2 bg-white rounded-md shadow-md">
-                    <input
-                        type="text"
-                        value={newLessonTitle}
-                        onChange={(e) => setNewLessonTitle(e.target.value)}
-                        placeholder="Enter lesson title..."
-                        className="w-full p-2 border rounded mb-2"
-                        autoFocus
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                handleAddLesson();
-                            } else if (e.key === 'Escape') {
-                                setIsAddingLesson(false);
-                                setNewLessonTitle("");
-                            }
-                        }}
-                    />
-                    <div className="flex justify-end gap-2">
-                        <button
-                            onClick={() => {
-                                setIsAddingLesson(false);
-                                setNewLessonTitle("");
-                            }}
-                            className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            onClick={handleAddLesson}
-                            className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
-                            disabled={!newLessonTitle.trim()}
-                        >
-                            Add
-                        </button>
-                    </div>
-                </div>
-            )}
+            <div className="space-y-3">
+                {exam.topics
+                    .filter(topic => (lessonsByTopic[topic.id] || []).length > 0) // Only show topics with lessons
+                    .map((topic) => {
+                    const topicLessons = lessonsByTopic[topic.id] || [];
 
-            <div className="space-y-2">
-                {lessons.map((lesson) => (
-                    <LessonCard
-                        key={lesson.id}
-                        lesson={lesson}
-                        moveLesson={moveLesson}
-                        exam={exam}
-                        onDelete={deleteLesson}
-                    />
-                ))}
+                    return (
+                        <div key={topic.id} className="bg-white rounded-lg overflow-hidden shadow-sm">
+                            <div
+                                className="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 transition-colors duration-200 group"
+                            >
+                                <button
+                                    onClick={() => toggleTopic(topic.id)}
+                                    className="flex-1 flex items-center justify-between"
+                                >
+                                    <span className="font-medium text-gray-700">
+                                        {topic.title}
+                                        <span className="ml-2 text-gray-500 text-sm">
+                                            ({topicLessons.length})
+                                        </span>
+                                    </span>
+                                    <span className="transform transition-transform duration-200">
+                                        {expandedTopics[topic.id] ? '▼' : '▶'}
+                                    </span>
+                                </button>
+                                <button 
+                                    onClick={() => handleTopicAdd(topic.id)}
+                                    className="ml-2 p-1 text-gray-500 hover:text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                                    title="Add Note"
+                                >
+                                    <AiOutlinePlus className="text-xl" />
+                                </button>
+                            </div>
+                            {expandedTopics[topic.id] && (
+                                <div className="p-2 space-y-2">
+                                    {topicLessons.map((lesson) => (
+                                        <LessonCard
+                                            key={lesson.id}
+                                            lesson={lesson}
+                                            moveLesson={moveLesson}
+                                            exam={exam}
+                                            onDelete={deleteLesson}
+                                        />
+                                    ))}
+                                    {topicLessons.length === 0 && !isAddingLesson && (
+                                        <div className="text-gray-500 text-sm text-center py-2">
+                                            No notes yet
+                                        </div>
+                                    )}
+                                    {isAddingLesson && selectedTopicId === topic.id && (
+                                        <div className="mt-2 p-2 bg-white rounded-md shadow-sm border border-gray-200">
+                                            <input
+                                                type="text"
+                                                value={newLessonTitle}
+                                                onChange={(e) => setNewLessonTitle(e.target.value)}
+                                                placeholder="Enter lesson title..."
+                                                className="w-full p-2 border rounded mb-2"
+                                                autoFocus
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        handleAddLesson();
+                                                    } else if (e.key === 'Escape') {
+                                                        setIsAddingLesson(false);
+                                                        setNewLessonTitle("");
+                                                        setSelectedTopicId(null);
+                                                        setError("");
+                                                    }
+                                                }}
+                                            />
+                                            {error && (
+                                                <div className="text-red-500 text-sm mb-2">
+                                                    {error}
+                                                </div>
+                                            )}
+                                            <div className="flex justify-end gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        setIsAddingLesson(false);
+                                                        setNewLessonTitle("");
+                                                        setSelectedTopicId(null);
+                                                        setError("");
+                                                    }}
+                                                    className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800"
+                                                >
+                                                    Cancel
+                                                </button>
+                                                <button
+                                                    onClick={handleAddLesson}
+                                                    className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                                                    disabled={!newLessonTitle.trim()}
+                                                >
+                                                    Add
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
             </div>
         </div>
     );
@@ -150,6 +262,29 @@ export default function ExamClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [isEditingDate, setIsEditingDate] = useState(false);
     const [editedDate, setEditedDate] = useState(exam.date);
+    const [currentUser, setCurrentUser] = useState(null);
+
+    // Add useEffect to get current user
+    useEffect(() => {
+        const getCurrentUser = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.user) {
+                setCurrentUser(session.user);
+            }
+        };
+        getCurrentUser();
+    }, []);
+
+    // Group lessons by topic
+    const lessonsByTopic = useMemo(() => {
+        return lessons.reduce((acc, lesson) => {
+            if (!acc[lesson.topic_id]) {
+                acc[lesson.topic_id] = [];
+            }
+            acc[lesson.topic_id].push(lesson);
+            return acc;
+        }, {});
+    }, [lessons]);
 
     // Add console.log statements for debugging
     console.log('Initial lessons:', initialData.lessons);
@@ -187,44 +322,95 @@ export default function ExamClient({ initialData }) {
         }
     };
 
-    const addLesson = async (status, title) => {
-        // Add console.log to debug the new lesson data
+    const addLesson = async (status, title, topicId) => {
+        if (!currentUser) {
+            console.error('No user found');
+            return;
+        }
+
         console.log('Adding new lesson with status:', status);
+        console.log('Selected topic ID:', topicId);
         
         const newLesson = { 
             title: title,
             content: "",
-            status: 0, // Always set initial status to 0 (Not Started)
-            topic_id: exam.topic.id
+            status: status,
+            topic_id: topicId,
+            uid: currentUser.id,
+            exam_id: exam.id
         };
         
         console.log('New lesson data:', newLesson);
         
+        try {
+            // First insert the lesson
+            const { data: insertedLesson, error: insertError } = await supabase
+                .from("lessons")
+                .insert(newLesson)
+                .select('*')
+                .single();
+
+            if (insertError) throw insertError;
+
+            // Then fetch the complete lesson data with related information
+            const { data: lessonWithRelations, error: fetchError } = await supabase
+                .from("lessons")
+                .select(`
+                    *,
+                    topics!inner (
+                        id,
+                        title,
+                        course:courses (
+                            id,
+                            title
+                        )
+                    )
+                `)
+                .eq('id', insertedLesson.id)
+                .single();
+
+            if (fetchError) throw fetchError;
+
+            console.log('Inserted lesson with relations:', lessonWithRelations);
+            setLessons([...lessons, lessonWithRelations]);
+
+        } catch (error) {
+            console.error("Error in lesson operation:", error);
+            return;
+        }
+    };
+
+    // Update fetchLessons to include related data
+    const fetchLessons = async () => {
         const { data, error } = await supabase
             .from("lessons")
-            .insert(newLesson)
-            .select(); // Add select() to get the inserted data
+            .select(`
+                *,
+                topics!inner (
+                    id,
+                    title,
+                    course:courses (
+                        id,
+                        title
+                    )
+                )
+            `)
+            .eq('exam_id', exam.id);
 
         if (error) {
-            console.error("Error adding lesson:", error);
+            console.error("Error fetching lessons:", error);
             return;
         }
 
-        console.log('Inserted lesson:', data);
-
-        const { data: updatedLessons, error: fetchError } = await supabase
-            .from("lessons")
-            .select("id, title, content, status")
-            .eq("topic_id", exam.topic.id);
-
-        if (fetchError) {
-            console.error("Error fetching updated lessons:", fetchError);
-            return;
-        }
-
-        console.log('Updated lessons:', updatedLessons);
-        setLessons(updatedLessons || []);
+        setLessons(data);
     };
+
+    // Add useEffect to fetch lessons when exam changes
+    useEffect(() => {
+        if (exam?.id) {
+            fetchLessons();
+        }
+    }, [exam?.id]);
 
     const handleDateUpdate = async () => {
         const { error } = await supabase
@@ -237,14 +423,7 @@ export default function ExamClient({ initialData }) {
             return;
         }
 
-        // Format the date consistently
-        const formattedDate = new Date(editedDate).toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
-        });
-
-        setExam(prev => ({ ...prev, date: formattedDate }));
+        setExam(prev => ({ ...prev, date: editedDate }));
         setIsEditingDate(false);
     };
 
@@ -293,7 +472,7 @@ export default function ExamClient({ initialData }) {
                                 </div>
                             ) : (
                                 <>
-                                    <span className="ml-2">{exam.date}</span>
+                                    <span className="ml-2">{formatDaysUntil(getDaysUntil(exam.date))}</span>
                                     <button
                                         onClick={() => {
                                             setEditedDate(exam.date);
@@ -311,17 +490,12 @@ export default function ExamClient({ initialData }) {
                     {exam.topic && <div className="text-gray-700">Topic: {exam.topic.title}</div>}
                 </div>
 
-
                 <PracticeQuestionsList examId={exam.topic_id} />
-
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">
                     {[0, 1, 2, 3].map((status) => {
-                        // Add console.log for filtered lessons
                         const filteredLessons = lessons.filter((lesson) => lesson?.status === status);
-                        console.log(`Lessons for status ${status}:`, filteredLessons);
-                        
                         return (
                             <StatusColumn
                                 key={status}
