@@ -9,7 +9,7 @@ import Calendar from "../components/Calendar";
 import { v4 as uuidv4 } from "uuid";
 import { supabase } from "../utils/supabase/client";
 import ProfileLink from "../components/Header";
-import { MdOutlineAssignment } from "react-icons/md";
+import { MdOutlineAssignment, MdOutlineEvent } from "react-icons/md";
 import LoadingCard from "../components/LoadingCard";
 import { useRouter } from "next/navigation";
 import { Head } from "next/head";
@@ -38,6 +38,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [courses, setCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);
     const [exams, setExams] = useState(initialData.exams);
+    const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [lessons, setLessons] = useState(initialData.lessons);
     const [studygroups, setStudygroups] = useState(initialData.studygroups);
@@ -288,8 +289,36 @@ export default function DashboardClient({ initialData, calendarData }) {
         const unfinishedLessons = lessons.filter(lesson => 
             topicIds.includes(lesson.topic_id) && (lesson.status === 0 || lesson.status === 1)
         ).length;
+        
+        // Get exam IDs that are linked to the topics in this course
+        const linkedExamIds = examTopics
+            .filter(et => topicIds.includes(et.topic_id))
+            .map(et => et.exam_id);
+        
+        // Count upcoming exams related to this course
+        const upcomingExams = exams.filter(exam => {
+            // First filter by date - only include future exams
+            if (!exam.date) return false;
+            const examDate = new Date(exam.date);
+            examDate.setHours(0, 0, 0, 0);
+            
+            if (examDate < todayMidnight) return false;
+            
+            // Check if exam is directly linked to a topic in this course
+            if (topicIds.includes(exam.topic_id)) {
+                return true;
+            }
+            
+            // Check if exam is linked via exam_topics junction table
+            return linkedExamIds.includes(exam.id);
+        }).length;
 
-        return { assignments: unfinishedAssignments, lessons: unfinishedLessons };
+        // For debugging
+        console.log(`Course ${courseId} has ${upcomingExams} upcoming exams`);
+        console.log('Course topics:', topicIds);
+        console.log('Linked exam IDs for this course:', linkedExamIds);
+
+        return { assignments: unfinishedAssignments, lessons: unfinishedLessons, exams: upcomingExams };
     };
 
     const handleInvitationResponse = async (invitationId, groupId, accept) => {
@@ -541,6 +570,10 @@ export default function DashboardClient({ initialData, calendarData }) {
                                         <div className="text-sm text-gray-600 mt-2 flex gap-2">
                                             <MdOutlineAssignment className="text-xl" alt="assignment"/>
                                             <p>{counts.assignments}</p>
+                                        </div>
+                                        <div className="text-sm text-gray-600 mt-2 flex gap-2">
+                                            <MdOutlineEvent className="text-xl" alt="exam"/>
+                                            <p>{counts.exams}</p>
                                         </div>
                                     </div>
                                     <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-4">

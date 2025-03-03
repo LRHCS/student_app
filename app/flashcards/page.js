@@ -119,6 +119,7 @@ function FlashcardContent() {
     mediumMultiplier: 3,        // "Normal" -> review in 3 days
     easyMultiplier: 7           // "Easy" -> review in 7 days
   });
+  const [isTransitioning, setIsTransitioning] = useState(false);
 
   const topic_id = searchParams.get("topic_id");
 
@@ -141,32 +142,38 @@ function FlashcardContent() {
   };
 
   const handleNext = useCallback(() => {
+    setIsTransitioning(true);
     if (showAnswer) {
       setShowAnswer(false);
       setTimeout(() => {
         setCurrentIndex((prev) =>
           prev === flashcards.length - 1 ? 0 : prev + 1
         );
+        setIsTransitioning(false);
       }, 300);
     } else {
       setCurrentIndex((prev) =>
         prev === flashcards.length - 1 ? 0 : prev + 1
       );
+      setIsTransitioning(false);
     }
   }, [flashcards.length, showAnswer]);
 
   const handlePrev = useCallback(() => {
+    setIsTransitioning(true);
     if (showAnswer) {
       setShowAnswer(false);
       setTimeout(() => {
         setCurrentIndex((prev) =>
           prev === 0 ? flashcards.length - 1 : prev - 1
         );
+        setIsTransitioning(false);
       }, 300);
     } else {
       setCurrentIndex((prev) =>
         prev === 0 ? flashcards.length - 1 : prev - 1
       );
+      setIsTransitioning(false);
     }
   }, [flashcards.length, showAnswer]);
 
@@ -194,6 +201,17 @@ function FlashcardContent() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [handleNext, handlePrev, mode]);
+
+  // Reset to front of card when changing index in learning mode
+  useEffect(() => {
+    if (mode === 'learning') {
+      // Only set to front side if we're not currently transitioning between cards
+      // This prevents the brief flash of front and then auto-flip
+      if (!isTransitioning) {
+        setShowAnswer(false);
+      }
+    }
+  }, [currentIndex, mode, isTransitioning]);
 
   // Fetch lessons that have practice questions and extract individual flashcards.
   // If topic_id is provided in the URL, filter lessons by topic_id.
@@ -245,6 +263,7 @@ function FlashcardContent() {
       });
       setDueCards(dueCards);
       setCurrentIndex(0);
+      setShowAnswer(false); // Ensure we start with the front of the card
     }
 
     setLoading(false);
@@ -323,6 +342,13 @@ function FlashcardContent() {
       }));
       
       if (mode === 'learning') {
+        // Set transitioning flag to prevent auto-flip
+        setIsTransitioning(true);
+        
+        // Reset to show the front of the card
+        setShowAnswer(false);
+        setShowRatingButtons(false);
+        
         // Remove current card from due cards
         setDueCards(prev => {
           const newCards = prev.filter(card => 
@@ -332,6 +358,12 @@ function FlashcardContent() {
           if (currentIndex >= newCards.length) {
             setCurrentIndex(0);
           }
+          
+          // Clear transitioning flag after state updates are complete
+          setTimeout(() => {
+            setIsTransitioning(false);
+          }, 50);
+          
           return newCards;
         });
 
@@ -568,8 +600,10 @@ function FlashcardContent() {
                       <div className="mb-6 flex justify-center items-center">
                         <div
                           onClick={() => {
-                            setShowAnswer(prev => !prev);
-                            if (!showAnswer) setShowRatingButtons(true);
+                            if (!showAnswer) {
+                              setShowAnswer(true);
+                              setShowRatingButtons(true);
+                            }
                           }}
                           className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
                           style={{ 

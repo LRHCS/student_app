@@ -23,74 +23,104 @@ const getStatusText = (status) => {
     }
 };
 
+// Helper function to format date for display
+const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('default', { 
+        month: 'long', 
+        day: 'numeric',
+        year: 'numeric'
+    });
+};
+
 const hasContent = (date, exams, assignments) => {
     return exams.some(item => item.date.startsWith(date)) || 
            assignments.some(item => item.date.startsWith(date));
 };
 
-const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentStatus }) => (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg w-full max-w-md max-h-[80vh] overflow-y-auto">
-            <div className="p-4 border-b border-gray-200 flex justify-between items-center">
-                <h2 className="text-lg font-semibold">
-                    {new Date(date).toLocaleDateString('default', { 
-                        month: 'long', 
-                        day: 'numeric',
-                        year: 'numeric'
-                    })}
-                </h2>
-                <button onClick={onClose} className="text-gray-500 hover:text-gray-700" title="Close">
-                    ×
+const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentStatus, updateExamStatus }) => (
+    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+        <div className="bg-white p-4 rounded shadow-lg w-11/12 max-w-md max-h-[80vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+                <h3 className="font-bold text-lg">{formatDate(date)}</h3>
+                <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-xl">
+                    &times;
                 </button>
             </div>
-            <div className="p-4 space-y-3">
-                {exams.map((item) => (
-                    <div
-                        key={`exam-${item.id}`}
-                        className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-900"
-                        onClick={() => window.location.href = `/exam/${item.id}`}
-                    >
-                        <PiExam className="text-xl" />
-                        <span>{item.title}</span>
-                    </div>
-                ))}
-                {assignments.map((item) => (
-                    <div
-                        key={`assignment-${item.id}`}
-                        className="flex items-center justify-between p-2 border rounded-lg"
-                    >
-                        <div className="flex items-center gap-2">
-                            <MdOutlineAssignment className="text-xl" />
-                            <span>{item.title}</span>
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => updateAssignmentStatus(item.id, 0)}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                    ${item.status === 0 ? 'bg-gray-200 border-gray-400' : 'border-gray-200'}`}
-                                title="Not Started"
+            <div className="space-y-4">
+                {exams.length > 0 && (
+                    <div>
+                        <h4 className="font-bold mb-2">Exams</h4>
+                        {exams.map((item) => (
+                            <div
+                                key={`exam-${item.id}`}
+                                className="flex items-center justify-between p-2 border rounded-lg"
                             >
-                                🔴
-                            </button>
-                            <button
-                                onClick={() => updateAssignmentStatus(item.id, 1)}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                    ${item.status === 1 ? 'bg-yellow-200 border-yellow-400' : 'border-gray-200'}`}
-                                title="In Progress"
-                            >
-                                🟡
-                            </button>
-                            <button
-                                onClick={() => updateAssignmentStatus(item.id, 2)}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                    ${item.status === 2 ? 'bg-green-200 border-green-400' : 'border-gray-200'}`}
-                                title="Completed"
-                            >   
-                                ✅
-                            </button>
-                        </div>
+                                <div className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-900"
+                                    onClick={() => window.location.href = `/exam/${item.id}`}
+                                >
+                                    <PiExam className="text-xl" />
+                                    <span>{item.title}</span>
+                                </div>
+                                <div className="flex gap-2">
+                                    <select
+                                        value={item.status || 0}
+                                        onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
+                                        className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                        title="Status"
+                                    >
+                                        <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                        <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                        <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                    </select>
+                                </div>
+                            </div>
+                        ))}
                     </div>
-                ))}
+                )}
+                
+                {assignments.length > 0 && (
+                    <div>
+                        <h4 className="font-bold mb-2">Assignments</h4>
+                        {assignments.map((item) => (
+                            <div
+                                key={`assignment-${item.id}`}
+                                className="flex items-center justify-between p-2 border rounded-lg"
+                            >
+                                <div className="flex items-center gap-2">
+                                    <MdOutlineAssignment className="text-xl" />
+                                    <span>{item.title}</span>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => updateAssignmentStatus(item.id, 0)}
+                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
+                                            ${item.status === 0 ? 'bg-gray-200 border-gray-400' : 'border-gray-200'}`}
+                                        title="Not Started"
+                                    >
+                                        🔴
+                                    </button>
+                                    <button
+                                        onClick={() => updateAssignmentStatus(item.id, 1)}
+                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
+                                            ${item.status === 1 ? 'bg-yellow-200 border-yellow-400' : 'border-gray-200'}`}
+                                        title="In Progress"
+                                    >
+                                        🟡
+                                    </button>
+                                    <button
+                                        onClick={() => updateAssignmentStatus(item.id, 2)}
+                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
+                                            ${item.status === 2 ? 'bg-green-200 border-green-400' : 'border-gray-200'}`}
+                                        title="Completed"
+                                    >   
+                                        ✅
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
                 {!exams.length && !assignments.length && (
                     <p className="text-gray-500 text-center">No events for this day</p>
                 )}
@@ -135,6 +165,11 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     // NEW: State to store current user's id
     const [userId, setUserId] = useState(null);
 
+    // NEW: State for storing exam-topic-course relationships
+    const [examTopicMap, setExamTopicMap] = useState({});
+    const [assignmentTopicMap, setAssignmentTopicMap] = useState({});
+    const [topicCourseMap, setTopicCourseMap] = useState({});
+
     // NEW: Fetch the current user id on mount
     useEffect(() => {
         async function fetchUser() {
@@ -148,10 +183,79 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         fetchUser();
     }, []);
 
+    // NEW: Fetch relationships between exams, topics, and courses
+    useEffect(() => {
+        async function fetchRelationships() {
+            if (!userId) return;
+            
+            // Fetch exam-topic relationships
+            const { data: examTopics } = await supabase
+                .from("exam_topics")
+                .select("*");
+            
+            if (examTopics) {
+                const examMap = {};
+                examTopics.forEach(et => {
+                    examMap[et.exam_id] = et.topic_id;
+                });
+                setExamTopicMap(examMap);
+            }
+
+            // Fetch assignments with their topic_ids
+            const { data: assignmentsWithTopics } = await supabase
+                .from("assignments")
+                .select("id, topic_id")
+                .eq("uid", userId);
+            
+            if (assignmentsWithTopics) {
+                const assignmentMap = {};
+                assignmentsWithTopics.forEach(a => {
+                    if (a.topic_id) {
+                        assignmentMap[a.id] = a.topic_id;
+                    }
+                });
+                setAssignmentTopicMap(assignmentMap);
+            }
+
+            // Build topic-course map
+            const topicMap = {};
+            topics.forEach(topic => {
+                topicMap[topic.id] = topic.course_id;
+            });
+            setTopicCourseMap(topicMap);
+        }
+        
+        fetchRelationships();
+    }, [exams, assignments, topics, userId]);
+
+    // Helper function to get course name for an item
+    const getCourseName = (item, itemType) => {
+        try {
+            let topicId;
+            if (itemType === 'exam') {
+                topicId = examTopicMap[item.id];
+            } else {
+                // Try to get topic_id from our map first, then fall back to the item itself
+                topicId = assignmentTopicMap[item.id] || item.topic_id;
+            }
+            
+            if (!topicId) return "";
+            
+            const courseId = topicCourseMap[topicId];
+            if (!courseId) return "";
+            
+            const course = courses.find(c => c.id === courseId);
+            return course ? course.title : "";
+        } catch (error) {
+            console.error("Error getting course name:", error);
+            return "";
+        }
+    };
+
     // For handling add modal for exam/assignment
     const [isChoosingModal, setIsChoosingModal] = useState(false);
     const [modalType, setModalType] = useState(null); // 'exam' or 'assignment'
-    const [newExam, setNewExam] = useState({ title: "", date: "", topic_id: "" });
+    const [newExam, setNewExam] = useState({ title: "", date: "", topic_ids: [] });
     const [newAssignment, setNewAssignment] = useState({ title: "", date: "", topic_id: "" });
 
     // NEW: Loading state for the calendar data
@@ -279,6 +383,17 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
 
+    // Calculate days from previous month to display
+    const daysInPrevMonth = new Date(
+        currentDate.getFullYear(),
+        currentDate.getMonth(),
+        0
+    ).getDate();
+
+    // Calculate days from next month to display
+    const totalCells = 42; // 6 rows x 7 days
+    const daysFromNextMonth = totalCells - (adjustedFirstDay + daysInMonth);
+
     // ----------------------------
     // Handling Cell Clicks and Modal Choice
     // ----------------------------
@@ -317,7 +432,6 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 .update({
                     title: newExam.title,
                     date: newExam.date,
-                    topic_id: newExam.topic_id,
                     uid: userId
                 })
                 .eq('id', newExam.id)
@@ -326,9 +440,35 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 .single();
 
             if (!error && data) {
+                // Update the relationships in exam_topics table
+                if (newExam.topic_ids && newExam.topic_ids.length > 0) {
+                    // First delete existing relationships
+                    await supabase
+                        .from("exam_topics")
+                        .delete()
+                        .eq("exam_id", newExam.id);
+                    
+                    // Then create new relationships for each selected topic
+                    const examTopicsPromises = newExam.topic_ids.map(topic_id => 
+                        supabase
+                            .from("exam_topics")
+                            .insert([{
+                                exam_id: newExam.id,
+                                topic_id: topic_id,
+                                created_at: new Date().toISOString()
+                            }])
+                    );
+                    
+                    await Promise.all(examTopicsPromises);
+                }
+                
                 setExams(exams.map(exam => 
                     exam.id === newExam.id ? data : exam
                 ));
+                
+                // Update exam-topic relationships in state
+                fetchRelationships();
+                
                 resetModals();
             } else {
                 console.error("Error updating exam:", error);
@@ -337,12 +477,36 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             // Create new exam
             const { data, error } = await supabase
                 .from("exams")
-                .insert([{ ...newExam, uid: userId }])
+                .insert([{ 
+                    title: newExam.title, 
+                    date: newExam.date, 
+                    uid: userId,
+                    status: 0
+                }])
                 .select()
                 .single();
 
             if (!error && data) {
+                // Create the relationships in exam_topics table
+                if (newExam.topic_ids && newExam.topic_ids.length > 0) {
+                    const examTopicsPromises = newExam.topic_ids.map(topic_id => 
+                        supabase
+                            .from("exam_topics")
+                            .insert([{
+                                exam_id: data.id,
+                                topic_id: topic_id,
+                                created_at: new Date().toISOString()
+                            }])
+                    );
+                    
+                    await Promise.all(examTopicsPromises);
+                }
+                
                 setExams([...exams, data]);
+                
+                // Update exam-topic relationships in state
+                fetchRelationships();
+                
                 resetModals();
             } else {
                 console.error("Error creating exam:", error);
@@ -412,10 +576,27 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         ));
     };
 
+    const updateExamStatus = async (examId, newStatus) => {
+        const { error } = await supabase
+            .from("exams")
+            .update({ status: newStatus })
+            .eq("id", examId)
+            .eq("uid", userId);
+
+        if (!error) {
+            // Update the local state
+            setExams((prev) =>
+                prev.map((exam) => (exam.id === examId ? { ...exam, status: newStatus } : exam))
+            );
+        } else {
+            console.error("Error updating exam status:", error);
+        }
+    };
+
     const resetModals = () => {
         setModalType(null);
         setIsChoosingModal(false);
-        setNewExam({ title: "", date: "", topic_id: "" });
+        setNewExam({ title: "", date: "", topic_ids: [] });
         setNewAssignment({ title: "", date: "", topic_id: "" });
     };
 
@@ -459,13 +640,25 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     };
 
     const handleEditExam = (exam) => {
-        setNewExam({
-            title: exam.title,
-            date: exam.date,
-            topic_id: exam.topic_id,
-            id: exam.id
+        // First, fetch the current topic_ids for this exam
+        const getExamTopics = async (examId) => {
+            const { data } = await supabase
+                .from("exam_topics")
+                .select("topic_id")
+                .eq("exam_id", examId);
+            
+            return data ? data.map(et => et.topic_id) : [];
+        };
+        
+        getExamTopics(exam.id).then(topic_ids => {
+            setNewExam({
+                title: exam.title,
+                date: exam.date,
+                topic_ids: topic_ids,
+                id: exam.id
+            });
+            setModalType("exam");
         });
-        setModalType("exam");
     };
 
     const handleEditAssignment = (assignment) => {
@@ -527,14 +720,202 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         <span className="sm:hidden">{day[0]}</span>
                     </div>
                 ))}
-                {Array(adjustedFirstDay).fill(null).map((_, i) => (
-                    <div key={`empty-${i}`} className="p-4"></div>
-                ))}
+                {/* Previous month days */}
+                {Array(adjustedFirstDay).fill(null).map((_, i) => {
+                    const prevMonthDay = daysInPrevMonth - adjustedFirstDay + i + 1;
+                    const prevMonthDate = new Date(
+                        currentDate.getFullYear(),
+                        currentDate.getMonth() - 1,
+                        prevMonthDay
+                    ).toISOString().split('T')[0];
+                    
+                    const dayExams = exams.filter((item) => item.date.startsWith(prevMonthDate));
+                    const dayAssignments = assignments.filter((item) => item.date.startsWith(prevMonthDate));
+                    
+                    return (
+                        <div
+                            key={`prev-${i}`}
+                            onDragOver={handleDragOver}
+                            onDrop={(e) => handleDrop(e, prevMonthDate)}
+                            onClick={() => {
+                                const isMobile = window.innerWidth < 1020;
+                                handleDayClick(prevMonthDate, dayExams, isMobile);
+                            }}
+                            className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
+                        >
+                            {/* Add button */}
+                            <button
+                                title="Add Event"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAddClick(prevMonthDate);
+                                }}
+                                className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded-full p-1"
+                            >
+                                <IoMdAdd className="text-gray-600" />
+                            </button>
+
+                            <div className="flex flex-col items-center sm:items-start">
+                                <span className="">
+                                    {prevMonthDay}
+                                </span>
+                                
+                                {/* Content for mobile and medium screens */}
+                                <div className="xl:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
+                                    {dayExams.length > 0 && (
+                                        <div className="w-3 h-3 rounded-full bg-blue-400" 
+                                             title={`${dayExams.length} exam${dayExams.length > 1 ? 's' : ''}`} />
+                                    )}
+                                    {dayAssignments.map((item) => (
+                                        <StatusIndicator 
+                                            key={item.id} 
+                                            status={item.status} 
+                                            isMobile={true}
+                                        />
+                                    ))}
+                                </div>
+
+                                {/* Full content for larger screens */}
+                                <div className="hidden xl:block w-full ">
+                                    {dayExams.map((item) => (
+                                        <div 
+                                            key={`exam-${item.id}`}
+                                            draggable={true}
+                                            onDragStart={(e) => handleDragStart(e, item, "exam")}
+                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+                                            ${item.isPast 
+                                                    ? 'bg-gray-100 text-gray-500 border-none' 
+                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+                                            onMouseEnter={() => setHoveredExamId(item.id)}
+                                            onMouseLeave={() => setHoveredExamId(null)}
+                                        >
+                                            <Link 
+                                                href={`/exam/${item.id}`}
+                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <PiExam className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'exam') && (
+                                                    <div className="text-xs text-gray-500  ml-7">
+                                                        {getCourseName(item, 'exam')}
+                                                    </div>
+                                                )}
+                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
+                                            </div>
+                                            </Link>
+                                            {/* Hover Actions - Only show when this specific item is hovered */}
+                                            {hoveredExamId === item.id && (
+                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleEditExam(item);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                                                        title="Edit"
+                                                    >
+                                                        <AiOutlineEdit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteExam(item.id);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                                                        title="Delete"
+                                                    >
+                                                        <AiOutlineDelete size={16} />
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                        </div>
+                                    ))}
+                                    {dayAssignments.map((item) => (
+                                        <div 
+                                            key={`assignment-${item.id}`}
+                                            draggable={true}
+                                            onDragStart={(e) => handleDragStart(e, item, "assignment")}
+                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+                                                ${item.isPast 
+                                                    ? 'bg-gray-100 text-gray-500 border-none' 
+                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+                                            onMouseEnter={() => setHoveredAssignmentId(item.id)}
+                                            onMouseLeave={() => setHoveredAssignmentId(null)}
+                                        >
+                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
+                                                <div className="flex items-center gap-2">
+                                                    <MdOutlineAssignment className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'assignment') && (
+                                                    <div className="text-xs text-gray-500  ml-7">
+                                                        {getCourseName(item, 'assignment')}
+                                                    </div>
+                                                )}
+                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
+                                            </div>
+                                            </div>
+                                            {hoveredAssignmentId === item.id && (
+                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleEditAssignment(item);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                                                        title="Edit"
+                                                    >
+                                                        <AiOutlineEdit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteAssignment(item.id);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                                                        title="Delete"
+                                                    >
+                                                        <AiOutlineDelete size={16} />
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+                {/* Current month days */}
                 {[...Array(daysInMonth)].map((_, day) => {
                     const date = new Date(
                         currentDate.getFullYear(),
                         currentDate.getMonth(),
-                        day + 2
+                        day + 1
                     ).toISOString().split('T')[0];
                     
                     const dayExams = exams.filter((item) => item.date.startsWith(date));
@@ -602,12 +983,220 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                         >
                                             <Link 
                                                 href={`/exam/${item.id}`}
-                                                className="flex items-center gap-2 w-full border border-gray-400 rounded-lg p-2"
+                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
                                             >
-                                                <PiExam className="text-xl" />
-                                                {item.title}
+                                                <div className="flex items-center gap-2">
+                                                    <PiExam className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'exam') && (
+                                                    <div className="text-xs text-gray-500  ml-7">
+                                                        {getCourseName(item, 'exam')}
+                                                    </div>
+                                                )}
+                                                <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
+                                                </div>
                                             </Link>
                                             {/* Hover Actions - Only show when this specific item is hovered */}
+                                            {hoveredExamId === item.id && (
+                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleEditExam(item);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                                                        title="Edit"
+                                                    >
+                                                        <AiOutlineEdit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteExam(item.id);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                                                        title="Delete"
+                                                    >
+                                                        <AiOutlineDelete size={16} />
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                        </div>
+                                    ))}
+                                    {dayAssignments.map((item) => (
+                                        <div 
+                                            key={`assignment-${item.id}`}
+                                            draggable={true}
+                                            onDragStart={(e) => handleDragStart(e, item, "assignment")}
+                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+                                                ${item.isPast 
+                                                    ? 'bg-gray-100 text-gray-500 border-none' 
+                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+                                            onMouseEnter={() => setHoveredAssignmentId(item.id)}
+                                            onMouseLeave={() => setHoveredAssignmentId(null)}
+                                        >
+                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
+                                                <div className="flex items-center gap-2">
+                                                    <MdOutlineAssignment className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'assignment') && (
+                                                    <div className="text-xs text-gray-500  ml-7">
+                                                        {getCourseName(item, 'assignment')}
+                                                    </div>
+                                                )}
+                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
+                                            </div>                                            </div>
+                                            {hoveredAssignmentId === item.id && (
+                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleEditAssignment(item);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                                                        title="Edit"
+                                                    >
+                                                        <AiOutlineEdit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteAssignment(item.id);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                                                        title="Delete"
+                                                    >
+                                                        <AiOutlineDelete size={16} />
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+                {/* Next month days */}
+                {Array(daysFromNextMonth).fill(null).map((_, i) => {
+                    const nextMonthDay = i + 1;
+                    const nextMonthDate = new Date(
+                        currentDate.getFullYear(),
+                        currentDate.getMonth() + 1,
+                        nextMonthDay
+                    ).toISOString().split('T')[0];
+                    
+                    const dayExams = exams.filter((item) => item.date.startsWith(nextMonthDate));
+                    const dayAssignments = assignments.filter((item) => item.date.startsWith(nextMonthDate));
+                    
+                    return (
+                        <div
+                            key={`next-${i}`}
+                            onDragOver={handleDragOver}
+                            onDrop={(e) => handleDrop(e, nextMonthDate)}
+                            onClick={() => {
+                                const isMobile = window.innerWidth < 1020;
+                                handleDayClick(nextMonthDate, dayExams, isMobile);
+                            }}
+                            className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
+                        >
+                            {/* Add button */}
+                            <button
+                                title="Add Event"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAddClick(nextMonthDate);
+                                }}
+                                className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded-full p-1"
+                            >
+                                <IoMdAdd className="text-gray-600" />
+                            </button>
+
+                            <div className="flex flex-col items-center sm:items-start">
+                                <span className="">
+                                    {nextMonthDay}
+                                </span>
+                                
+                                {/* Content for mobile and medium screens */}
+                                <div className="xl:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
+                                    {dayExams.length > 0 && (
+                                        <div className="w-3 h-3 rounded-full bg-blue-400" 
+                                             title={`${dayExams.length} exam${dayExams.length > 1 ? 's' : ''}`} />
+                                    )}
+                                    {dayAssignments.map((item) => (
+                                        <StatusIndicator 
+                                            key={item.id} 
+                                            status={item.status} 
+                                            isMobile={true}
+                                        />
+                                    ))}
+                                </div>
+
+                                {/* Full content for larger screens */}
+                                <div className="hidden xl:block w-full">
+                                    {dayExams.map((item) => (
+                                        <div 
+                                            key={`exam-${item.id}`}
+                                            draggable={true}
+                                            onDragStart={(e) => handleDragStart(e, item, "exam")}
+                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+                                            ${item.isPast 
+                                                    ? 'bg-gray-100 text-gray-500 border-none' 
+                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+                                            onMouseEnter={() => setHoveredExamId(item.id)}
+                                            onMouseLeave={() => setHoveredExamId(null)}
+                                        >
+                                            <Link 
+                                                href={`/exam/${item.id}`}
+                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <PiExam className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'exam') && (
+                                                    <div className="text-xs text-gray-500 ml-7">
+                                                        {getCourseName(item, 'exam')}
+                                                    </div>
+                                                )}
+                                                <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
+                                                </div>
+                                            </Link>
+                                            {/* Hover Actions */}
                                             {hoveredExamId === item.id && (
                                                 <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
                                                     <button
@@ -639,58 +1228,61 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                             key={`assignment-${item.id}`}
                                             draggable={true}
                                             onDragStart={(e) => handleDragStart(e, item, "assignment")}
-                                            className={`flex flex-col gap-1 mt-1 p-1 text-sm rounded-lg 
+                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
                                                 ${item.isPast 
                                                     ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-move relative`}
+                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
                                             onMouseEnter={() => setHoveredAssignmentId(item.id)}
                                             onMouseLeave={() => setHoveredAssignmentId(null)}
                                         >
-                                            <div className="flex flex-col gap-1 border border-gray-400 rounded-lg p-2">
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-2">
-                                                        <MdOutlineAssignment className="text-xl" />
-                                                        {item.title}
+                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
+                                                <div className="flex items-center gap-2">
+                                                    <MdOutlineAssignment className="text-xl" />
+                                                    {item.title}
+                                                </div>
+                                                {getCourseName(item, 'assignment') && (
+                                                    <div className="text-xs text-gray-500  ml-7">
+                                                        {getCourseName(item, 'assignment')}
                                                     </div>
-                                                    {/* Hover Actions - Only show when this specific item is hovered */}
-                                                    {hoveredAssignmentId === item.id && (
-                                                        <div className="flex items-center gap-1">
-                                                            <button
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    handleEditAssignment(item);
-                                                                }}
-                                                                className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                                title="Edit"
-                                                            >
-                                                                <AiOutlineEdit size={16} />
-                                                            </button>
-                                                            <button
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    handleDeleteAssignment(item.id);
-                                                                }}
-                                                                className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                                title="Delete"
-                                                            >
-                                                                <AiOutlineDelete size={16} />
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                                    <select
-                                                        value={item.status || 0}
-                                                        onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
-                                                        className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                        title="Status"
-                                                    >
-                                                        <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                        <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                        <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                    </select>
-                                                </div>
+                                                )}
+                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
+                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
                                             </div>
+                                            </div>
+                                            {hoveredAssignmentId === item.id && (
+                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleEditAssignment(item);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                                                        title="Edit"
+                                                    >
+                                                        <AiOutlineEdit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteAssignment(item.id);
+                                                        }}
+                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                                                        title="Delete"
+                                                    >
+                                                        <AiOutlineDelete size={16} />
+                                                    </button>
+                                                </div>
+                                            )}
+
                                         </div>
                                     ))}
                                 </div>
@@ -708,6 +1300,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                     assignments={assignments.filter(item => item.date.startsWith(selectedDate))}
                     onClose={() => setSelectedDate(null)}
                     updateAssignmentStatus={updateAssignmentStatus}
+                    updateExamStatus={updateExamStatus}
                 />
             )}
 
@@ -735,8 +1328,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             {modalType === "exam" && (
                 <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
                     <form className="bg-white p-4 rounded shadow-md w-96" onSubmit={handleSubmitExam}>
-                        <h3 className="text-xl mb-4">Add Exam</h3>
-                        <label className="block mb-2" for="Exam Title">
+                        <h3 className="text-xl mb-4">{newExam.id ? "Edit Exam" : "Add Exam"}</h3>
+                        <label className="block mb-2" htmlFor="Exam Title">
                             Exam Title:
                             <input
                                 type="text"
@@ -746,7 +1339,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 required
                             />
                         </label>
-                        <label className="block mb-2" for="Course">
+                        <label className="block mb-2" htmlFor="Course">
                             Course:
                             <select
                                 value={selectedCourse}
@@ -755,11 +1348,11 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                     setSelectedCourse(courseId);
                                     const { data } = await supabase.from("topics").select("*").eq("course_id", courseId);
                                     if (data) setTopics(data);
-                                    setNewExam({ ...newExam, topic_id: "" });
+                                    setNewExam({ ...newExam, topic_ids: [] });
                                 }}
                                 className="w-full p-2 border rounded"
                                 required
-                                for="course"
+                                htmlFor="course"
                             >
                                 <option value="">Select a course</option>
                                 {courses.map((course) => (
@@ -769,26 +1362,41 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 ))}
                             </select>
                         </label>
-                        <label className="block mb-2">
-                            Topic:
-                            <select
-                                value={newExam.topic_id}
-                                onChange={(e) => setNewExam({ ...newExam, topic_id: e.target.value })}
-                                className="w-full p-2 border rounded"
-                                required
-                                disabled={!selectedCourse}
-                            >
-                                <option value="">Select a topic</option>
-                                {topics.map((topic) => (
-                                    <option key={topic.id} value={topic.id}>
-                                        {topic.title}
-                                    </option>
+                        <label className="block mb-4">
+                            <span className="block mb-1">Topics:</span>
+                            <div className="max-h-40 overflow-y-auto border rounded p-2">
+                                {topics.filter(topic => !selectedCourse || topic.course_id === selectedCourse).map(topic => (
+                                    <div key={topic.id} className="flex items-center mb-2">
+                                        <input
+                                            type="checkbox"
+                                            id={`topic-${topic.id}`}
+                                            value={topic.id}
+                                            checked={newExam.topic_ids.includes(topic.id)}
+                                            onChange={(e) => {
+                                                const topicId = topic.id;
+                                                setNewExam(prev => ({
+                                                    ...prev,
+                                                    topic_ids: e.target.checked
+                                                        ? [...prev.topic_ids, topicId]
+                                                        : prev.topic_ids.filter(id => id !== topicId)
+                                                }));
+                                            }}
+                                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                            disabled={!selectedCourse}
+                                        />
+                                        <label htmlFor={`topic-${topic.id}`} className="ml-2 block text-sm text-gray-900">
+                                            {topic.title}
+                                        </label>
+                                    </div>
                                 ))}
-                            </select>
+                            </div>
+                            {topics.length === 0 && selectedCourse && (
+                                <p className="text-sm text-red-500">No topics available for this course. Please add topics first.</p>
+                            )}
                         </label>
                         <div className="flex justify-between mt-4">
                             <button type="submit" className="px-4 py-2 border rounded" title="Add Exam">
-                                Add Exam
+                                {newExam.id ? "Update Exam" : "Add Exam"}
                             </button>
                             <button type="button" onClick={resetModals} className="px-4 py-2 border rounded" title="Cancel">
                                 Cancel

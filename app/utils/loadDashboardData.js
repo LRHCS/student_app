@@ -59,7 +59,8 @@ export async function loadDashboardData() {
             { data: topics },
             { data: exams },
             { data: assignments },
-            { data: lessons }
+            { data: lessons },
+            { data: examTopics }
         ] = await Promise.all([
             supabase
                 .from('topics')
@@ -74,6 +75,9 @@ export async function loadDashboardData() {
                 .eq('uid', user.id),
             supabase
                 .from('lessons')
+                .select('*'),
+            supabase
+                .from('exam_topics')
                 .select('*')
         ]);
 
@@ -107,6 +111,7 @@ export async function loadDashboardData() {
             courses: courses || [],
             topics: topics || [],
             exams: exams || [],
+            examTopics: examTopics || [],
             user: user,
             assignments: assignments || [],
             lessons: lessons || [],

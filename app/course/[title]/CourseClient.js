@@ -52,7 +52,7 @@ export default function CourseClient({ initialData }) {
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [examLessons, setExamLessons] = useState(initialData.examLessons);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [modalMode, setModalMode] = useState("add");
+    const [modalMode, setModalMode] = useState(null);
     const [currentTopic, setCurrentTopic] = useState(null);
     const [newTopicTitle, setNewTopicTitle] = useState("");
     const [newExamData, setNewExamData] = useState({ title: '', date: '', topic_ids: [] });
@@ -63,6 +63,8 @@ export default function CourseClient({ initialData }) {
     const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
     const [newNoteData, setNewNoteData] = useState({ title: '', topic_id: ''});
     const [expandedTopics, setExpandedTopics] = useState({});
+    const [currentExam, setCurrentExam] = useState(null);
+    const [selectedTopicForExam, setSelectedTopicForExam] = useState("");
 
     // Add a useEffect to check user authentication
     useEffect(() => {
@@ -78,94 +80,114 @@ export default function CourseClient({ initialData }) {
         console.log("assignments:", assignments);
     }, [initialData, exams, assignments]);
 
-    // Add this new useEffect to fetch updated data
-    useEffect(() => {
-        const fetchUpdatedData = async () => {
-            try {
-                // Fetch exams, exam_topics, and lessons
-                const [
-                    { data: examData, error: examError }, 
-                    { data: examTopicsData, error: examTopicsError },
-                    { data: lessonsData, error: lessonsError }
-                ] = await Promise.all([
-                    supabase
-                        .from("exams")
-                        .select("*")
-                        .eq("uid", currentUser.id),
-                    supabase
-                        .from("exam_topics")
-                        .select("*"),
-                    supabase
-                        .from("lessons")
-                        .select("*")
-                        .eq("uid", currentUser.id)
-                ]);
-
-                if (examError) throw examError;
-                if (examTopicsError) throw examTopicsError;
-                if (lessonsError) throw lessonsError;
-
-                // Filter exams to only those with topics in the current course
-                const validTopicIds = topics.map(topic => topic.id);
-                const filteredExamData = examData.filter(exam => {
-                    const examTopicIds = examTopicsData
-                        .filter(et => et.exam_id === exam.id)
-                        .map(et => et.topic_id);
-                    return examTopicIds.some(topicId => validTopicIds.includes(topicId));
-                });
-
-                // Group lessons by exam using exam_topics
-                const groupedLessons = {};
-                filteredExamData.forEach(exam => {
-                    const examTopicIds = examTopicsData
-                        .filter(et => et.exam_id === exam.id)
-                        .map(et => et.topic_id);
-                    
-                    const examLessons = lessonsData.filter(lesson => 
-                        examTopicIds.includes(lesson.topic_id)
-                    );
-                    
-                    if (examLessons.length > 0) {
-                        groupedLessons[exam.id] = examLessons;
-                    }
-                });
-
-                setExams(filteredExamData);
-                setExamTopics(examTopicsData);
-                setExamLessons(groupedLessons);
-
-                // Fetch assignments
-                const { data: assignmentData, error: assignmentError } = await supabase
-                    .from("assignments")
+    // Extract fetchUpdatedData function outside useEffect so it can be called from other functions
+    const fetchUpdatedData = async () => {
+        try {
+            if (!currentUser?.id) return;
+            
+            // Fetch exams, exam_topics, and lessons
+            const [
+                { data: examData, error: examError }, 
+                { data: examTopicsData, error: examTopicsError },
+                { data: lessonsData, error: lessonsError }
+            ] = await Promise.all([
+                supabase
+                    .from("exams")
                     .select("*")
-                    .eq("uid", currentUser.id);
+                    .eq("uid", currentUser.id),
+                supabase
+                    .from("exam_topics")
+                    .select("*"),
+                supabase
+                    .from("lessons")
+                    .select("*")
+                    .eq("uid", currentUser.id)
+            ]);
 
-                if (assignmentError) throw assignmentError;
-                // Filter assignments to only those with topic_id in the current course topics
-                const filteredAssignmentData = assignmentData.filter(assignment => validTopicIds.includes(assignment.topic_id));
-                setAssignments(filteredAssignmentData);
+            if (examError) throw examError;
+            if (examTopicsError) throw examTopicsError;
+            if (lessonsError) throw lessonsError;
 
-            } catch (error) {
-                console.error("Error fetching updated data:", error);
-            }
-        };
+            // Filter exams to only those with topics in the current course
+            const validTopicIds = topics.map(topic => topic.id);
+            const filteredExamData = examData.filter(exam => {
+                const examTopicIds = examTopicsData
+                    .filter(et => et.exam_id === exam.id)
+                    .map(et => et.topic_id);
+                return examTopicIds.some(topicId => validTopicIds.includes(topicId));
+            });
 
+            // Group lessons by exam using exam_topics
+            const groupedLessons = {};
+            filteredExamData.forEach(exam => {
+                const examTopicIds = examTopicsData
+                    .filter(et => et.exam_id === exam.id)
+                    .map(et => et.topic_id);
+                
+                const examLessons = lessonsData.filter(lesson => 
+                    examTopicIds.includes(lesson.topic_id)
+                );
+                
+                if (examLessons.length > 0) {
+                    groupedLessons[exam.id] = examLessons;
+                }
+            });
+
+            setExams(filteredExamData);
+            setExamTopics(examTopicsData);
+            setExamLessons(groupedLessons);
+
+            // Fetch assignments
+            const { data: assignmentData, error: assignmentError } = await supabase
+                .from("assignments")
+                .select("*")
+                .eq("uid", currentUser.id);
+
+            if (assignmentError) throw assignmentError;
+            // Filter assignments to only those with topic_id in the current course topics
+            const filteredAssignmentData = assignmentData.filter(assignment => validTopicIds.includes(assignment.topic_id));
+            setAssignments(filteredAssignmentData);
+
+        } catch (error) {
+            console.error("Error fetching updated data:", error);
+        }
+    };
+    
+    useEffect(() => {
         if (currentUser?.id) {
             fetchUpdatedData();
         }
     }, [currentUser?.id, topics]); // Added topics as a dependency since we use it in filtering
 
-    // Modify the filtering logic to handle undefined dates
+    // Modify the filtering logic to handle undefined dates and sort by date
     const today = new Date().toISOString().split("T")[0];
-    const filteredExams = exams?.filter((exam) => {
-        if (!exam.date) return true;
-        return new Date(exam.date) >= new Date(today);
-    }) || [];
+    const filteredExams = (exams || [])
+        .filter((exam) => {
+            if (!exam.date) return true;
+            return new Date(exam.date) >= new Date(today);
+        })
+        .sort((a, b) => {
+            // Handle cases where date might be missing
+            if (!a.date) return 1;  // Items without dates go last
+            if (!b.date) return -1; // Items without dates go last
+            
+            // Sort by date ascending (nearest first)
+            return new Date(a.date) - new Date(b.date);
+        });
     
-    const filteredAssignments = assignments?.filter((assignment) => {
-        if (!assignment.date) return true;
-        return new Date(assignment.date) >= new Date(today);
-    }) || [];
+    const filteredAssignments = (assignments || [])
+        .filter((assignment) => {
+            if (!assignment.date) return true;
+            return new Date(assignment.date) >= new Date(today);
+        })
+        .sort((a, b) => {
+            // Handle cases where date might be missing
+            if (!a.date) return 1;  // Items without dates go last
+            if (!b.date) return -1; // Items without dates go last
+            
+            // Sort by date ascending (nearest first)
+            return new Date(a.date) - new Date(b.date);
+        });
 
     // Add a helper function to get topics for an exam
     const getExamTopics = (examId) => {
@@ -202,6 +224,11 @@ export default function CourseClient({ initialData }) {
             await addAssignment();
         } else if (modalMode === "addNote") {
             await handleAddNoteSubmit();
+        } else if (modalMode === "addTopicToExam") {
+            if (currentExam && selectedTopicForExam) {
+                await addTopicToExam(currentExam.id, selectedTopicForExam);
+                setSelectedTopicForExam("");
+            }
         }
         closeModal();
     };
@@ -438,11 +465,11 @@ export default function CourseClient({ initialData }) {
             return;
         }
 
-        setAssignments(assignments.map(assignment => 
-            assignment.id === assignmentId 
-                ? { ...assignment, date: newDate }
-                : assignment
-        ));
+        setAssignments(
+            assignments.map((assignment) =>
+                assignment.id === assignmentId ? { ...assignment, date: newDate } : assignment
+            )
+        );
     };
 
     const handleAddNoteSubmit = async () => {
@@ -495,6 +522,70 @@ export default function CourseClient({ initialData }) {
             acc[note.topic_id].push(note);
             return acc;
         }, {});
+    };
+
+    // Add function to add a topic to an exam
+    const addTopicToExam = async (examId, topicId) => {
+        try {
+            // Check if the association already exists
+            const existingAssociation = examTopics.find(
+                et => et.exam_id === examId && et.topic_id === topicId
+            );
+
+            if (existingAssociation) {
+                console.log("Topic is already associated with this exam");
+                return;
+            }
+
+            const { data, error } = await supabase
+                .from("exam_topics")
+                .insert([{
+                    exam_id: examId,
+                    topic_id: topicId
+                }])
+                .select();
+
+            if (error) {
+                console.error("Error adding topic to exam:", error);
+                return;
+            }
+
+            // Update local state
+            setExamTopics([...examTopics, data[0]]);
+            
+            // Refresh data to ensure everything is updated consistently
+            await fetchUpdatedData();
+        } catch (error) {
+            console.error("Error adding topic to exam:", error);
+        }
+    };
+
+    // Add function to remove a topic from an exam
+    const removeTopicFromExam = async (examId, topicId) => {
+        try {
+            const { error } = await supabase
+                .from("exam_topics")
+                .delete()
+                .match({
+                    exam_id: examId,
+                    topic_id: topicId
+                });
+
+            if (error) {
+                console.error("Error removing topic from exam:", error);
+                return;
+            }
+
+            // Update local state
+            setExamTopics(examTopics.filter(
+                et => !(et.exam_id === examId && et.topic_id === topicId)
+            ));
+            
+            // Refresh data to ensure everything is updated consistently
+            await fetchUpdatedData();
+        } catch (error) {
+            console.error("Error removing topic from exam:", error);
+        }
     };
 
     // Add loading state to UI
@@ -584,11 +675,34 @@ export default function CourseClient({ initialData }) {
                                                 {getExamTopics(exam.id).map(topic => (
                                                     <span 
                                                         key={topic.id}
-                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full"
+                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full flex items-center gap-1 group"
                                                     >
                                                         {topic.title}
+                                                        <button 
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                if (confirm(`Remove "${topic.title}" from this exam?`)) {
+                                                                    removeTopicFromExam(exam.id, topic.id);
+                                                                }
+                                                            }}
+                                                            className="opacity-0 group-hover:opacity-100 ml-1 text-red-500 hover:text-red-700 transition-opacity"
+                                                            aria-label="Remove topic"
+                                                        >
+                                                            <RiDeleteBin5Line className="w-3 h-3" />
+                                                        </button>
                                                     </span>
                                                 ))}
+                                                <button
+                                                    onClick={() => {
+                                                        setCurrentExam(exam);
+                                                        setModalMode("addTopicToExam");
+                                                        setIsModalOpen(true);
+                                                    }}
+                                                    className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full flex items-center gap-1 hover:bg-gray-200"
+                                                >
+                                                    <AiOutlinePlus className="w-3 h-3" /> Add Topic
+                                                </button>
                                             </div>
                                         </div>
                                     </div>
@@ -831,7 +945,6 @@ export default function CourseClient({ initialData }) {
                                     </select>
                                 </>
                             )}
-
                             {modalMode === "delete" && (
                                 <p>Are you sure you want to delete this topic?</p>
                             )}
@@ -857,6 +970,29 @@ export default function CourseClient({ initialData }) {
                                         ))}
                                     </select>
                                 </>
+                            )}
+                            {modalMode === "addTopicToExam" && (
+                                <div className="mb-4">
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Select Topic to Add to {currentExam?.title}
+                                    </label>
+                                    <select
+                                        value={selectedTopicForExam}
+                                        onChange={(e) => setSelectedTopicForExam(e.target.value)}
+                                        className="w-full p-2 border rounded mb-4 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                        required
+                                    >
+                                        <option value="">Select a topic</option>
+                                        {topics
+                                            .filter(topic => !getExamTopics(currentExam?.id).some(t => t.id === topic.id))
+                                            .map(topic => (
+                                                <option key={topic.id} value={topic.id}>
+                                                    {topic.title}
+                                                </option>
+                                            ))
+                                        }
+                                    </select>
+                                </div>
                             )}
                             <div className="flex justify-end gap-2">
                                 <button
