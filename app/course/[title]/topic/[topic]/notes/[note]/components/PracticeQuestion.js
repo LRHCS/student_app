@@ -10,6 +10,8 @@ function PracticeQuestion({ lessonId, title }, ref) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [editingStates, setEditingStates] = useState({});
   const [expandedAnswers, setExpandedAnswers] = useState({});
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newQuestion, setNewQuestion] = useState({ question: "", answer: "" });
 
   useEffect(() => {
     fetchQuestions();
@@ -62,13 +64,13 @@ function PracticeQuestion({ lessonId, title }, ref) {
   };
 
   const addNewQuestion = async () => {
-    const newQuestion = {
+    const questionToAdd = {
       id: Date.now().toString(),
-      question: "",
-      answer: ""
+      question: newQuestion.question,
+      answer: newQuestion.answer
     };
 
-    const updatedQuestions = [...questions, newQuestion];
+    const updatedQuestions = [...questions, questionToAdd];
     
     const { error } = await supabase
       .from("lessons")
@@ -83,8 +85,8 @@ function PracticeQuestion({ lessonId, title }, ref) {
       console.error("Error adding new question:", error);
     } else {
       setQuestions(updatedQuestions);
-      setEditingStates(prev => ({ ...prev, [newQuestion.id]: true }));
-      setExpandedAnswers(prev => ({ ...prev, [newQuestion.id]: true }));
+      // Reset the form but don't close the modal
+      setNewQuestion({ question: "", answer: "" });
     }
   };
 
@@ -208,7 +210,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
                 </div>
               ))}
               <button
-                onClick={addNewQuestion}
+                onClick={() => setShowAddModal(true)}
                 className="w-full bg-gray-100 text-gray-700 px-4 py-2 rounded flex items-center justify-center gap-2 hover:bg-gray-200"
               >
                 <MdAdd size={20} />
@@ -216,6 +218,55 @@ function PracticeQuestion({ lessonId, title }, ref) {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Add Question Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-lg">
+            <h2 className="text-xl font-semibold mb-4">Add New Question</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Question</label>
+                <textarea
+                  value={newQuestion.question}
+                  onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
+                  placeholder="Write your question here..."
+                  className="w-full border rounded p-2"
+                  rows="3"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Answer</label>
+                <textarea
+                  value={newQuestion.answer}
+                  onChange={(e) => setNewQuestion(prev => ({ ...prev, answer: e.target.value }))}
+                  placeholder="Write your answer here..."
+                  className="w-full border rounded p-2"
+                  rows="4"
+                />
+              </div>
+              <div className="flex justify-between pt-4">
+                <button
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setNewQuestion({ question: "", answer: "" });
+                  }}
+                  className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={addNewQuestion}
+                  disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Add Question
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

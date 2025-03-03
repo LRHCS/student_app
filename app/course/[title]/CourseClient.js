@@ -791,6 +791,16 @@ export default function CourseClient({ initialData }) {
                                     </div>
                                 </>
                             )}
+                            {(modalMode === "add" || modalMode === "edit") && (
+                                <input
+                                    type="text"
+                                    value={newTopicTitle}
+                                    onChange={(e) => setNewTopicTitle(e.target.value)}
+                                    className="w-full p-2 border rounded mb-4"
+                                    placeholder="Topic title"
+                                    required
+                                />
+                            )}
                             {modalMode === "addAssignment" && (
                                 <>
                                     <input
