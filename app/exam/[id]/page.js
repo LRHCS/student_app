@@ -77,7 +77,7 @@ export default async function ExamPage({ params }) {
         const initialData = {
             exam: {
                 ...examData,
-                date: formatDate(examData.date),
+
                 topics: topicsData.map(topic => ({
                     ...topic,
                     course: coursesData.find(c => c.id === topic.course_id)

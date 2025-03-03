@@ -11,41 +11,75 @@ export default function PracticeQuestionsList({ examId }) {
     const [expandedAnswers, setExpandedAnswers] = useState({});
     const [loading, setLoading] = useState(true);
     const [dueCardsCount, setDueCardsCount] = useState(0);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
-        fetchQuestions();
+        if (examId) {
+            fetchQuestions();
+        } else {
+            setLoading(false);
+            setQuestions([]);
+            setDueCardsCount(0);
+        }
     }, [examId]);
 
     const fetchQuestions = async () => {
         setLoading(true);
-        const { data: lessonsData } = await supabase
-            .from("lessons")
-            .select("id, title, practice_question")
-            .eq("topic_id", examId);
+        setError(null);
+        
+        try {
+            // First approach: Try to get questions from lessons related to this topic
+            let { data: lessonsData, error: lessonsError } = await supabase
+                .from("lessons")
+                .select("id, title, practice_question, topic_id")
+                .eq("topic_id", examId);
 
-        if (lessonsData) {
-            const now = new Date();
-            const allQuestions = lessonsData.reduce((acc, lesson) => {
-                if (lesson.practice_question?.questions) {
-                    return [...acc, ...lesson.practice_question.questions.map(q => ({
-                        ...q,
-                        lessonTitle: lesson.title,
-                        nextReview: q.nextReview ? new Date(q.nextReview) : now
-                    }))];
+            // If no lessons found with topic_id, try using exam_id
+            if ((!lessonsData || lessonsData.length === 0) && !lessonsError) {
+                const { data: examsTopics } = await supabase
+                    .from("exam_topics")
+                    .select("exam_id")
+                    .eq("topic_id", examId)
+                    .single();
+                
+                if (examsTopics?.exam_id) {
+                    const { data: examLessons } = await supabase
+                        .from("lessons")
+                        .select("id, title, practice_question")
+                        .eq("exam_id", examsTopics.exam_id);
+                    
+                    lessonsData = examLessons || [];
                 }
-                return acc;
-            }, []);
+            }
 
-            // Calculate due cards
-            const dueCards = allQuestions.filter(card => {
-                const reviewDate = new Date(card.nextReview);
-                return reviewDate <= now;
-            });
+            if (lessonsData) {
+                const now = new Date();
+                const allQuestions = lessonsData.reduce((acc, lesson) => {
+                    if (lesson.practice_question?.questions) {
+                        return [...acc, ...lesson.practice_question.questions.map(q => ({
+                            ...q,
+                            lessonTitle: lesson.title,
+                            nextReview: q.nextReview ? new Date(q.nextReview) : now
+                        }))];
+                    }
+                    return acc;
+                }, []);
 
-            setDueCardsCount(dueCards.length);
-            setQuestions(allQuestions);
+                // Calculate due cards
+                const dueCards = allQuestions.filter(card => {
+                    const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+                    return reviewDate && reviewDate <= now;
+                });
+
+                setDueCardsCount(dueCards.length);
+                setQuestions(allQuestions);
+            }
+        } catch (err) {
+            console.error("Error fetching practice questions:", err);
+            setError("Failed to load questions. Please try again.");
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (
@@ -66,30 +100,34 @@ export default function PracticeQuestionsList({ examId }) {
                          `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
                     </span>
                     <div className="flex gap-2">
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=normal`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200"
-                        >
-                            Flashcards
-                        </Link>
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=learning`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200 relative"
-                        >
-                            Learning Mode
-                            <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                {dueCardsCount}
-                            </span>
-                        </Link>
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=test`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200"
-                        >
-                            Test Mode
-                        </Link>
+                        {examId && (
+                            <>
+                                <Link
+                                    href={`/flashcards?topic_id=${examId}&mode=normal`}
+                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                        hover:bg-gray-50 transition-colors duration-200"
+                                >
+                                    Flashcards
+                                </Link>
+                                <Link
+                                    href={`/flashcards?topic_id=${examId}&mode=learning`}
+                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                        hover:bg-gray-50 transition-colors duration-200 relative"
+                                >
+                                    Learning Mode
+                                    <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                        {dueCardsCount}
+                                    </span>
+                                </Link>
+                                <Link
+                                    href={`/flashcards?topic_id=${examId}&mode=test`}
+                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                        hover:bg-gray-50 transition-colors duration-200"
+                                >
+                                    Test Mode
+                                </Link>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -100,9 +138,13 @@ export default function PracticeQuestionsList({ examId }) {
                         <div className="text-gray-500 text-center py-4">
                             Loading questions...
                         </div>
+                    ) : error ? (
+                        <div className="text-red-500 text-center py-4">
+                            {error}
+                        </div>
                     ) : questions.length > 0 ? (
                         questions.map((q) => (
-                            <div key={q.id} className="border rounded-lg p-4">
+                            <div key={q.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow duration-200">
                                 <div className="text-sm text-gray-500 mb-2">
                                     From: {q.lessonTitle}
                                 </div>
@@ -129,9 +171,13 @@ export default function PracticeQuestionsList({ examId }) {
                                 </div>
                             </div>
                         ))
+                    ) : !examId ? (
+                        <div className="text-gray-500 text-center py-4">
+                            No topic selected. Please select a topic to view practice questions.
+                        </div>
                     ) : (
                         <div className="text-gray-500 text-center py-4">
-                            No practice questions available. Create a Lesson. Add questions in your lesson.
+                            No practice questions available. Create a lesson and add questions to it.
                         </div>
                     )}
                 </div>

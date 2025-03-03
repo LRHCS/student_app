@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, forwardRef } from "react";
+import React, { useState, useEffect, forwardRef, useRef } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd } from 'react-icons/md';
+import Link from 'next/link';
 
 function PracticeQuestion({ lessonId, title }, ref) {
   const [questions, setQuestions] = useState([]);
@@ -12,6 +13,22 @@ function PracticeQuestion({ lessonId, title }, ref) {
   const [expandedAnswers, setExpandedAnswers] = useState({});
   const [showAddModal, setShowAddModal] = useState(false);
   const [newQuestion, setNewQuestion] = useState({ question: "", answer: "" });
+  const questionInputRef = useRef(null);
+
+  // New states for review modes
+  const [mode, setMode] = useState("normal"); // 'normal', 'learning', or 'test'
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [userAnswer, setUserAnswer] = useState("");
+  const [answerFeedback, setAnswerFeedback] = useState(null);
+  // For simplicity, using cardResults as a placeholder for progress
+  const [cardResults, setCardResults] = useState([]);
+  const [testSettings, setTestSettings] = useState({
+    caseSensitive: false,
+    strictMode: false,
+    showHints: true,
+    autoAdvance: true
+  });
 
   useEffect(() => {
     fetchQuestions();
@@ -33,25 +50,26 @@ function PracticeQuestion({ lessonId, title }, ref) {
     
     if (data?.practice_question?.questions) {
       setQuestions(data.practice_question.questions);
+      // Initialize cardResults array
+      setCardResults(new Array(data.practice_question.questions.length).fill(null));
     } else {
       setQuestions([]);
+      setCardResults([]);
     }
     setIsLoading(false);
   };
 
-  const handleSave = async (questionId, newQuestion, newAnswer) => {
+  const handleSave = async (questionId, newQ, newA) => {
     const updatedQuestions = questions.map(q => 
       q.id === questionId 
-        ? { ...q, question: newQuestion, answer: newAnswer }
+        ? { ...q, question: newQ, answer: newA } 
         : q
     );
 
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: {
-          questions: updatedQuestions
-        }
+        practice_question: { questions: updatedQuestions }
       })
       .eq("id", lessonId);
 
@@ -75,9 +93,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: {
-          questions: updatedQuestions
-        }
+        practice_question: { questions: updatedQuestions }
       })
       .eq("id", lessonId);
 
@@ -85,8 +101,13 @@ function PracticeQuestion({ lessonId, title }, ref) {
       console.error("Error adding new question:", error);
     } else {
       setQuestions(updatedQuestions);
-      // Reset the form but don't close the modal
+      setCardResults(new Array(updatedQuestions.length).fill(null));
       setNewQuestion({ question: "", answer: "" });
+      setTimeout(() => {
+        if (questionInputRef.current) {
+          questionInputRef.current.focus();
+        }
+      }, 0);
     }
   };
 
@@ -96,9 +117,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: {
-          questions: updatedQuestions
-        }
+        practice_question: { questions: updatedQuestions }
       })
       .eq("id", lessonId);
 
@@ -106,6 +125,336 @@ function PracticeQuestion({ lessonId, title }, ref) {
       console.error("Error deleting question:", error);
     } else {
       setQuestions(updatedQuestions);
+      setCardResults(new Array(updatedQuestions.length).fill(null));
+    }
+  };
+
+  // Prepare flashcards array with additional fields (nextReview, interval)
+  const flashcards = questions.map(q => ({
+    ...q,
+    nextReview: q.nextReview ? new Date(q.nextReview) : new Date(),
+    interval: q.interval || 0
+  }));
+
+  // Navigation functions for review modes
+  const handleNext = () => {
+    setShowAnswer(false);
+    setCurrentIndex(prev => (prev === flashcards.length - 1 ? 0 : prev + 1));
+    setUserAnswer("");
+    setAnswerFeedback(null);
+  };
+
+  const handlePrev = () => {
+    setShowAnswer(false);
+    setCurrentIndex(prev => (prev === 0 ? flashcards.length - 1 : prev - 1));
+    setUserAnswer("");
+    setAnswerFeedback(null);
+  };
+
+  // Simple checkAnswer function for test mode
+  const checkAnswer = (userAns, correctAns) => {
+    let u = userAns;
+    let c = correctAns;
+    if (!testSettings.caseSensitive) {
+      u = u.toLowerCase();
+      c = c.toLowerCase();
+    }
+    if (u === c) return 'exact';
+    // For simplicity, if partially matching (at least one word common) mark as partial
+    const uWords = u.split(" ").filter(Boolean);
+    const cWords = c.split(" ").filter(Boolean);
+    const common = uWords.filter(word => cWords.includes(word));
+    if (common.length > 0) return 'partial';
+    return 'none';
+  };
+
+  // Handle Test Mode Answer Submission
+  const handleTestAnswer = () => {
+    const currentCard = flashcards[currentIndex];
+    const result = checkAnswer(userAnswer, currentCard.answer);
+    let feedback = null;
+    if (result === 'exact') {
+      feedback = { type: 'exact', message: 'Perfect match!' };
+    } else if (result === 'partial') {
+      feedback = { type: 'partial', message: 'Partial match. Please review your answer.' };
+    } else {
+      feedback = { type: 'wrong', message: 'Incorrect answer.' };
+    }
+    setAnswerFeedback(feedback);
+    // Auto advance if setting enabled and answer is exact
+    if (testSettings.autoAdvance && result === 'exact') {
+      setTimeout(() => {
+        setUserAnswer("");
+        setAnswerFeedback(null);
+        handleNext();
+      }, 1500);
+    }
+  };
+
+  // Render progress bar (simple implementation)
+  const renderProgressBar = () => {
+    const widthPercent = flashcards.length ? (100 / flashcards.length) : 0;
+    return (
+      <div className="w-full h-2.5 bg-gray-300 rounded-full overflow-hidden flex">
+        {flashcards.map((card, index) => (
+          <div
+            key={index}
+            className={`h-full transition-all duration-300 ${index === currentIndex ? 'bg-blue-500' : 'bg-gray-500'}`}
+            style={{ width: `${widthPercent}%` }}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  // Render content based on mode
+  const renderContent = () => {
+    if (flashcards.length === 0) {
+      return <div className="text-center text-gray-600 p-4">No flashcards available.</div>;
+    }
+    switch(mode) {
+      case "normal": {
+        const currentCard = flashcards[currentIndex];
+        return (
+          <div className="w-full max-w-2xl mx-auto">
+            <div className="mb-6 px-4">
+              {renderProgressBar()}
+              <div className="flex justify-between items-center mt-2 text-sm">
+                <span className="text-green-400">Card {currentIndex + 1} of {flashcards.length}</span>
+              </div>
+            </div>
+            <div className="mb-6 flex justify-center items-center">
+              <div
+                onClick={() => setShowAnswer(!showAnswer)}
+                className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
+                style={{ 
+                  transformStyle: "preserve-3d",
+                  transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
+                }}
+              >
+                {/* Front Side (Question) */}
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                  style={{ backfaceVisibility: "hidden" }}
+                >
+                  <span className="text-2xl font-semibold text-center">
+                    {currentCard.question}
+                  </span>
+                  {!showAnswer && <div className="text-gray-400 text-sm mt-4">Click to see answer</div>}
+                </div>
+                {/* Back Side (Answer) */}
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                  style={{ 
+                    backfaceVisibility: "hidden",
+                    transform: "rotateY(180deg)"
+                  }}
+                >
+                  <span className="text-2xl font-semibold text-center">
+                    {currentCard.answer}
+                  </span>
+                  <div className="flex gap-4 mt-4">
+                    <button
+                      onClick={() => handleNext()}
+                      className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
+                    >
+                      I Got It!
+                    </button>
+                    <button
+                      onClick={() => handleNext()}
+                      className="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+                    >
+                      I Was Wrong
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-center gap-4">
+              <button onClick={handlePrev} className="text-blue-500 hover:text-blue-700">
+                &larr;
+              </button>
+              <button onClick={handleNext} className="text-blue-500 hover:text-blue-700">
+                &rarr;
+              </button>
+            </div>
+          </div>
+        );
+      }
+      case "learning": {
+        // For learning mode, filter cards due for review
+        const now = new Date();
+        const dueCards = flashcards.filter(card => card.nextReview <= now);
+        if(dueCards.length === 0) {
+          return <div className="text-center text-white p-4">All caught up!</div>;
+        }
+        const currentCard = dueCards[currentIndex % dueCards.length];
+        return (
+          <div className="w-full max-w-2xl mx-auto">
+            <div className="mb-6 px-4">
+              {renderProgressBar()}
+              <div className="text-gray-400 text-sm text-center mt-2">
+                {dueCards.length - currentIndex} of {dueCards.length} cards remaining
+              </div>
+            </div>
+            <div className="mb-6 flex justify-center items-center">
+              <div
+                onClick={() => setShowAnswer(!showAnswer)}
+                className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
+                style={{ 
+                  transformStyle: "preserve-3d",
+                  transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
+                }}
+              >
+                {/* Front Side (Question) */}
+                <div
+                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                  style={{ backfaceVisibility: "hidden" }}
+                >
+                  <span className="text-2xl font-semibold text-center">
+                    {currentCard.question}
+                  </span>
+                </div>
+                {/* Back Side (Answer) */}
+                <div
+                  className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                  style={{ 
+                    backfaceVisibility: "hidden",
+                    transform: "rotateY(180deg)"
+                  }}
+                >
+                  <span className="text-2xl font-semibold text-center">
+                    {currentCard.answer}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-center gap-4">
+              <button onClick={handlePrev} className="text-blue-500 hover:text-blue-700">&larr;</button>
+              <button onClick={handleNext} className="text-blue-500 hover:text-blue-700">&rarr;</button>
+            </div>
+          </div>
+        );
+      }
+      case "test": {
+        const currentCard = flashcards[currentIndex];
+        return (
+          <div className="w-full max-w-2xl mx-auto px-4">
+            <div className="bg-white rounded-lg shadow-xl p-6 mb-6">
+              <h3 className="text-xl font-semibold mb-4 text-center">
+                {currentCard.question}
+              </h3>
+              {showSettings && (
+                <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                  <h4 className="font-medium mb-2">Test Settings</h4>
+                  <div className="space-y-2">
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={testSettings.caseSensitive}
+                        onChange={(e) => setTestSettings(prev => ({
+                          ...prev,
+                          caseSensitive: e.target.checked
+                        }))}
+                        className="mr-2"
+                      />
+                      Case Sensitive
+                    </label>
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={testSettings.strictMode}
+                        onChange={(e) => setTestSettings(prev => ({
+                          ...prev,
+                          strictMode: e.target.checked
+                        }))}
+                        className="mr-2"
+                      />
+                      Strict Mode
+                    </label>
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={testSettings.showHints}
+                        onChange={(e) => setTestSettings(prev => ({
+                          ...prev,
+                          showHints: e.target.checked
+                        }))}
+                        className="mr-2"
+                      />
+                      Show Hints
+                    </label>
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={testSettings.autoAdvance}
+                        onChange={(e) => setTestSettings(prev => ({
+                          ...prev,
+                          autoAdvance: e.target.checked
+                        }))}
+                        className="mr-2"
+                      />
+                      Auto Advance
+                    </label>
+                  </div>
+                </div>
+              )}
+              <textarea
+                value={userAnswer}
+                onChange={(e) => setUserAnswer(e.target.value)}
+                className="w-full p-3 border rounded-lg mb-4 min-h-[100px]"
+                placeholder="Type your answer here..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.ctrlKey) {
+                    e.preventDefault();
+                    handleTestAnswer();
+                  }
+                }}
+              />
+              {testSettings.showHints && !answerFeedback && (
+                <div className="text-sm text-gray-500 mb-4">
+                  Hint: {currentCard.answer.length} characters
+                </div>
+              )}
+              {answerFeedback && (
+                <div className={
+                  "p-4 rounded-lg mb-4 " +
+                  (answerFeedback.type === "exact"
+                    ? "bg-green-100 text-green-700"
+                    : answerFeedback.type === "partial"
+                    ? "bg-yellow-100 text-yellow-700"
+                    : "bg-red-100 text-red-700")
+                }>
+                  <p className="font-medium">{answerFeedback.message}</p>
+                  <p className="text-sm mt-1">Correct answer: {currentCard.answer}</p>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleTestAnswer}
+                className="flex-1 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+              >
+                Check Answer (Ctrl + Enter)
+              </button>
+              {answerFeedback && !testSettings.autoAdvance && (
+                <button
+                  onClick={() => {
+                    setUserAnswer("");
+                    setAnswerFeedback(null);
+                    handleNext();
+                  }}
+                  className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
+                >
+                  Next
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+      default:
+        return null;
     }
   };
 
@@ -117,7 +466,7 @@ function PracticeQuestion({ lessonId, title }, ref) {
       >
         <div className="flex items-center gap-2">
           {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
-          <span className="font-medium">Practice Questions</span>
+          <span className="font-medium">Flashcards</span>
         </div>
         <span className="text-gray-500 text-sm">
           {questions.length} question{questions.length !== 1 ? 's' : ''}
@@ -125,16 +474,32 @@ function PracticeQuestion({ lessonId, title }, ref) {
       </div>
 
       {isExpanded && (
-        <div className="absolute bottom-full w-full bg-white border-t border-gray-200 shadow-lg" 
-             style={{ maxHeight: '50vh', overflowY: 'auto' }}>
+        <div className="relative bg-neutral-900 min-h-screen p-4 text-white">
+          {/* Mode Selector Links */}
+          <div className="flex justify-center mb-4 space-x-2">
+            <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+              Flashcards
+            </Link>
+            <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+              Learning Mode
+            </Link>
+            <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+              Test Mode
+            </Link>
+          </div>
+          
+          {/* Review Content rendered fullscreen will be managed on /flashcards page, so here we can optionally have a link to full review if needed. */}
+
+          {/* Below the mode links, keep the existing CRUD list of questions as before */}
+          <hr className="my-4" />
           {isLoading ? (
             <div className="flex items-center justify-center p-4">
               <div className="w-16 h-16 border-8 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
             </div>
           ) : (
-            <div className="space-y-4 p-4">
+            <div className="space-y-4">
               {questions.map((q) => (
-                <div key={q.id} className="border rounded-lg p-4">
+                <div key={q.id} className="border rounded-lg p-4 bg-white text-gray-900">
                   {editingStates[q.id] ? (
                     <div className="space-y-2">
                       <textarea
@@ -218,55 +583,57 @@ function PracticeQuestion({ lessonId, title }, ref) {
               </button>
             </div>
           )}
-        </div>
-      )}
 
-      {/* Add Question Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-lg">
-            <h2 className="text-xl font-semibold mb-4">Add New Question</h2>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Question</label>
-                <textarea
-                  value={newQuestion.question}
-                  onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
-                  placeholder="Write your question here..."
-                  className="w-full border rounded p-2"
-                  rows="3"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Answer</label>
-                <textarea
-                  value={newQuestion.answer}
-                  onChange={(e) => setNewQuestion(prev => ({ ...prev, answer: e.target.value }))}
-                  placeholder="Write your answer here..."
-                  className="w-full border rounded p-2"
-                  rows="4"
-                />
-              </div>
-              <div className="flex justify-between pt-4">
-                <button
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setNewQuestion({ question: "", answer: "" });
-                  }}
-                  className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
-                >
-                  Close
-                </button>
-                <button
-                  onClick={addNewQuestion}
-                  disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
-                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Add Question
-                </button>
+          {/* Add Question Modal */}
+          {showAddModal && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white rounded-lg p-6 w-full max-w-lg">
+                <h2 className="text-xl font-semibold mb-4">Add New Question</h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Question</label>
+                    <textarea
+                      ref={questionInputRef}
+                      value={newQuestion.question}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
+                      placeholder="Write your question here..."
+                      className="w-full border rounded p-2"
+                      rows="3"
+                      autoFocus
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Answer</label>
+                    <textarea
+                      value={newQuestion.answer}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, answer: e.target.value }))}
+                      placeholder="Write your answer here..."
+                      className="w-full border rounded p-2"
+                      rows="4"
+                    />
+                  </div>
+                  <div className="flex justify-between pt-4">
+                    <button
+                      onClick={() => {
+                        setShowAddModal(false);
+                        setNewQuestion({ question: "", answer: "" });
+                      }}
+                      className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
+                    >
+                      Close
+                    </button>
+                    <button
+                      onClick={addNewQuestion}
+                      disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
+                      className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Add Question
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

@@ -21,9 +21,15 @@ const STATUS_LABELS = {
 // Helper function to calculate days until a date
 const getDaysUntil = (date) => {
     if (!date) return null;
+    
+    // Ensure we're working with a valid date
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    
+    // Parse the date string properly
     const targetDate = new Date(date);
+    if (isNaN(targetDate.getTime())) return null;
+    
     targetDate.setHours(0, 0, 0, 0);
     const diffTime = targetDate - today;
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -261,10 +267,11 @@ export default function ExamClient({ initialData }) {
     const [exam, setExam] = useState(initialData.exam);
     const [lessons, setLessons] = useState(initialData.lessons);
     const [isEditingDate, setIsEditingDate] = useState(false);
-    const [editedDate, setEditedDate] = useState(exam.date);
+    const [editedDate, setEditedDate] = useState(initialData.exam.date || '');
     const [currentUser, setCurrentUser] = useState(null);
+    const [topicId, setTopicId] = useState(initialData.exam.topic?.id || null);
 
-    // Add useEffect to get current user
+    // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
         const getCurrentUser = async () => {
             const { data: { session } } = await supabase.auth.getSession();
@@ -272,8 +279,36 @@ export default function ExamClient({ initialData }) {
                 setCurrentUser(session.user);
             }
         };
+        
+        const fetchTopicData = async () => {
+            // If exam has no topic or topic data is incomplete, fetch it
+            if (exam && exam.id && (!exam.topic || !topicId)) {
+                try {
+                    // Check if we need to get topic data from exam_topics junction table
+                    const { data: examTopics, error } = await supabase
+                        .from("exam_topics")
+                        .select("topic_id, topics(id, title)")
+                        .eq("exam_id", exam.id)
+                        .single();
+                    
+                    if (examTopics?.topic_id && examTopics?.topics) {
+                        // Update the exam object with the topic data
+                        setExam(prev => ({
+                            ...prev, 
+                            topic: examTopics.topics,
+                            topic_id: examTopics.topic_id
+                        }));
+                        setTopicId(examTopics.topic_id);
+                    }
+                } catch (err) {
+                    console.error("Error fetching topic data:", err);
+                }
+            }
+        };
+        
         getCurrentUser();
-    }, []);
+        fetchTopicData();
+    }, [exam.id, topicId]);
 
     // Group lessons by topic
     const lessonsByTopic = useMemo(() => {
@@ -380,51 +415,43 @@ export default function ExamClient({ initialData }) {
         }
     };
 
-    // Update fetchLessons to include related data
-    const fetchLessons = async () => {
-        const { data, error } = await supabase
-            .from("lessons")
-            .select(`
-                *,
-                topics!inner (
-                    id,
-                    title,
-                    course:courses (
-                        id,
-                        title
-                    )
-                )
-            `)
-            .eq('exam_id', exam.id);
-
-        if (error) {
-            console.error("Error fetching lessons:", error);
-            return;
-        }
-
-        setLessons(data);
-    };
-
-    // Add useEffect to fetch lessons when exam changes
-    useEffect(() => {
-        if (exam?.id) {
-            fetchLessons();
-        }
-    }, [exam?.id]);
-
     const handleDateUpdate = async () => {
-        const { error } = await supabase
-            .from("exams")
-            .update({ date: editedDate })
-            .eq("id", exam.id);
+        try {
+            if (!editedDate) {
+                // If date is empty, set it to null in the database
+                const { error } = await supabase
+                    .from("exams")
+                    .update({ date: null })
+                    .eq("id", exam.id);
+                
+                if (error) throw error;
+                
+                setExam({ ...exam, date: null });
+            } else {
+                // Validate date format
+                const dateObj = new Date(editedDate);
+                if (isNaN(dateObj.getTime())) {
+                    return;
+                }
+                
+                // Format date as ISO string for database
+                const formattedDate = dateObj.toISOString().split('T')[0];
+                
+                const { error } = await supabase
+                    .from("exams")
+                    .update({ date: formattedDate })
+                    .eq("id", exam.id);
+                
+                if (error) throw error;
+                
+                setExam({ ...exam, date: formattedDate });
+            }
+            
+            setIsEditingDate(false);
+        } catch (error) {
+            console.error("Error updating date:", error);
 
-        if (error) {
-            console.error("Error updating exam date:", error);
-            return;
         }
-
-        setExam(prev => ({ ...prev, date: editedDate }));
-        setIsEditingDate(false);
     };
 
     return (
@@ -444,38 +471,41 @@ export default function ExamClient({ initialData }) {
                         <div className="text-gray-600 flex items-center">
                             <span>Date: </span>
                             {isEditingDate ? (
-                                <div className="inline-flex items-center gap-2 ml-2">
+                                <div className="flex items-center">
                                     <input
                                         type="date"
-                                        value={editedDate}
+                                        value={editedDate || ''}
                                         onChange={(e) => setEditedDate(e.target.value)}
-                                        className="border rounded px-2 py-1"
-                                        autoFocus
+                                        className="p-1 border rounded"
+                                        min={new Date().toISOString().split('T')[0]}
                                     />
-                                    <button
-                                        onClick={handleDateUpdate}
-                                        className="text-green-500 hover:text-green-700"
-                                        title="Save"
-                                    >
-                                        <MdCheck size={20} />
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            setIsEditingDate(false);
-                                            setEditedDate(exam.date);
-                                        }}
-                                        className="text-red-500 hover:text-red-700"
-                                        title="Cancel"
-                                    >
-                                        <MdClose size={20} />
-                                    </button>
+                                    <div className="flex ml-2">
+                                        <button
+                                            onClick={handleDateUpdate}
+                                            className="text-green-600 hover:text-green-800 mr-2"
+                                            title="Save date"
+                                        >
+                                            <MdCheck size={20} />
+                                        </button>
+                                        <button
+                                            onClick={() => setIsEditingDate(false)}
+                                            className="text-red-600 hover:text-red-800"
+                                            title="Cancel"
+                                        >
+                                            <MdClose size={20} />
+                                        </button>
+                                    </div>
                                 </div>
                             ) : (
                                 <>
-                                    <span className="ml-2">{formatDaysUntil(getDaysUntil(exam.date))}</span>
+                                    <span className="ml-2">
+                                        {exam.date 
+                                            ? formatDaysUntil(getDaysUntil(exam.date)) 
+                                            : 'No date set'}
+                                    </span>
                                     <button
                                         onClick={() => {
-                                            setEditedDate(exam.date);
+                                            setEditedDate(exam.date || '');
                                             setIsEditingDate(true);
                                         }}
                                         className="ml-2 text-gray-500 hover:text-gray-700"
@@ -490,7 +520,7 @@ export default function ExamClient({ initialData }) {
                     {exam.topic && <div className="text-gray-700">Topic: {exam.topic.title}</div>}
                 </div>
 
-                <PracticeQuestionsList examId={exam.topic_id} />
+                <PracticeQuestionsList examId={exam.topic ? exam.topic.id : null} />
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">
