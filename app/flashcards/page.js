@@ -4,7 +4,7 @@ import { supabase } from "../utils/supabase/client";
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from "react-icons/md";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { FaArrowLeftLong } from "react-icons/fa6";
+import { FaArrowLeftLong, FaShuffle } from "react-icons/fa6";
 
 // Add new utility functions for spaced repetition
 const calculateNextReview = (rating, lastInterval = 0, learningSettings) => {
@@ -120,8 +120,34 @@ function FlashcardContent() {
     easyMultiplier: 7           // "Easy" -> review in 7 days
   });
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [isShuffled, setIsShuffled] = useState(false);
 
   const topic_id = searchParams.get("topic_id");
+
+  // Function to shuffle the flashcards
+  const shuffleFlashcards = useCallback(() => {
+    setIsTransitioning(true);
+    
+    if (mode === "learning") {
+      setDueCards(prevCards => {
+        const shuffled = [...prevCards].sort(() => Math.random() - 0.5);
+        return shuffled;
+      });
+    } else {
+      setFlashcards(prevCards => {
+        const shuffled = [...prevCards].sort(() => Math.random() - 0.5);
+        return shuffled;
+      });
+    }
+    
+    // Reset to first card and hide answer
+    setCurrentIndex(0);
+    setShowAnswer(false);
+    setIsShuffled(true);
+    setTimeout(() => {
+      setIsTransitioning(false);
+    }, 300);
+  }, [mode]);
 
   const handleAnswer = (isCorrect) => {
     // Update overall stats
@@ -217,6 +243,7 @@ function FlashcardContent() {
   // If topic_id is provided in the URL, filter lessons by topic_id.
   const fetchFlashcards = async () => {
     setLoading(true);
+    setIsShuffled(false);
     let query = supabase.from("lessons").select("id, title, practice_question");
     if (topic_id) {
       query = query.eq("topic_id", topic_id);
@@ -510,6 +537,17 @@ function FlashcardContent() {
                 </div>
               </div>
 
+              {/* Shuffle Button */}
+              <div className="mb-4 flex justify-center">
+                <button 
+                  onClick={shuffleFlashcards}
+                  className={`flex items-center gap-2 ${isShuffled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white px-4 py-2 rounded-lg transition-all duration-300`}
+                >
+                  <FaShuffle size={16} />
+                  {isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
+                </button>
+              </div>
+
               {/* Flashcard */}
               <div className="mb-6 flex justify-center items-center">
                 <div
@@ -594,6 +632,18 @@ function FlashcardContent() {
                       {dueCards.length - currentIndex} of {dueCards.length} cards remaining
                     </div>
                   </div>
+                  
+                  {/* Shuffle Button */}
+                  <div className="mb-4 flex justify-center">
+                    <button 
+                      onClick={shuffleFlashcards}
+                      className={`flex items-center gap-2 ${isShuffled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white px-4 py-2 rounded-lg transition-all duration-300`}
+                    >
+                      <FaShuffle size={16} />
+                      {isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
+                    </button>
+                  </div>
+                  
                   {currentIndex < dueCards.length && (() => {
                     const card = dueCards[currentIndex];
                     return (
@@ -720,15 +770,24 @@ function FlashcardContent() {
                       <h3 className="text-xl font-semibold">
                         {flashcards[currentIndex].question}
                       </h3>
-                      <button
-                        onClick={() => setShowSettings(!showSettings)}
-                        className="text-gray-500 hover:text-gray-700"
-                      >
-                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={shuffleFlashcards}
+                          className={`text-gray-500 hover:text-gray-700 ${isShuffled ? 'text-emerald-600 hover:text-emerald-700' : ''}`}
+                          title={isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
+                        >
+                          <FaShuffle className="w-5 h-5" />
+                        </button>
+                        <button
+                          onClick={() => setShowSettings(!showSettings)}
+                          className="text-gray-500 hover:text-gray-700"
+                        >
+                          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     {showSettings && (

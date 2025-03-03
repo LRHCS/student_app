@@ -78,10 +78,6 @@ const BlockRenderer = ({
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [commandQuery, setCommandQuery] = useState('');
-    const [localWidth, setLocalWidth] = useState(() => {
-        return block.properties?.width || (containerRef.current ? containerRef.current.offsetWidth : 500);
-    });
-    const localWidthRef = useRef(localWidth);
     const { 
         draggedBlock,
         setDraggedBlock,
@@ -129,25 +125,44 @@ const BlockRenderer = ({
     }, []);
 
     useEffect(() => {
-        if (block.properties?.width) {
-            setLocalWidth(block.properties.width);
-        }
-    }, [block.properties?.width]);
-
-    useEffect(() => {
-        localWidthRef.current = localWidth;
-    }, [localWidth]);
-
-    useEffect(() => {
         if (block.type === 'toggle') {
             setIsToggleOpen(block.properties?.isOpen || false);
         }
     }, [block.type, block.properties?.isOpen]);
 
+    useEffect(() => {
+        if (inputRef.current) {
+            adjustTextareaHeight(inputRef.current);
+        }
+    }, [block.content]);
+
+    useEffect(() => {
+        const handleResize = () => {
+            if (inputRef.current) {
+                adjustTextareaHeight(inputRef.current);
+            }
+        };
+
+        window.addEventListener('resize', handleResize);
+        
+        handleResize();
+        
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
+
     const adjustTextareaHeight = (element) => {
         if (element) {
+            // Store the current scroll position
+            const scrollPos = window.scrollY;
+            
+            // Reset the height first to get the correct scrollHeight
             element.style.height = 'auto';
-            element.style.height = 40 + 'px';
+            
+            // Then set to the scrollHeight with a small buffer to prevent scrollbars
+            element.style.height = `${element.scrollHeight + 2}px`;
+            
+            // Restore scroll position to prevent page jump
+            window.scrollTo(0, scrollPos);
         }
     };
 
@@ -644,14 +659,13 @@ const BlockRenderer = ({
             },
             onKeyDown: handleKeyDown,
             onPaste: handlePaste,
-            className: "w-full p-2 border-none focus:ring-0 resize-none overflow-hidden",
+            className: "w-full p-2 border-none focus:ring-0 resize-none h-fit",
             rows: 1,
-            style: { minHeight: '1.5rem' }
         };
 
         switch (block.type) {   
             case 'text':
-                return <textarea {...commonProps} className='bg-transparent'/>;
+                return <textarea {...commonProps} className={`${commonProps.className} bg-transparent`} />;
             case 'heading':
                 return (
                     <textarea
@@ -683,13 +697,13 @@ const BlockRenderer = ({
                 );
             case 'image':
                 return (
-                    <div className="relative group" ref={containerRef}>
+                    <div className="relative group">
                         <div className="p-2">
                             {isEditing ? (
-                                <div className="flex flex-col gap-2">
-                                    <div className="flex flex-col gap-2">
+                                <div className="grid place-items-center">
+                                    <div className="w-full max-w-md p-4 bg-white rounded-lg shadow">
+                                        <h3 className="text-lg font-semibold mb-2">Add Image</h3>
                                         <input
-                                            ref={inputRef}
                                             type="text"
                                             value={block.content}
                                             onChange={(e) => onChange(e.target.value)}
@@ -706,11 +720,9 @@ const BlockRenderer = ({
                                         <div className="text-center text-gray-500">- or -</div>
                                         <div className="flex flex-col gap-2">
                                             {loading ? (
-                                                            <div className="flex items-center justify-center h-screen">
-
-                                                            <div className="w-16 h-16 border-8 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                                            
-                                                        </div>
+                                                <div className="flex items-center justify-center">
+                                                    <div className="w-16 h-16 border-8 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                                                </div>
                                             ) : user ? (
                                                 <input
                                                     type="file"
@@ -738,64 +750,33 @@ const BlockRenderer = ({
                                 <div>
                                     {block.content ? (
                                         <div 
-                                            className="relative group cursor-pointer"
-                                            onClick={() => setIsEditing(true)}
-                                            style={{
-                                                width: localWidth ? localWidth : '100%',
-                                                paddingBottom: aspectRatio ? `${aspectRatio}%` : '56.25%',
-                                                position: 'relative'
-                                            }}
+                                            className="flex justify-center items-center py-4 !bg-transparent mx-auto"
+                                            ref={containerRef}
                                         >
-                                            <Image
-                                                src={block.content}
-                                                alt="Block image"
-                                                fill
-                                                className="object-contain"
-                                                sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                                                onError={() => {
-                                                    onChange('');
-                                                    setIsEditing(true);
-                                                }}
-                                            />
-                                            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-10 transition-all">
-                                                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                                    <span className="text-white bg-black bg-opacity-50 px-3 py-1 rounded">
-                                                        Click to edit
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            {/* Resize handle */}
-                                            <div
-                                                className="absolute bottom-0 right-0 w-4 h-4 cursor-ew-resize opacity-0 group-hover:opacity-100"
-                                                style={{ pointerEvents: isNoteLoaded ? 'auto' : 'none' }}
-                                                onMouseDown={(e) => {
-                                                    e.stopPropagation();
-                                                    const startX = e.pageX;
-                                                    const startWidth = localWidth || containerRef.current?.offsetWidth || 0;
-                                                    
-                                                    const handleMouseMove = (moveEvent) => {
-                                                        const delta = moveEvent.pageX - startX;
-                                                        const newWidth = startWidth + delta;
-                                                        const computedWidth = Math.max(200, newWidth);
-                                                        setLocalWidth(computedWidth);
-                                                        localWidthRef.current = computedWidth;
-                                                    };
-                                                    
-                                                    const handleMouseUp = () => {
-                                                        document.removeEventListener('mousemove', handleMouseMove);
-                                                        document.removeEventListener('mouseup', handleMouseUp);
-                                                        const newProperties = {
-                                                            ...block.properties,
-                                                            width: localWidthRef.current
-                                                        };
-                                                        onChange(block.content, newProperties);
-                                                    };
-                                                    
-                                                    document.addEventListener('mousemove', handleMouseMove);
-                                                    document.addEventListener('mouseup', handleMouseUp);
+                                            <div 
+                                                className="relative cursor-pointer"
+                                                onClick={() => setIsEditing(true)}
+                                                style={{
+                                                    maxWidth: '100%',
+                                                    height: 'auto',
                                                 }}
                                             >
-                                                <MdDragHandle className="text-white bg-black bg-opacity-50 rounded w-full h-full p-0.5" />
+                                                <img
+                                                    src={block.content}
+                                                    alt="Block image"
+                                                    className="max-w-full h-auto mx-auto"
+                                                    onError={() => {
+                                                        onChange('');
+                                                        setIsEditing(true);
+                                                    }}
+                                                />
+                                                <div className="absolute inset-0 bg-opacity-0 hover:bg-opacity-10 transition-all">
+                                                    <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100">
+                                                        <span className="text-white bg-black bg-opacity-50 px-3 py-1 rounded">
+                                                            Click to edit
+                                                        </span>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     ) : (
@@ -894,10 +875,9 @@ const BlockRenderer = ({
                                 </div>
                             ) : (
                                 <div 
-                                    className="relative"
+                                    className="relative flex justify-center w-full"
                                     style={{
-                                        width: '100%',
-                                        paddingBottom: aspectRatio ? `${aspectRatio}%` : '56.25%', // Default 16:9 ratio
+                                        paddingBottom: '56.25%', // 16:9 aspect ratio
                                     }}
                                     onClick={() => !block.content && setIsEditing(true)}
                                 >
@@ -936,9 +916,12 @@ const BlockRenderer = ({
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value)}
+                                onChange={(e) => {
+                                    onChange(e.target.value);
+                                    adjustTextareaHeight(e.target);
+                                }}
                                 onKeyDown={handleKeyDown}
-                                className="w-full border-none focus:ring-0 bg-transparent"
+                                className="w-full border-none focus:ring-0 bg-transparent resize-none overflow-hidden"
                                 placeholder="Add a callout..."
                             />
                         </div>
@@ -968,11 +951,11 @@ const BlockRenderer = ({
                     <div className="flex items-start gap-2 w-full">
                         <div 
                             style={{ 
-                                paddingLeft: `${(block.properties?.indent || 0) * 24}px` 
+                                paddingLeft: `${(block.properties?.indent || 0) * 16}px` 
                             }} 
                             className="flex items-start gap-2 w-full"
                         >
-                            <span className="text-gray-400 leading-[1.5]">•</span>
+                            <span className="text-gray-400 leading-[1.5] flex-shrink-0">•</span>
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
@@ -982,7 +965,7 @@ const BlockRenderer = ({
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em]"
+                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em] bg-transparent"
                                 placeholder="List item..."
                             />
                         </div>
@@ -993,11 +976,11 @@ const BlockRenderer = ({
                     <div className="flex items-start gap-2 w-full">
                         <div 
                             style={{ 
-                                paddingLeft: `${(block.properties?.indent || 0) * 24}px` 
+                                paddingLeft: `${(block.properties?.indent || 0) * 16}px` 
                             }} 
                             className="flex items-start gap-2 w-full"
                         >
-                            <span className="text-gray-400 leading-[1.5] min-w-[1.5em]">{listNumber}.</span>
+                            <span className="text-gray-400 leading-[1.5] min-w-[1.5em] flex-shrink-0">{listNumber}.</span>
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
@@ -1007,7 +990,7 @@ const BlockRenderer = ({
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1em]"
+                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em] bg-transparent"
                                 placeholder="List item..."
                             />
                         </div>
@@ -1049,9 +1032,12 @@ const BlockRenderer = ({
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value)}
+                                onChange={(e) => {
+                                    onChange(e.target.value);
+                                    adjustTextareaHeight(e.target);
+                                }}
                                 onKeyDown={handleKeyDown}
-                                className="w-full border-none focus:ring-0 bg-transparent italic"
+                                className="w-full border-none focus:ring-0 bg-transparent italic resize-none overflow-hidden"
                                 placeholder="Enter quote..."
                             />
                         </div>
@@ -1060,7 +1046,7 @@ const BlockRenderer = ({
             case 'table':
                 return (
                     <div className="relative group">
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto max-w-full">
                             <table className="w-full border-collapse">
                                 <tbody>
                                     {(block.properties.rows || [[]]).map((row, rowIndex) => (
@@ -1311,7 +1297,10 @@ const BlockRenderer = ({
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value)}
+                                onChange={(e) => {
+                                    onChange(e.target.value);
+                                    adjustTextareaHeight(e.target);
+                                }}
                                 onKeyDown={handleKeyDown}
                                 className={`w-full p-2 border-none focus:ring-0 resize-none overflow-hidden bg-transparent ${
                                     block.type === 'heading' 
@@ -1357,11 +1346,11 @@ const BlockRenderer = ({
                     <div className="flex items-start gap-2 w-full">
                         <div 
                             style={{ 
-                                paddingLeft: `${(block.properties?.indent || 0) * 24}px` 
+                                paddingLeft: `${(block.properties?.indent || 0) * 16}px` 
                             }} 
                             className="flex items-start gap-2 w-full"
                         >
-                            <span className="text-gray-400 leading-[1.5]">•</span>
+                            <span className="text-gray-400 leading-[1.5] flex-shrink-0">•</span>
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
@@ -1382,11 +1371,11 @@ const BlockRenderer = ({
                     <div className="flex items-start gap-2 w-full">
                         <div 
                             style={{ 
-                                paddingLeft: `${(block.properties?.indent || 0) * 24}px` 
+                                paddingLeft: `${(block.properties?.indent || 0) * 16}px` 
                             }} 
                             className="flex items-start gap-2 w-full"
                         >
-                            <span className="text-gray-400 leading-[1.5] min-w-[1.5em]">{listNumber}.</span>
+                            <span className="text-gray-400 leading-[1.5] min-w-[1.5em] flex-shrink-0">{listNumber}.</span>
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
@@ -1409,9 +1398,12 @@ const BlockRenderer = ({
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value)}
+                                onChange={(e) => {
+                                    onChange(e.target.value);
+                                    adjustTextareaHeight(e.target);
+                                }}
                                 onKeyDown={handleKeyDown}
-                                className="w-full border-none focus:ring-0 bg-transparent italic"
+                                className="w-full border-none focus:ring-0 bg-transparent italic resize-none overflow-hidden"
                                 placeholder="Enter quote..."
                             />
                         </div>
@@ -1420,7 +1412,7 @@ const BlockRenderer = ({
             case 'table':
                 return (
                     <div className="relative group">
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto max-w-full">
                             <table className="w-full border-collapse">
                                 <tbody>
                                     {(block.properties.rows || [[]]).map((row, rowIndex) => (
@@ -1482,9 +1474,12 @@ const BlockRenderer = ({
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value)}
+                                onChange={(e) => {
+                                    onChange(e.target.value);
+                                    adjustTextareaHeight(e.target);
+                                }}
                                 onKeyDown={handleKeyDown}
-                                className="w-full border-none focus:ring-0 bg-transparent"
+                                className="w-full border-none focus:ring-0 bg-transparent resize-none overflow-hidden"
                                 placeholder="Add a callout..."
                             />
                         </div>
@@ -1830,4 +1825,4 @@ const BlockRenderer = ({
     );
 };
 
-export default BlockRenderer; 
+export default BlockRenderer;
