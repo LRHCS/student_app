@@ -35,7 +35,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     console.log('Initial Data:', initialData);
     console.log('Pending Invitations:', initialData.pendingInvitations);
     
-    const [courses, setCourses] = useState(initialData.courses);
+    const [orderedCourses, setOrderedCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);
     const [exams, setExams] = useState(initialData.exams);
     const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
@@ -62,10 +62,8 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [inviteEmail, setInviteEmail] = useState('');
     const [selectedGroupForInvite, setSelectedGroupForInvite] = useState(null);
     const [hiddenCalendarExams, setHiddenCalendarExams] = useState(new Set());
+    // State for shared exams for the calendar
     const [sharedExams, setSharedExams] = useState([]);
-    const [sharedLessons, setSharedLessons] = useState([]);
-    const [showSharedExams, setShowSharedExams] = useState(false);
-    const [showSharedLessons, setShowSharedLessons] = useState(false);
 
     const router = useRouter();
 
@@ -75,17 +73,63 @@ export default function DashboardClient({ initialData, calendarData }) {
         }
     }, [initialData, router]);
 
+    // Add effect to fetch shared exams for the calendar
+    useEffect(() => {
+        const fetchSharedExamsForCalendar = async () => {
+            if (!user?.id) return;
+
+            try {
+                // Fetch shared exams for calendar
+                const { data: sharedExamsData, error: examsError } = await supabase
+                    .from('exams')
+                    .select(`
+                        *,
+                        exam_topics (
+                            topics (
+                                id,
+                                title,
+                                courses (
+                                    id,
+                                    title
+                                )
+                            )
+                        )
+                    `)
+                    .neq('uid', user.id)
+                    .contains('shared_list', [user.id]);
+
+                if (examsError) throw examsError;
+                setSharedExams(sharedExamsData || []);
+
+                // Load hidden exams from localStorage
+                const hiddenExamsString = localStorage.getItem('hiddenCalendarExams');
+                if (hiddenExamsString) {
+                    try {
+                        const hiddenExams = JSON.parse(hiddenExamsString);
+                        setHiddenCalendarExams(new Set(hiddenExams));
+                    } catch (e) {
+                        console.error('Error parsing hidden exams:', e);
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching shared exams for calendar:', error);
+            }
+        };
+
+        fetchSharedExamsForCalendar();
+    }, [user?.id, supabase]);
+
     // Add effect to initialize course order if not present
     useEffect(() => {
         const initializeCourseOrder = async () => {
-            if (!courses || courses.length === 0) return;
+            if (!orderedCourses || orderedCourses.length === 0) return;
             
             // Check if any course is missing order
-            const needsOrder = courses.some(course => course.order === null || course.order === undefined);
+            const needsOrder = orderedCourses.some(course => course.order === null || course.order === undefined);
             
             if (needsOrder) {
                 // Create updates with initial order
-                const updates = courses.map((course, index) => ({
+                const updates = orderedCourses.map((course, index) => ({
                     id: course.id,
                     order: index
                 }));
@@ -105,7 +149,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         };
 
         initializeCourseOrder();
-    }, [courses]);
+    }, [orderedCourses]);
 
     // Add effect to sort courses by order when they are loaded
     useEffect(() => {
@@ -113,7 +157,7 @@ export default function DashboardClient({ initialData, calendarData }) {
             const sortedCourses = [...initialData.courses].sort((a, b) => 
                 (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)
             );
-            setCourses(sortedCourses);
+            setOrderedCourses(sortedCourses);
         }
     }, [initialData?.courses]);
 
@@ -189,65 +233,6 @@ export default function DashboardClient({ initialData, calendarData }) {
         registerUserProfile();
     }, [user]);
 
-    // Add effect to fetch shared items
-    useEffect(() => {
-        const fetchSharedItems = async () => {
-            if (!user?.id) return;
-
-            try {
-                // Fetch shared exams with regular joins
-                const { data: sharedExamsData, error: examsError } = await supabase
-                    .from('exams')
-                    .select(`
-                        *,
-                        exam_topics (
-                            topics (
-                                id,
-                                title,
-                                courses (
-                                    id,
-                                    title
-                                )
-                            )
-                        )
-                    `)
-                    .neq('uid', user.id)
-                    .contains('shared_list', [user.id]);
-
-                if (examsError) throw examsError;
-
-                // Fetch shared lessons with regular joins
-                const { data: sharedLessonsData, error: lessonsError } = await supabase
-                    .from('lessons')
-                    .select(`
-                        *,
-                        topics (
-                            id,
-                            title,
-                            courses (
-                                id,
-                                title
-                            )
-                        )
-                    `)
-                    .neq('uid', user.id)
-                    .contains('shared_list', [user.id]);
-
-                if (lessonsError) throw lessonsError;
-
-                console.log('Shared Exams Data:', sharedExamsData);
-                console.log('Shared Lessons Data:', sharedLessonsData);
-
-                setSharedExams(sharedExamsData || []);
-                setSharedLessons(sharedLessonsData || []);
-            } catch (error) {
-                console.error('Error fetching shared items:', error);
-            }
-        };
-
-        fetchSharedItems();
-    }, [user?.id]);
-
     if (error) {
         return (
             <div className="p-4 bg-red-50 border border-red-200 rounded-md">
@@ -282,13 +267,13 @@ export default function DashboardClient({ initialData, calendarData }) {
                 console.error('Error updating course:', error);
                 alert('Failed to update course');
             } else {
-                setCourses(courses.map(course => 
+                setOrderedCourses(orderedCourses.map(course => 
                     course.id === editingCourse.id ? data[0] : course
                 ));
             }
         } else {
             // Get the maximum order value
-            const maxOrder = Math.max(...courses.map(c => c.order ?? -1), -1);
+            const maxOrder = Math.max(...orderedCourses.map(c => c.order ?? -1), -1);
             
             const { data, error } = await supabase
                 .from('courses')
@@ -304,7 +289,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 console.error('Error adding course:', error);
                 alert('Failed to add course');
             } else {
-                setCourses([...courses, data[0]]);
+                setOrderedCourses([...orderedCourses, data[0]]);
             }
         }
 
@@ -327,7 +312,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 .eq('id', courseId);
 
             if (error) throw error;
-            setCourses(courses.filter(course => course.id !== courseId));
+            setOrderedCourses(orderedCourses.filter(course => course.id !== courseId));
         } catch (error) {
             console.error('Error deleting course:', error);
             alert('Failed to delete course');
@@ -556,7 +541,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         e.preventDefault();
         if (!draggedCourse || draggedCourse.id === targetCourse.id) return;
 
-        const newCourses = [...courses];
+        const newCourses = [...orderedCourses];
         const draggedIndex = newCourses.findIndex(c => c.id === draggedCourse.id);
         const targetIndex = newCourses.findIndex(c => c.id === targetCourse.id);
         
@@ -569,7 +554,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         newCourses.splice(finalTargetIndex + 1, 0, removed);
 
         // Update local state
-        setCourses(newCourses);
+        setOrderedCourses(newCourses);
         setDraggedCourse(null);
         setDragOverCourse(null);
         setDropPosition(null);
@@ -604,6 +589,10 @@ export default function DashboardClient({ initialData, calendarData }) {
             } else {
                 newSet.add(examId);
             }
+            
+            // Save to localStorage
+            localStorage.setItem('hiddenCalendarExams', JSON.stringify([...newSet]));
+            
             return newSet;
         });
     };
@@ -621,9 +610,10 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             </div>
 
+            {/* Courses */}
             <div className="flex-wrap flex-row flex gap-4">
-                {courses.length > 0 ? (
-                    courses.map((course) => {
+                {orderedCourses.length > 0 ? (
+                    orderedCourses.map((course) => {
                         const counts = getUnfinishedCounts(course.id);
                         return (
                             <div key={course.id} className="relative">
@@ -819,134 +809,6 @@ export default function DashboardClient({ initialData, calendarData }) {
                         </div>
                     </div>
                 )}
-            </div>
-
-            {/* New Shared Items Section */}
-            <div className="mt-8">
-                <h2 className="text-3xl font-bold m-4 mb-6">Shared with me</h2>
-                
-                {/* Shared Exams */}
-                <div className="mb-4">
-                    <button 
-                        onClick={() => setShowSharedExams(!showSharedExams)}
-                        className="w-full flex items-center justify-between p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200"
-                    >
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-xl font-semibold text-gray-700">Exams</h3>
-                            {sharedExams.length > 0 && (
-                                <span className="px-2 py-1 bg-blue-100 text-blue-600 text-sm rounded-full">
-                                    {sharedExams.length}
-                                </span>
-                            )}
-                        </div>
-                        <svg 
-                            className={`w-6 h-6 transform transition-transform ${showSharedExams ? 'rotate-180' : ''}`} 
-                            fill="none" 
-                            stroke="currentColor" 
-                            viewBox="0 0 24 24"
-                        >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
-                    </button>
-                    
-                    {showSharedExams && (
-                        <div className="mt-4 flex flex-wrap gap-4">
-                            {sharedExams.length > 0 ? (
-                                sharedExams.map((exam) => {
-                                    console.log('Rendering exam:', exam);
-                                    
-                                    const examTopic = exam.exam_topics?.[0]?.topics;
-                                    const topicName = examTopic?.title;
-                                    
-                                    return (
-                                        <Card key={exam.id} className="p-4 hover:shadow-lg transition-all duration-200 min-w-[300px]">
-                                            <div className="flex justify-between items-start mb-2">
-                                                <Link href={`/exam/${exam.id}`} className="text-lg font-semibold hover:text-blue-600 transition-colors">
-                                                    {exam.title}
-                                                </Link>
-                                                <button
-                                                    onClick={() => toggleExamCalendarVisibility(exam.id)}
-                                                    className={`text-sm px-2 py-1 rounded-md transition-colors ${
-                                                        hiddenCalendarExams.has(exam.id)
-                                                            ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                                            : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                                                    }`}
-                                                >
-                                                    {hiddenCalendarExams.has(exam.id) ? 'Show in Calendar' : 'Hide from Calendar'}
-                                                </button>
-                                            </div>
-                                            <p className="text-sm text-gray-600 mb-2">
-                                                {exam.date ? formatDate(exam.date) : 'No date set'}
-                                            </p>
-                                            <p className="text-sm text-gray-500">
-                                                {topicName && ` ${topicName}`}
-                                            </p>
-                                        </Card>
-                                    );
-                                })
-                            ) : (
-                                <p className="text-gray-500 w-full text-center py-4">No shared exams</p>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                {/* Shared Lessons */}
-                <div className="mb-4">
-                    <button 
-                        onClick={() => setShowSharedLessons(!showSharedLessons)}
-                        className="w-full flex items-center justify-between p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200"
-                    >
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-xl font-semibold text-gray-700">Lessons</h3>
-                            {sharedLessons.length > 0 && (
-                                <span className="px-2 py-1 bg-blue-100 text-blue-600 text-sm rounded-full">
-                                    {sharedLessons.length}
-                                </span>
-                            )}
-                        </div>
-                        <svg 
-                            className={`w-6 h-6 transform transition-transform ${showSharedLessons ? 'rotate-180' : ''}`} 
-                            fill="none" 
-                            stroke="currentColor" 
-                            viewBox="0 0 24 24"
-                        >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
-                    </button>
-                    
-                    {showSharedLessons && (
-                        <div className="mt-4 flex flex-wrap gap-4">
-                            {sharedLessons.length > 0 ? (
-                                sharedLessons.map((lesson) => {
-                                    console.log('Rendering lesson:', lesson);
-                                    
-                                    const topicName = lesson.topics?.title;
-                                    const courseName = lesson.topics?.courses?.title;
-                                    const encodedTopicName = encodeURIComponent(topicName || '');
-                                    const encodedCourseName = encodeURIComponent(courseName || '');
-
-                                    
-                                    return (
-                                        <Card key={lesson.id} className="p-4 hover:shadow-lg transition-all duration-200 min-w-[300px]">
-                                            <Link
-                                                href={`/course/${encodedCourseName}/topic/${encodedTopicName}/notes/${lesson.id}`}
-                                                className="text-lg font-semibold hover:text-blue-600 transition-colors"
-                                            >
-                                                {lesson.title}
-                                            </Link>
-                                            <p className="text-sm text-gray-500 mt-2">
-                                                {courseName && `${courseName} - `}{topicName}
-                                            </p>
-                                        </Card>
-                                    );
-                                })
-                            ) : (
-                                <p className="text-gray-500 w-full text-center py-4">No shared lessons</p>
-                            )}
-                        </div>
-                    )}
-                </div>
             </div>
 
             <ProfileLink avatarUrl={currentAvatar} />   

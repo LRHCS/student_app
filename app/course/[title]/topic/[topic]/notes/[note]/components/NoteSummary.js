@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdEdit, MdSave, MdClose } from 'react-icons/md';
 
-function NoteSummary({ lessonId, title }) {
+function NoteSummary({ lessonId, title, canEdit = true }) {
   const [summary, setSummary] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -60,6 +60,7 @@ function NoteSummary({ lessonId, title }) {
   };
 
   const handleEdit = () => {
+    if (!canEdit) return;
     setTempSummary(summary);
     setIsEditing(true);
   };
@@ -138,15 +139,17 @@ function NoteSummary({ lessonId, title }) {
               <div>
                 <div className="flex justify-between items-start mb-2">
                   <p className="text-gray-700 whitespace-pre-wrap">
-                    {summary || "No summary yet. Click edit to add one."}
+                    {summary || (canEdit ? "No summary yet. Click edit to add one." : "No summary available.")}
                   </p>
-                  <button
-                    onClick={handleEdit}
-                    className="flex items-center gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200 ml-4"
-                  >
-                    <MdEdit size={16} />
-                    Edit
-                  </button>
+                  {canEdit && (
+                    <button
+                      onClick={handleEdit}
+                      className="flex items-center gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200 ml-4"
+                    >
+                      <MdEdit size={16} />
+                      Edit
+                    </button>
+                  )}
                 </div>
               </div>
             )}

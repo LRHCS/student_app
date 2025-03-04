@@ -3,6 +3,8 @@ import "./globals.css";
 import { DarkModeProvider } from "./contexts/DarkModeContext";
 import { UserProvider } from './contexts/UserContext'
 import { TimerProvider } from './contexts/TimerContext'
+import { CollaborationProvider } from './contexts/CollaborationContext'
+import CollaborationIndicators from './components/CollaborationIndicators'
 import TimerContainer from "./TimerContainer";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -56,10 +58,13 @@ export default function RootLayout({ children }) {
         <UserProvider>
           <DarkModeProvider>
             <TimerProvider>
-              <main className="">
-                {children}
-              </main>
-              <TimerContainer />
+              <CollaborationProvider>
+                <main className="">
+                  {children}
+                </main>
+                <CollaborationIndicators />
+                <TimerContainer />
+              </CollaborationProvider>
             </TimerProvider>
           </DarkModeProvider>
         </UserProvider>

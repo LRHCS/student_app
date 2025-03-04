@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect, forwardRef, useRef } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
-import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd } from 'react-icons/md';
+import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdEdit, MdDelete } from 'react-icons/md';
 import Link from 'next/link';
 
-function PracticeQuestion({ lessonId, title }, ref) {
+function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [questions, setQuestions] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -476,16 +476,22 @@ function PracticeQuestion({ lessonId, title }, ref) {
       {isExpanded && (
         <div className="relative bg-neutral-900 min-h-screen p-4 text-white">
           {/* Mode Selector Links */}
-          <div className="flex justify-center mb-4 space-x-2">
+          <div className="flex space-x-4 mb-4">
+          {canEdit && (
             <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black"> 
-              Flashcards
-            </Link>
-            <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black"> 
-              Learning Mode
-            </Link>
-            <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black"> 
-              Test Mode
-            </Link>
+                Flashcards
+              </Link>
+            )}
+            {canEdit && (
+              <>
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+                  Learning Mode
+                </Link>
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+                  Test Mode
+                </Link>
+              </>
+            )}
           </div>
           
           {/* Review Content rendered fullscreen will be managed on /flashcards page, so here we can optionally have a link to full review if needed. */}
@@ -527,36 +533,44 @@ function PracticeQuestion({ lessonId, title }, ref) {
                         rows="3"
                       />
                       <div className="flex gap-2">
-                        <button
-                          onClick={() => handleSave(q.id, q.question, q.answer)}
-                          className="bg-blue-500 text-white px-3 py-1 rounded text-sm"
-                        >
-                          Save
-                        </button>
-                        <button
-                          onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: false }))}
-                          className="bg-gray-300 text-black px-3 py-1 rounded text-sm"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          onClick={() => deleteQuestion(q.id)}
-                          className="bg-red-500 text-white px-3 py-1 rounded text-sm ml-auto"
-                        >
-                          Delete
-                        </button>
+                        {canEdit && (
+                          <button
+                            onClick={() => handleSave(q.id, q.question, q.answer)}
+                            className="bg-green-500 text-white px-2 py-1 rounded text-sm hover:bg-green-600"
+                          >
+                            Save
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: false }))}
+                            className="bg-gray-300 text-black px-2 py-1 rounded text-sm hover:bg-gray-400 ml-1"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            onClick={() => deleteQuestion(q.id)}
+                            className="text-red-500 hover:text-red-600 p-1"
+                          >
+                            <MdDelete size={18} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : (
                     <div>
                       <div className="flex justify-between items-start">
                         <p className="font-medium">{q.question || "No question set"}</p>
-                        <button
-                          onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: true }))}
-                          className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200"
-                        >
-                          Edit
-                        </button>
+                        {canEdit && (
+                          <button
+                            onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: true }))}
+                            className="text-blue-500 hover:text-blue-600 p-1"
+                          >
+                            <MdEdit size={18} />
+                          </button>
+                        )}
                       </div>
                       <div 
                         className="mt-2 cursor-pointer text-gray-600 hover:text-gray-900"
@@ -574,13 +588,15 @@ function PracticeQuestion({ lessonId, title }, ref) {
                   )}
                 </div>
               ))}
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="w-full bg-gray-100 text-gray-700 px-4 py-2 rounded flex items-center justify-center gap-2 hover:bg-gray-200"
-              >
-                <MdAdd size={20} />
-                Add Question
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="w-full bg-gray-100 text-gray-700 px-4 py-2 rounded flex items-center justify-center gap-2 hover:bg-gray-200"
+                >
+                  <MdAdd size={20} />
+                  Add Question
+                </button>
+              )}
             </div>
           )}
 
@@ -622,13 +638,15 @@ function PracticeQuestion({ lessonId, title }, ref) {
                     >
                       Close
                     </button>
-                    <button
-                      onClick={addNewQuestion}
-                      disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
-                      className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Add Question
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={addNewQuestion}
+                        disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
+                        className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Add Question
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

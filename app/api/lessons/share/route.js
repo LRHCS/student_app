@@ -14,16 +14,16 @@ export async function POST(request) {
     }
 
     // Parse request body
-    const { lessonId, userIds, removeUserIds } = await request.json();
+    const { lessonId, userIds, removeUserIds, permissions } = await request.json();
     
     if (!lessonId) {
       return NextResponse.json({ error: 'Lesson ID is required' }, { status: 400 });
     }
 
-    // Fetch the current lesson to check ownership and get existing shared_list
+    // Fetch the current lesson to check ownership and get existing shared_list and permissions
     const { data: lesson, error: fetchError } = await supabase
       .from('lessons')
-      .select('uid, shared_list')
+      .select('uid, shared_list, permissions')
       .eq('id', lessonId)
       .single();
     
@@ -54,19 +54,47 @@ export async function POST(request) {
       updatedSharedList = updatedSharedList.filter(id => !removeUserIds.includes(id));
     }
     
-    // Update the lesson with the new shared_list
+    // Update permissions
+    let updatedPermissions = lesson.permissions || {};
+    
+    // Add or update permissions for users
+    if (permissions) {
+      updatedPermissions = { ...updatedPermissions, ...permissions };
+    }
+    
+    // Remove permissions for users who were removed
+    if (removeUserIds && removeUserIds.length > 0) {
+      removeUserIds.forEach(id => {
+        if (updatedPermissions[id]) {
+          delete updatedPermissions[id];
+        }
+      });
+    }
+    
+    // Clean up permissions for users who are not in the shared_list
+    Object.keys(updatedPermissions).forEach(userId => {
+      if (!updatedSharedList.includes(userId)) {
+        delete updatedPermissions[userId];
+      }
+    });
+    
+    // Update the lesson with the new shared_list and permissions
     const { error: updateError } = await supabase
       .from('lessons')
-      .update({ shared_list: updatedSharedList })
+      .update({ 
+        shared_list: updatedSharedList,
+        permissions: updatedPermissions
+      })
       .eq('id', lessonId);
     
     if (updateError) {
-      return NextResponse.json({ error: 'Failed to update shared list' }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to update sharing settings' }, { status: 500 });
     }
     
     return NextResponse.json({ 
       success: true, 
-      shared_list: updatedSharedList 
+      shared_list: updatedSharedList,
+      permissions: updatedPermissions
     });
     
   } catch (error) {

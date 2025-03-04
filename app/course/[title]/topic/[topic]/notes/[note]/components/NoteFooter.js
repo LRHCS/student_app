@@ -5,7 +5,7 @@ import NoteSummary from './NoteSummary';
 import PracticeQuestion from './PracticeQuestion';
 import { FaMicrophone, FaStop, FaSave, FaTrash } from 'react-icons/fa';
 
-function AudioNotes({ lessonId }) {
+function AudioNotes({ lessonId, canEdit }) {
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioURL, setAudioURL] = useState('');
@@ -136,7 +136,7 @@ function AudioNotes({ lessonId }) {
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-gray-700">Audio Notes</h3>
         <div className="flex space-x-3">
-          {!isRecording && !audioURL && (
+          {!isRecording && !audioURL && canEdit && (
             <button
               onClick={startRecording}
               className="flex items-center gap-1 bg-red-500 text-white px-3 py-1.5 rounded-md hover:bg-red-600 transition-colors"
@@ -147,7 +147,7 @@ function AudioNotes({ lessonId }) {
             </button>
           )}
           
-          {isRecording && (
+          {isRecording && canEdit && (
             <button
               onClick={stopRecording}
               className="flex items-center gap-1 bg-gray-700 text-white px-3 py-1.5 rounded-md hover:bg-gray-800 transition-colors"
@@ -161,22 +161,26 @@ function AudioNotes({ lessonId }) {
           {audioURL && (
             <>
               <audio src={audioURL} controls className="max-w-[200px] h-8" />
-              <button
-                onClick={saveRecording}
-                className="flex items-center gap-1 bg-green-500 text-white px-3 py-1.5 rounded-md hover:bg-green-600 transition-colors"
-                type="button"
-              >
-                <FaSave className="text-sm" />
-                <span className="text-xs">Save</span>
-              </button>
-              <button
-                onClick={resetRecording}
-                className="flex items-center gap-1 bg-gray-500 text-white px-3 py-1.5 rounded-md hover:bg-gray-600 transition-colors"
-                type="button"
-              >
-                <FaTrash className="text-sm" />
-                <span className="text-xs">Discard</span>
-              </button>
+              {canEdit && (
+                <>
+                  <button
+                    onClick={saveRecording}
+                    className="flex items-center gap-1 bg-green-500 text-white px-3 py-1.5 rounded-md hover:bg-green-600 transition-colors"
+                    type="button"
+                  >
+                    <FaSave className="text-sm" />
+                    <span className="text-xs">Save</span>
+                  </button>
+                  <button
+                    onClick={resetRecording}
+                    className="flex items-center gap-1 bg-gray-500 text-white px-3 py-1.5 rounded-md hover:bg-gray-600 transition-colors"
+                    type="button"
+                  >
+                    <FaTrash className="text-sm" />
+                    <span className="text-xs">Discard</span>
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -185,7 +189,7 @@ function AudioNotes({ lessonId }) {
   );
 }
 
-function NoteFooter({ lessonId, title }) {
+function NoteFooter({ lessonId, title, canEdit = true }) {
   const practiceRef = useRef(null);
 
   useEffect(() => {
@@ -211,11 +215,15 @@ function NoteFooter({ lessonId, title }) {
   }, []);
 
   return (
-    <div className="note-footer flex-shrink-0 sticky bottom-0 bg-white z-40">
-            <AudioNotes lessonId={lessonId} />
-
-      <NoteSummary lessonId={lessonId} title={title} />
-      <PracticeQuestion lessonId={lessonId} title={title} ref={practiceRef} />
+    <div className="note-footer flex-shrink-0 sticky bottom-0 bg-white z-100">
+      {!canEdit && (
+        <div className="bg-gray-100 text-gray-600 text-sm px-4 py-1 text-center border-t border-gray-200">
+          View-only mode. You don't have permission to edit this note.
+        </div>
+      )}
+      <AudioNotes lessonId={lessonId} canEdit={canEdit} />
+      <NoteSummary lessonId={lessonId} title={title} canEdit={canEdit} />
+      <PracticeQuestion lessonId={lessonId} title={title} canEdit={canEdit} ref={practiceRef} />
     </div>
   );
 }

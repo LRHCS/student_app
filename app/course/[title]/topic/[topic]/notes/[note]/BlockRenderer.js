@@ -19,11 +19,14 @@ import {
     MdKeyboardArrowRight,
     MdAttachFile,
     MdFileDownload,
-    MdEdit
+    MdEdit,
+    MdDelete
 } from 'react-icons/md';
 import { supabase } from '../../../../../../utils/supabase/client';
 import { v4 as uuidv4 } from 'uuid';
 import { useDrag } from '../../../../../../contexts/DragContext';
+import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
+import { Button } from '../../../../../../components/ui/Button';
 
 const BLOCK_OPTIONS = [
     { type: 'text', icon: MdTextFields, label: 'Text' },
@@ -64,7 +67,8 @@ const BlockRenderer = ({
     listNumber,
     allowDelete,
     isNoteLoaded,
-    onMoveBlock
+    onMoveBlock,
+    canEdit = true
 }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [filePreviewContent, setFilePreviewContent] = useState(null);
@@ -88,7 +92,9 @@ const BlockRenderer = ({
         dropPosition,
         setDropPosition
     } = useDrag();
+    const { trackBlockFocus, isCollaborationEnabled, trackContentChange, blockContents } = useCollaboration();
     const [isToggleOpen, setIsToggleOpen] = useState(false);
+    const [localContent, setLocalContent] = useState(block.content);
 
     const filteredOptions = BLOCK_OPTIONS.filter(option =>
         option.label.toLowerCase().includes(commandQuery.toLowerCase())
@@ -149,6 +155,14 @@ const BlockRenderer = ({
         
         return () => window.removeEventListener('resize', handleResize);
     }, []);
+
+    useEffect(() => {
+        if (isCollaborationEnabled && blockContents[block.id]) {
+            if (document.activeElement !== inputRef.current) {
+                onChange(blockContents[block.id].content, block.properties);
+            }
+        }
+    }, [blockContents, block.id]);
 
     const adjustTextareaHeight = (element) => {
         if (element) {
@@ -649,18 +663,35 @@ const BlockRenderer = ({
         }
     };
 
+    const handleBlockFocus = () => {
+        if (block?.id && isCollaborationEnabled && canEdit) {
+            trackBlockFocus(block.id);
+        }
+    };
+
+    const handleContentChange = (content, properties = {}) => {
+        setLocalContent(content);
+        onChange(content, properties);
+        
+        if (isCollaborationEnabled && canEdit) {
+            trackContentChange(block.id, content);
+        }
+    };
+
     const renderInput = () => {
         const commonProps = {
             ref: inputRef,
             value: block.content,
             onChange: (e) => {
-                onChange(e.target.value);
+                handleContentChange(e.target.value);
                 adjustTextareaHeight(e.target);
             },
             onKeyDown: handleKeyDown,
             onPaste: handlePaste,
-            className: "w-full p-2 border-none focus:ring-0 resize-none h-fit",
+            className: `w-full p-2 border-none focus:ring-0 resize-none h-fit ${!canEdit ? 'cursor-not-allowed bg-gray-50' : ''}`,
             rows: 1,
+            readOnly: !canEdit,
+            disabled: !canEdit
         };
 
         switch (block.type) {   
@@ -684,11 +715,14 @@ const BlockRenderer = ({
                             value={block.content}
                             height="200px"
                             extensions={[javascript()]}
-                            onChange={(value) => onChange(value)}
+                            onChange={(value) => handleContentChange(value)}
                             className="border rounded"
                         />
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100"
                         >
                             ×
@@ -706,7 +740,7 @@ const BlockRenderer = ({
                                         <input
                                             type="text"
                                             value={block.content}
-                                            onChange={(e) => onChange(e.target.value)}
+                                            onChange={(e) => handleContentChange(e.target.value)}
                                             onPaste={handlePaste}
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter') {
@@ -766,7 +800,7 @@ const BlockRenderer = ({
                                                     alt="Block image"
                                                     className="max-w-full h-auto mx-auto"
                                                     onError={() => {
-                                                        onChange('');
+                                                        handleContentChange('');
                                                         setIsEditing(true);
                                                     }}
                                                 />
@@ -794,7 +828,10 @@ const BlockRenderer = ({
                             )}
                         </div>
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
                         >
                             ×
@@ -814,7 +851,7 @@ const BlockRenderer = ({
                                 <input
                                     type="text"
                                     value={block.properties.text || ''}
-                                    onChange={(e) => onChange(block.content, { ...block.properties, text: e.target.value })}
+                                    onChange={(e) => handleContentChange(block.content, { ...block.properties, text: e.target.value })}
                                     className="w-full p-2 border rounded"
                                     placeholder="Enter link text..."
                                 />
@@ -838,7 +875,10 @@ const BlockRenderer = ({
                             </div>
                         )}
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100"
                         >
                             ×
@@ -855,7 +895,7 @@ const BlockRenderer = ({
                                         ref={inputRef}
                                         type="text"
                                         value={block.content}
-                                        onChange={(e) => onChange(e.target.value)}
+                                        onChange={(e) => handleContentChange(e.target.value)}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') {
                                                 e.preventDefault();
@@ -901,7 +941,10 @@ const BlockRenderer = ({
                             )}
                         </div>
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
                         >
                             ×
@@ -917,7 +960,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value);
+                                    handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onKeyDown={handleKeyDown}
@@ -926,7 +969,10 @@ const BlockRenderer = ({
                             />
                         </div>
                         <button 
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
                         >
                             ×
@@ -960,7 +1006,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -985,7 +1031,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1004,7 +1050,7 @@ const BlockRenderer = ({
                                 type="checkbox"
                                 checked={block.properties.checked || false}
                                 onChange={(e) =>
-                                    onChange(block.content, { ...block.properties, checked: e.target.checked })
+                                    handleContentChange(block.content, { ...block.properties, checked: e.target.checked })
                                 }
                                 className="h-4 w-4 cursor-pointer mt-[0.25em] border-gray-400"
                                 onClick={(e) => e.stopPropagation()}
@@ -1014,7 +1060,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1033,7 +1079,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value);
+                                    handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onKeyDown={handleKeyDown}
@@ -1064,7 +1110,7 @@ const BlockRenderer = ({
                                                         onChange={(e) => {
                                                             const newRows = [...block.properties.rows];
                                                             newRows[rowIndex][cellIndex] = e.target.value;
-                                                            onChange(block.content, { ...block.properties, rows: newRows });
+                                                            handleContentChange(block.content, { ...block.properties, rows: newRows });
                                                         }}
                                                         onKeyDown={(e) => handleTableKeyDown(e, rowIndex, cellIndex, e.target)}
                                                         className="w-full border-none focus:ring-0 bg-transparent"
@@ -1080,7 +1126,7 @@ const BlockRenderer = ({
                                     onClick={() => {
                                         const newRows = [...(block.properties.rows || [['']])];
                                         newRows.push(new Array(newRows[0].length).fill(''));
-                                        onChange(block.content, { ...block.properties, rows: newRows });
+                                        handleContentChange(block.content, { ...block.properties, rows: newRows });
                                     }}
                                     className="px-2 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200"
                                 >
@@ -1090,7 +1136,7 @@ const BlockRenderer = ({
                                     onClick={() => {
                                         const newRows = block.properties.rows || [['']];
                                         newRows.forEach(row => row.push(''));
-                                        onChange(block.content, { ...block.properties, rows: newRows });
+                                        handleContentChange(block.content, { ...block.properties, rows: newRows });
                                     }}
                                     className="px-2 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200"
                                 >
@@ -1118,7 +1164,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1132,7 +1178,7 @@ const BlockRenderer = ({
                                 <textarea
                                     value={block.properties?.content || ''}
                                     onChange={(e) => {
-                                        onChange(block.content, {
+                                        handleContentChange(block.content, {
                                             ...block.properties,
                                             content: e.target.value
                                         });
@@ -1151,7 +1197,10 @@ const BlockRenderer = ({
                     <div className="group relative mb-2">
                         {/* Add delete button that shows on hover */}
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute -right-6 top-0 opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-700"
                         >
                             ×
@@ -1236,12 +1285,17 @@ const BlockRenderer = ({
                                         >
                                             <MdFileDownload className="h-5 w-5" />
                                         </a>
-                                        <button
-                                            onClick={handleFileDelete}
-                                            className="p-2 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 transition-colors"
-                                        >
-                                            ×
-                                        </button>
+                                        {canEdit && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    onRemove();
+                                                }}
+                                                className="p-2 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 transition-colors"
+                                            >
+                                                ×
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                                 {/* File Preview */}
@@ -1298,7 +1352,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value);
+                                    handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onKeyDown={handleKeyDown}
@@ -1324,7 +1378,7 @@ const BlockRenderer = ({
                             <input
                                 type="checkbox"
                                 checked={block.properties.checked || false}
-                                onChange={(e) => onChange(block.content, { ...block.properties, checked: e.target.checked })}
+                                onChange={(e) => handleContentChange(block.content, { ...block.properties, checked: e.target.checked })}
                                 className="h-4 w-4 cursor-pointer"
                                 onClick={(e) => e.stopPropagation()}
                                 tabIndex="-1"
@@ -1333,7 +1387,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 type="text"
                                 value={block.content}
-                                onChange={(e) => onChange(e.target.value, block.properties)}
+                                onChange={(e) => handleContentChange(e.target.value, block.properties)}
                                 onKeyDown={handleKeyDown}
                                 className="flex-grow border-none focus:ring-0 bg-transparent"
                                 placeholder="List item..."
@@ -1355,7 +1409,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1380,7 +1434,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1399,7 +1453,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value);
+                                    handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onKeyDown={handleKeyDown}
@@ -1430,7 +1484,7 @@ const BlockRenderer = ({
                                                         onChange={(e) => {
                                                             const newRows = [...block.properties.rows];
                                                             newRows[rowIndex][cellIndex] = e.target.value;
-                                                            onChange(block.content, { ...block.properties, rows: newRows });
+                                                            handleContentChange(block.content, { ...block.properties, rows: newRows });
                                                         }}
                                                         onKeyDown={(e) => handleTableKeyDown(e, rowIndex, cellIndex, e.target)}
                                                         className="w-full border-none focus:ring-0 bg-transparent"
@@ -1446,7 +1500,7 @@ const BlockRenderer = ({
                                     onClick={() => {
                                         const newRows = [...(block.properties.rows || [['']])];
                                         newRows.push(new Array(newRows[0].length).fill(''));
-                                        onChange(block.content, { ...block.properties, rows: newRows });
+                                        handleContentChange(block.content, { ...block.properties, rows: newRows });
                                     }}
                                     className="px-2 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200"
                                 >
@@ -1456,7 +1510,7 @@ const BlockRenderer = ({
                                     onClick={() => {
                                         const newRows = block.properties.rows || [['']];
                                         newRows.forEach(row => row.push(''));
-                                        onChange(block.content, { ...block.properties, rows: newRows });
+                                        handleContentChange(block.content, { ...block.properties, rows: newRows });
                                     }}
                                     className="px-2 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200"
                                 >
@@ -1475,7 +1529,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value);
+                                    handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onKeyDown={handleKeyDown}
@@ -1484,7 +1538,10 @@ const BlockRenderer = ({
                             />
                         </div>
                         <button 
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
                         >
                             ×
@@ -1522,7 +1579,7 @@ const BlockRenderer = ({
                                 ref={inputRef}
                                 value={block.content}
                                 onChange={(e) => {
-                                    onChange(e.target.value, block.properties);
+                                    handleContentChange(e.target.value, block.properties);
                                     adjustTextareaHeight(e.target);
                                 }}
                                 onInput={(e) => adjustTextareaHeight(e.target)}
@@ -1536,7 +1593,7 @@ const BlockRenderer = ({
                                 <textarea
                                     value={block.properties?.content || ''}
                                     onChange={(e) => {
-                                        onChange(block.content, {
+                                        handleContentChange(block.content, {
                                             ...block.properties,
                                             content: e.target.value
                                         });
@@ -1555,7 +1612,10 @@ const BlockRenderer = ({
                     <div className="group relative mb-2">
                         {/* Add delete button that shows on hover */}
                         <button
-                            onClick={onRemove}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onRemove();
+                            }}
                             className="absolute -right-6 top-0 opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-700"
                         >
                             ×
@@ -1640,12 +1700,17 @@ const BlockRenderer = ({
                                         >
                                             <MdFileDownload className="h-5 w-5" />
                                         </a>
-                                        <button
-                                            onClick={handleFileDelete}
-                                            className="p-2 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 transition-colors"
-                                        >
-                                            ×
-                                        </button>
+                                        {canEdit && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    onRemove();
+                                                }}
+                                                className="p-2 text-red-500 hover:text-red-700 rounded-full hover:bg-red-50 transition-colors"
+                                            >
+                                                ×
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                                 {/* File Preview */}
@@ -1758,6 +1823,7 @@ const BlockRenderer = ({
     return (
         <>
             <div
+                ref={containerRef}
                 draggable
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
@@ -1771,6 +1837,9 @@ const BlockRenderer = ({
                         : ''
                 }`}
                 data-block-index={index}
+                data-block-id={block.id}
+                onFocus={handleBlockFocus}
+                onClick={handleBlockFocus}
             >
                 <div
                     className="absolute left-0 top-1/2 -translate-x-full -translate-y-1/2 opacity-0 group-hover:opacity-100 cursor-move p-2"

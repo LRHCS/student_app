@@ -2,11 +2,19 @@ import Link from "next/link";
 import Image from "next/image";
 import { RiFocus2Line } from "../config/icons";
 import { useDarkMode } from '../contexts/DarkModeContext';
-import { useUser } from '../contexts/UserContext'
+import { useUser } from '../contexts/UserContext';
+import { useState, useEffect, useRef } from 'react';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import SharedItemsMenu from './SharedItemsMenu';
 
 const Header = () => {
-  const { user } = useUser()
+  const { user } = useUser();
   const { isDarkMode, toggleDarkMode } = useDarkMode();
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [sharingUsers, setSharingUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const dropdownRef = useRef(null);
+  const supabase = createClientComponentClient();
 
   const SunIcon = () => (
     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
@@ -19,6 +27,80 @@ const Header = () => {
       <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
     </svg>
   );
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Fetch users who have shared items with the current user
+  useEffect(() => {
+    const fetchSharingUsers = async () => {
+      if (!user?.id || !showDropdown) return;
+      
+      setLoading(true);
+      try {
+        // Get users who have shared exams with current user
+        const { data: sharedExamsUsers, error: examsError } = await supabase
+          .from('exams')
+          .select(`uid`)
+          .neq('uid', user.id)
+          .contains('shared_list', [user.id]);
+        
+        if (examsError) throw examsError;
+        
+        // Get users who have shared lessons with current user
+        const { data: sharedLessonsUsers, error: lessonsError } = await supabase
+          .from('lessons')
+          .select(`uid`)
+          .neq('uid', user.id)
+          .contains('shared_list', [user.id]);
+        
+        if (lessonsError) throw lessonsError;
+        
+        // Combine and deduplicate user IDs
+        const allUserIds = [
+          ...(sharedExamsUsers || []).map(item => item.uid),
+          ...(sharedLessonsUsers || []).map(item => item.uid)
+        ];
+        
+        const uniqueUserIds = [...new Set(allUserIds)];
+        
+        if (uniqueUserIds.length > 0) {
+          // Fetch user details
+          const { data: userData, error: userError } = await supabase
+            .from('profiles')
+            .select('*')
+            .in('id', uniqueUserIds);
+          
+          if (userError) throw userError;
+          
+          setSharingUsers(userData || []);
+        } else {
+          setSharingUsers([]);
+        }
+      } catch (error) {
+        console.error('Error fetching sharing users:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchSharingUsers();
+  }, [user?.id, showDropdown, supabase]);
+
+  const toggleDropdown = () => {
+    setShowDropdown(!showDropdown);
+  };
 
   return (
     <header className="absolute right-4 top-4 z-50 p-4">
@@ -40,17 +122,56 @@ const Header = () => {
         </Link>
 
         {user && (
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4" ref={dropdownRef}>
             <span className="hidden md:inline text-gray-700">{user.display_name}</span>
-            <div className="relative h-8 w-8">
+            <div className="flex items-center relative">
               <Link href="/user">
-                <Image 
-                  src={user.avatar} 
-                  alt="Profile" 
-                  className="h-8 w-8 rounded-full object-cover"
-                  fill={true}
-                />
+                <div className="relative h-8 w-8">
+                  <Image 
+                    src={user.avatar} 
+                    alt="Profile" 
+                    className="h-8 w-8 rounded-full object-cover"
+                    fill={true}
+                  />
+                </div>
               </Link>
+              
+              {/* Dropdown arrow */}
+              <button 
+                onClick={toggleDropdown}
+                className="mt-1 text-gray-500 hover:text-gray-700 transition-colors"
+                aria-label="Show shared items"
+              >
+                <svg 
+                  className={`w-4 h-4 transform transition-transform duration-200 ${showDropdown ? 'rotate-180' : ''}`} 
+                  fill="none" 
+                  stroke="currentColor" 
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              
+              {/* Dropdown menu */}
+              {showDropdown && (
+                <div className="absolute top-full mt-2 right-0 w-64 bg-white shadow-lg rounded-lg z-50 py-2 border border-gray-200">
+                  <div className="px-4 py-2 border-b border-gray-200">
+                    <h3 className="font-medium text-gray-700">Shared with you</h3>
+                  </div>
+                  
+                  {loading ? (
+                    <div className="p-4 text-center">
+                      <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
+                    </div>
+                  ) : sharingUsers.length > 0 ? (
+                    <SharedItemsMenu users={sharingUsers} currentUserId={user.id} onClose={() => setShowDropdown(false)} />
+                  ) : (
+                    <div className="p-4 text-center text-gray-500">
+                      No shared items found
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}

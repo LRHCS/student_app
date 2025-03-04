@@ -10,7 +10,12 @@ import {
   Input,
   Avatar,
   Badge,
-  Spinner
+  Spinner,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem
 } from '../components/ui';
 import Image from 'next/image';
 
@@ -21,6 +26,7 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [defaultPermission, setDefaultPermission] = useState('view');
 
   // Fetch current shared users when dialog opens
   useEffect(() => {
@@ -34,16 +40,17 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
     setError(null);
     
     try {
-      // First, get the shared_list from the lesson
+      // First, get the shared_list and permissions from the lesson
       const { data: lesson, error: lessonError } = await supabase
         .from('lessons')
-        .select('shared_list')
+        .select('shared_list, permissions')
         .eq('id', lessonId)
         .single();
 
       if (lessonError) throw lessonError;
       
       const sharedUserIds = lesson.shared_list || [];
+      const permissions = lesson.permissions || {};
       
       if (sharedUserIds.length === 0) {
         setSharedWith([]);
@@ -59,7 +66,13 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
         
       if (profilesError) throw profilesError;
       
-      setSharedWith(profiles || []);
+      // Add permission to each user object
+      const usersWithPermissions = profiles.map(profile => ({
+        ...profile,
+        permission: permissions[profile.id] || 'view' // Default to 'view' if not specified
+      }));
+      
+      setSharedWith(usersWithPermissions || []);
     } catch (error) {
       console.error('Error fetching shared users:', error);
       setError('Failed to load shared users');
@@ -102,7 +115,7 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
   };
 
   const addUser = (user) => {
-    setSharedWith([...sharedWith, user]);
+    setSharedWith([...sharedWith, { ...user, permission: defaultPermission }]);
     setSearchResults(searchResults.filter(result => result.id !== user.id));
     setSearchQuery('');
   };
@@ -111,11 +124,23 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
     setSharedWith(sharedWith.filter(user => user.id !== userId));
   };
 
+  const updateUserPermission = (userId, permission) => {
+    setSharedWith(sharedWith.map(user => 
+      user.id === userId ? { ...user, permission } : user
+    ));
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     setError(null);
     
     try {
+      // Create a permissions object mapping user IDs to their permission level
+      const permissions = {};
+      sharedWith.forEach(user => {
+        permissions[user.id] = user.permission || 'view';
+      });
+      
       const response = await fetch('/api/lessons/share', {
         method: 'POST',
         headers: {
@@ -124,6 +149,7 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
         body: JSON.stringify({
           lessonId,
           userIds: sharedWith.map(user => user.id),
+          permissions,
         }),
       });
       
@@ -154,13 +180,30 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
             <label className="block text-sm font-medium mb-1">
               Share with users:
             </label>
-            <Input
-              type="text"
-              placeholder="Search by email or name"
-              value={searchQuery}
-              onChange={handleSearchChange}
-              className="w-full"
-            />
+            <div className="flex items-center gap-2 mb-2">
+              <Input
+                type="text"
+                placeholder="Search by email or name"
+                value={searchQuery}
+                onChange={handleSearchChange}
+                className="w-full"
+              />
+              <Select 
+                value={defaultPermission} 
+                onValueChange={setDefaultPermission}
+              >
+                <SelectTrigger className="w-[120px]">
+                  <SelectValue placeholder="Permission" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="view">View only</SelectItem>
+                  <SelectItem value="edit">Can edit</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="text-xs text-gray-500 mb-2">
+              Set default permission for new users
+            </div>
             
             {searchResults.length > 0 && (
               <div className="mt-2 border rounded-md max-h-40 overflow-y-auto">
@@ -203,21 +246,35 @@ export default function ShareNoteDialog({ lessonId, isOpen, onClose }) {
                     key={user.id}
                     className="flex items-center justify-between bg-gray-50 p-2 rounded-md"
                   >
-                    <div className="flex items-center h-6 w-6">
-                        <Image src={user.avatar || '/default-avatar.png'} alt={user.display_name} className="mr-2" height={24} width={24} />
+                    <div className="flex items-center">
+                      <Image src={user.avatar || '/default-avatar.png'} alt={user.display_name} className="mr-2 rounded-full" height={24} width={24} />
                       <div>
                         <div className="font-medium">{user.display_name || 'User'}</div>
                         <div className="text-xs text-gray-500">{user.email}</div>
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeUser(user.id)}
-                      className="text-red-500 hover:text-red-700"
-                    >
-                      Remove
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Select 
+                        value={user.permission || 'view'} 
+                        onValueChange={(value) => updateUserPermission(user.id, value)}
+                      >
+                        <SelectTrigger className="w-[120px] h-8 text-sm">
+                          <SelectValue placeholder="Permission" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="view">View only</SelectItem>
+                          <SelectItem value="edit">Can edit</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeUser(user.id)}
+                        className="text-red-500 hover:text-red-700 h-8"
+                      >
+                        Remove
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

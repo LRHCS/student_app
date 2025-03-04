@@ -33,6 +33,8 @@ import {  RiMindMap,
     MdNotes,
     FaArrowLeftLong} from '../../../../../../config/icons';
 import ShareNoteDialog from '../../../../../../components/ShareNoteDialog';
+import { useUser } from '../../../../../../contexts/UserContext';
+import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -92,6 +94,38 @@ export default function NotesClient({ initialData }) {
     const [showShareDialog, setShowShareDialog] = useState(false);
     const [shareUrl, setShareUrl] = useState('');
     const [isSharing, setIsSharing] = useState(false);
+    const { trackBlockFocus, isCollaborationEnabled, trackContentChange, blockContents, canEdit: collaborationCanEdit } = useCollaboration();
+    const titleInputRef = useRef(null);
+    const { user } = useUser();
+    const [permissions, setPermissions] = useState(null);
+    const [canEdit, setCanEdit] = useState(true);
+
+    // Fetch permissions when component mounts
+    useEffect(() => {
+        if (!initialData.lessonId) return;
+        
+        const fetchPermissions = async () => {
+            const { data, error } = await supabase
+                .from('lessons')
+                .select('uid, permissions')
+                .eq('id', initialData.lessonId)
+                .single();
+                
+            if (error) {
+                console.error('Error fetching note permissions:', error);
+                return;
+            }
+            
+            setPermissions(data.permissions || {});
+            
+            // Check if user is owner or has edit permission
+            const isOwner = data.uid === user?.id;
+            const userPermission = data.permissions?.[user?.id] || 'view';
+            setCanEdit(isOwner || userPermission === 'edit');
+        };
+        
+        fetchPermissions();
+    }, [initialData.lessonId, user?.id]);
 
     const createDefaultBlock = () => ({
         id: uuidv4(),
@@ -101,7 +135,7 @@ export default function NotesClient({ initialData }) {
     });
 
     const saveNote = async (updatedBlocks) => {
-        if (!initialData.lessonId) return;
+        if (!initialData.lessonId || !canEdit) return;
 
         const { error } = await supabase
             .from('lessons')
@@ -114,11 +148,18 @@ export default function NotesClient({ initialData }) {
     };
 
     const handleBlockChange = (id, content, properties = {}) => {
+        if (!canEdit) return;
+        
         const updatedBlocks = blocks.map(block => 
             block.id === id ? { ...block, content, properties } : block
         );
         setBlocks(updatedBlocks);
         saveNote(updatedBlocks);
+
+        // Track content change for collaboration
+        if (isCollaborationEnabled && canEdit) {
+            trackContentChange(id, content);
+        }
     };
 
     const addBlock = (type, index) => {
@@ -518,17 +559,63 @@ export default function NotesClient({ initialData }) {
         return () => window.removeEventListener('resize', checkScreenSize);
     }, []);
 
+    // Track focus on title input
+    const handleTitleFocus = () => {
+        if (isCollaborationEnabled && canEdit) {
+            trackBlockFocus('note-title-' + initialData.lessonId);
+        }
+    };
+
+    const handleTitleChange = async (e) => {
+        if (!canEdit) return;
+        
+        const newTitle = e.target.value;
+        setTitle(newTitle);
+        
+        if (!initialData.lessonId) return;
+        
+        // Track content change for collaboration
+        if (isCollaborationEnabled && canEdit) {
+            trackContentChange('note-title-' + initialData.lessonId, newTitle);
+        }
+        
+        const { error } = await supabase
+            .from('lessons')
+            .update({ title: newTitle })
+            .eq('id', initialData.lessonId);
+            
+        if (error) {
+            console.error('Error updating title:', error.message);
+        }
+    };
+
+    // Add useEffect to handle remote title changes
+    useEffect(() => {
+        if (isCollaborationEnabled && blockContents['note-title-' + initialData.lessonId] && canEdit) {
+            // Only update if we're not currently editing the title
+            if (document.activeElement !== titleInputRef.current) {
+                setTitle(blockContents['note-title-' + initialData.lessonId].content);
+            }
+        }
+    }, [blockContents, initialData.lessonId, isCollaborationEnabled, canEdit]);
+
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
                 <div className="flex items-center justify-between p-4 border-b border-gray-300">
                     <div>
-
                         <Link href={`/course/${initialData.courseTitle}/topic/${initialData.topicTitle}`} className="hover:underline flex gap-2 items-center">
-                                <FaArrowLeftLong className="text-xl" /> Back
+                            <FaArrowLeftLong className="text-xl" /> Back
                         </Link>
                     </div>
-                    <div className="flex gap-2">
+
+                    {!canEdit && (
+                        <div className="text-yellow-600 bg-yellow-50 px-3 py-1 rounded-md border border-yellow-200 text-sm flex items-center gap-1">
+                            <MdInfo className="text-lg" /> View-only mode
+                        </div>
+                    )}
+
+                    <div className="flex items-center gap-3">
                         {isSmallScreen && (
                             <button
                                 onClick={() => setShowMindMap(!showMindMap)}
@@ -552,6 +639,20 @@ export default function NotesClient({ initialData }) {
                             Share
                         </button>
                     </div>
+                </div>
+                
+                {/* Title input with collaboration tracking */}
+                <div className="px-4 py-2 border-b border-gray-300 bg-transparent">
+                    <input
+                        ref={titleInputRef}
+                        type="text"
+                        value={title}
+                        onChange={handleTitleChange}
+                        className="text-2xl font-bold border-none outline-none w-full bg-transparent"
+                        placeholder="Untitled"
+                        data-block-id={`note-title-${initialData.lessonId}`}
+                        onFocus={handleTitleFocus}
+                    />
                 </div>
             </div>
 
@@ -599,6 +700,7 @@ export default function NotesClient({ initialData }) {
                                             allowDelete={blocks.length > 1}
                                             isNoteLoaded={isNoteLoaded}
                                             onMoveBlock={handleMoveBlock}
+                                            canEdit={canEdit}
                                         />
                                     ))}
                                     {/* Clickable area below last block */}
@@ -614,7 +716,7 @@ export default function NotesClient({ initialData }) {
                             </div>
                         )}
                     </div>
-                    <NoteFooter lessonId={initialData.lessonId} title={title} />
+                    <NoteFooter lessonId={initialData.lessonId} title={title} canEdit={canEdit} />
                 </div>
 
                 {/* Mind Map */}
