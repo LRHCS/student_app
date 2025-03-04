@@ -3,13 +3,14 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { MdDelete, MdEdit, MdCheck, MdClose } from "react-icons/md";
+import { MdDelete, MdEdit, MdCheck, MdClose, MdShare } from "react-icons/md";
 import { AiOutlinePlus } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import ProfileLink from "../../components/Header";
 import PracticeQuestionsList from "./PracticeQuestionsList";
 import { useDrag, useDrop } from "react-dnd";
 import { CiEdit } from "react-icons/ci";
+import ShareExamDialog from "../../components/ShareExamDialog";
 
 const STATUS_LABELS = {
     0: "Not Started",
@@ -270,6 +271,9 @@ export default function ExamClient({ initialData }) {
     const [editedDate, setEditedDate] = useState(initialData.exam.date || '');
     const [currentUser, setCurrentUser] = useState(null);
     const [topicId, setTopicId] = useState(initialData.exam.topic?.id || null);
+    const [showShareDialog, setShowShareDialog] = useState(false);
+    const [isSharing, setIsSharing] = useState(false);
+    const [shareUserIds, setShareUserIds] = useState('');
 
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
@@ -454,6 +458,51 @@ export default function ExamClient({ initialData }) {
         }
     };
 
+    const handleShareClick = () => {
+        setShowShareDialog(true);
+    };
+
+    const handleShare = async (userIds) => {
+        setIsSharing(true);
+        try {
+            // Get the current shared_list
+            const { data: examData } = await supabase
+                .from('exams')
+                .select('shared_list')
+                .eq('id', exam.id)
+                .single();
+
+            // Create a new Set from the existing shared_list (or empty array if null)
+            // and add the new userIds
+            const currentSharedList = examData?.shared_list || [];
+            const updatedSharedList = [...new Set([...currentSharedList, ...userIds])];
+
+            // Update the exam's shared_list
+            const { error: examError } = await supabase
+                .from('exams')
+                .update({ shared_list: updatedSharedList })
+                .eq('id', exam.id);
+
+            if (examError) throw examError;
+
+            // Update all associated lessons' shared_list
+            const { error: lessonsError } = await supabase
+                .from('lessons')
+                .update({ shared_list: updatedSharedList })
+                .eq('exam_id', exam.id);
+
+            if (lessonsError) throw lessonsError;
+
+            setShowShareDialog(false);
+            alert('Exam shared successfully!');
+        } catch (error) {
+            console.error('Error sharing exam:', error);
+            alert('Failed to share exam');
+        } finally {
+            setIsSharing(false);
+        }
+    };
+
     return (
         <DndProvider backend={HTML5Backend}>
             <div className="p-4 md:p-6 mx-auto">
@@ -466,7 +515,16 @@ export default function ExamClient({ initialData }) {
                 </div>
                 <ProfileLink />
                 <div className="mb-6">
-                    <h1 className="text-2xl font-bold mb-2">{exam.title}</h1>
+                    <div className="flex items-center justify-between">
+                        <h1 className="text-2xl font-bold mb-2">{exam.title}</h1>
+                        <button
+                            onClick={handleShareClick}
+                            className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                        >
+                            <MdShare className="mr-1" />
+                            Share
+                        </button>
+                    </div>
                     <div className="flex items-center gap-2">
                         <div className="text-gray-600 flex items-center">
                             <span>Date: </span>
@@ -539,6 +597,13 @@ export default function ExamClient({ initialData }) {
                         );
                     })}
                 </div>
+
+                {/* Share Dialog */}
+                <ShareExamDialog 
+                    examId={exam.id}
+                    isOpen={showShareDialog}
+                    onClose={() => setShowShareDialog(false)}
+                />
             </div>
         </DndProvider>
     );

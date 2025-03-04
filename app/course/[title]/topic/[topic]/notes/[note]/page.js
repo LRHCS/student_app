@@ -61,6 +61,7 @@ export default async function NotePage({ params }) {
             .from('lessons')
             .select('*')
             .eq('id', note)
+            .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}}`)
             .single();
 
         if (lessonError) throw lessonError;

@@ -19,7 +19,8 @@ import {
     MdVideoLibrary,
     MdTextFields,
     MdKeyboardArrowRight,
-    MdEdit
+    MdEdit,
+    MdShare
 } from 'react-icons/md';
 import BlockRenderer from './BlockRenderer';
 import DrawingLayer from './components/DrawingLayer';
@@ -31,6 +32,7 @@ import LoadingCard from '../../../../../../components/LoadingCard';
 import {  RiMindMap,
     MdNotes,
     FaArrowLeftLong} from '../../../../../../config/icons';
+import ShareNoteDialog from '../../../../../../components/ShareNoteDialog';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -503,6 +505,10 @@ export default function NotesClient({ initialData }) {
         }
     };
 
+    const handleShareClick = () => {
+        setShowShareDialog(true);
+    };
+
     useEffect(() => {
         const checkScreenSize = () => {
             setIsSmallScreen(window.innerWidth < 1200);
@@ -537,6 +543,13 @@ export default function NotesClient({ initialData }) {
                             title="Toggle drawing mode"
                         >
                             <MdEdit className="text-xl" />
+                        </button>
+                        <button
+                            onClick={handleShareClick}
+                            className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                        >
+                            <MdShare className="mr-1" />
+                            Share
                         </button>
                     </div>
                 </div>
@@ -690,35 +703,11 @@ export default function NotesClient({ initialData }) {
             )}
 
             {/* Share Dialog */}
-            {showShareDialog && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                    <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
-                        <h3 className="text-lg font-semibold mb-4">Share Note</h3>
-                        <div className="flex items-center gap-2 mb-4">
-                            <input
-                                type="text"
-                                value={shareUrl}
-                                readOnly
-                                className="flex-1 p-2 border rounded"
-                            />
-                            <button
-                                onClick={copyToClipboard}
-                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                            >
-                                Copy
-                            </button>
-                        </div>
-                        <div className="flex justify-end gap-2">
-                            <button
-                                onClick={() => setShowShareDialog(false)}
-                                className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded"
-                            >
-                                Close
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <ShareNoteDialog 
+                lessonId={initialData.lessonId}
+                isOpen={showShareDialog}
+                onClose={() => setShowShareDialog(false)}
+            />
         </div>
     );
 } 

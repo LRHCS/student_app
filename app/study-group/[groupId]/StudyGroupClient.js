@@ -475,9 +475,13 @@ export default function StudyGroupClient({
 
   const shareExam = async (examId) => {
     try {
+      // Fetch exam data with lessons and notes
       const { data: examData, error: examError } = await supabase
         .from('exams')
-        .select('*')
+        .select(`
+          *,
+          lessons(*)
+        `)
         .eq('id', examId)
         .single();
 
@@ -489,17 +493,56 @@ export default function StudyGroupClient({
 
       const examUrl = generateExamUrl(examId);
 
+      // Get current shared_list or initialize empty array
+      const currentSharedList = examData.shared_list || [];
+      
+      // Add current group members to shared list
+      const groupMemberIds = members.map(member => member.uid);
+      const updatedSharedList = [...new Set([...currentSharedList, ...groupMemberIds])];
+
+      // Update exam's shared_list
+      const { error: updateExamError } = await supabase
+        .from('exams')
+        .update({ shared_list: updatedSharedList })
+        .eq('id', examId);
+
+      if (updateExamError) {
+        console.error('Error updating exam shared list:', updateExamError);
+        showAlert('Failed to update exam sharing', 'error');
+        return;
+      }
+
+      // Update shared_list for all associated lessons and notes
+      const allLessons = examData.lessons || [];
+      if (allLessons.length > 0) {
+        const lessonIds = allLessons.map(lesson => lesson.id);
+        
+        // Update lessons shared_list
+        const { error: updateLessonsError } = await supabase
+          .from('lessons')
+          .update({ shared_list: updatedSharedList })
+          .in('id', lessonIds);
+
+        if (updateLessonsError) {
+          console.error('Error updating lessons shared list:', updateLessonsError);
+          showAlert('Failed to update lessons sharing', 'error');
+          return;
+        }
+      }
+
+      // Create a message to notify the group
       const sharedMessage = {
         channel_id: selectedChannel.id,
         group_id: group_id,
         uid: currentUser.id,
         display_name: currentUser.email,
-        message: `Shared exam: ${examData.title}`,
+        message: `Shared exam: ${examData.title}\nURL: ${examUrl}\nLessons: ${examData.lessons?.length || 0}`,
         type: 'shared_exam',
         metadata: {
           examId: examData.id,
           examTitle: examData.title,
-          examUrl: examUrl
+          examUrl: examUrl,
+          lessonCount: examData.lessons?.length || 0
         }
       };
 
@@ -508,12 +551,12 @@ export default function StudyGroupClient({
         .insert([sharedMessage]);
 
       if (sendError) {
-        console.error('Error sharing exam:', sendError);
-        showAlert('Failed to share exam', 'error');
-      } else {
-
-        setMessageText('');
+        console.error('Error sending share message:', sendError);
+        showAlert('Failed to send share notification', 'error');
+        return;
       }
+
+      showAlert('Exam shared successfully', 'success');
     } catch (error) {
       console.error('Error in shareExam:', error);
       showAlert('Failed to share exam', 'error');
@@ -568,16 +611,24 @@ export default function StudyGroupClient({
             }
           }
           break;
+        case 'Escape':
+          e.preventDefault();
+          setShowCommandMenu(false);
+          break;
       }
-    } else if (notesMenu) {
+        return;
+      }
+
+    if (notesMenu) {
       switch (e.key) {
         case 'ArrowUp':
           e.preventDefault();
           if (!shareType) {
             setSelectedNoteIndex(prev => prev > 0 ? 0 : 1);
           } else {
+            const items = shareType === 'note' ? userNotes : userExams;
             setSelectedNoteIndex(prev => 
-              prev > 0 ? prev - 1 : (shareType === 'note' ? userNotes.length - 1 : userExams.length - 1)
+              prev > 0 ? prev - 1 : items.length - 1
             );
           }
           break;
@@ -586,32 +637,43 @@ export default function StudyGroupClient({
           if (!shareType) {
             setSelectedNoteIndex(prev => prev < 1 ? 1 : 0);
           } else {
+            const items = shareType === 'note' ? userNotes : userExams;
             setSelectedNoteIndex(prev => 
-              prev < (shareType === 'note' ? userNotes.length - 1 : userExams.length - 1) ? prev + 1 : 0
+              prev < items.length - 1 ? prev + 1 : 0
             );
           }
           break;
         case 'Enter':
           e.preventDefault();
           if (!shareType) {
-            setShareType(selectedNoteIndex === 0 ? 'note' : 'exam');
+            const type = selectedNoteIndex === 0 ? 'note' : 'exam';
+            setShareType(type);
             setSelectedNoteIndex(0);
-          } else if ((shareType === 'note' ? userNotes : userExams).length > 0) {
-            const selectedItem = (shareType === 'note' ? userNotes : userExams)[selectedNoteIndex];
-            shareType === 'note' ? shareNote(selectedItem.id) : shareExam(selectedItem.id);
-            setNotesMenu(false);
-            setShareType(null);
+            setMessageText(`/share ${type} `);
+          } else {
+            const items = shareType === 'note' ? userNotes : userExams;
+            if (items.length > 0) {
+              const selectedItem = items[selectedNoteIndex];
+              shareType === 'note' ? shareNote(selectedItem.id) : shareExam(selectedItem.id);
+              setNotesMenu(false);
+              setShareType(null);
+              setMessageText('');
+            }
           }
           break;
         case 'Escape':
+          e.preventDefault();
           if (shareType) {
             setShareType(null);
             setSelectedNoteIndex(0);
+            setMessageText('/share ');
           } else {
             setNotesMenu(false);
+            setMessageText('');
           }
           break;
       }
+      return;
     }
   };
 
@@ -627,8 +689,8 @@ export default function StudyGroupClient({
       const args = parts.slice(1);
       
       await handleCommand(command, args);
-      return;
-    }
+          return;
+        }
 
     const messageData = {
       channel_id: selectedChannel.id,
@@ -1196,6 +1258,11 @@ export default function StudyGroupClient({
                     </Link>
                   ) : null}
                 </div>
+                {message.metadata.lessonCount > 0 && (
+                  <p className="text-sm text-gray-600 mt-1">
+                    Includes {message.metadata.lessonCount} lesson{message.metadata.lessonCount !== 1 ? 's' : ''}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="mt-1 text-sm text-gray-900">
@@ -1961,6 +2028,71 @@ export default function StudyGroupClient({
                           <span>{member.full_name}</span>
                         </button>
                       ))}
+                    </div>
+                  )}
+                  {notesMenu && (
+                    <div className="absolute bottom-full left-0 w-full bg-white border rounded-lg shadow-lg mb-1 max-h-48 overflow-y-auto">
+                      {!shareType ? (
+                        <>
+                          <div className="px-4 py-2 bg-gray-100 font-medium">
+                            Select Type to Share
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareType('note');
+                              setSelectedNoteIndex(0);
+                              setMessageText('/share note ');
+                            }}
+                            className={`w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2 ${
+                              selectedNoteIndex === 0 ? 'bg-blue-50' : ''
+                            }`}
+                          >
+                            <span>Note</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareType('exam');
+                              setSelectedNoteIndex(0);
+                              setMessageText('/share exam ');
+                            }}
+                            className={`w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2 ${
+                              selectedNoteIndex === 1 ? 'bg-blue-50' : ''
+                            }`}
+                          >
+                            <span>Exam</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="px-4 py-2 bg-gray-100 font-medium">
+                            Select {shareType === 'note' ? 'Note' : 'Exam'} to Share
+                          </div>
+                          {(shareType === 'note' ? userNotes : userExams).map((item, index) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                shareType === 'note' ? shareNote(item.id) : shareExam(item.id);
+                                setNotesMenu(false);
+                                setShareType(null);
+                                setMessageText('');
+                              }}
+                              className={`w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2 ${
+                                selectedNoteIndex === index ? 'bg-blue-50' : ''
+                              }`}
+                            >
+                              <span>{item.title}</span>
+                            </button>
+                          ))}
+                          {(shareType === 'note' ? userNotes : userExams).length === 0 && (
+                            <div className="px-4 py-2 text-gray-500 italic">
+                              No {shareType === 'note' ? 'notes' : 'exams'} available
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

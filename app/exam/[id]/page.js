@@ -31,9 +31,9 @@ export default async function ExamPage({ params }) {
         // Fetch exam details
         const { data: examData, error: examError } = await supabase
             .from("exams")
-            .select("id, title, date")
+            .select("id, title, date, shared_list")
             .eq("id", id)
-            .eq("uid", session.user.id)
+            .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}}`)
             .single();
 
         if (examError) throw examError;
@@ -67,9 +67,9 @@ export default async function ExamPage({ params }) {
         // Fetch lessons for all related topics
         const { data: lessonsData, error: lessonsError } = await supabase
             .from("lessons")
-            .select("id, title, content, status, topic_id")
+            .select("id, title, content, status, topic_id, shared_list")
             .in("topic_id", topicIds)
-            .eq("uid", session.user.id);
+            .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}},exam_id.eq.${id}`);
 
         if (lessonsError) throw lessonsError;
 

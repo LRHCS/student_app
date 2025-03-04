@@ -61,6 +61,11 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [isInvitingMembers, setIsInvitingMembers] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
     const [selectedGroupForInvite, setSelectedGroupForInvite] = useState(null);
+    const [hiddenCalendarExams, setHiddenCalendarExams] = useState(new Set());
+    const [sharedExams, setSharedExams] = useState([]);
+    const [sharedLessons, setSharedLessons] = useState([]);
+    const [showSharedExams, setShowSharedExams] = useState(false);
+    const [showSharedLessons, setShowSharedLessons] = useState(false);
 
     const router = useRouter();
 
@@ -183,6 +188,65 @@ export default function DashboardClient({ initialData, calendarData }) {
 
         registerUserProfile();
     }, [user]);
+
+    // Add effect to fetch shared items
+    useEffect(() => {
+        const fetchSharedItems = async () => {
+            if (!user?.id) return;
+
+            try {
+                // Fetch shared exams with regular joins
+                const { data: sharedExamsData, error: examsError } = await supabase
+                    .from('exams')
+                    .select(`
+                        *,
+                        exam_topics (
+                            topics (
+                                id,
+                                title,
+                                courses (
+                                    id,
+                                    title
+                                )
+                            )
+                        )
+                    `)
+                    .neq('uid', user.id)
+                    .contains('shared_list', [user.id]);
+
+                if (examsError) throw examsError;
+
+                // Fetch shared lessons with regular joins
+                const { data: sharedLessonsData, error: lessonsError } = await supabase
+                    .from('lessons')
+                    .select(`
+                        *,
+                        topics (
+                            id,
+                            title,
+                            courses (
+                                id,
+                                title
+                            )
+                        )
+                    `)
+                    .neq('uid', user.id)
+                    .contains('shared_list', [user.id]);
+
+                if (lessonsError) throw lessonsError;
+
+                console.log('Shared Exams Data:', sharedExamsData);
+                console.log('Shared Lessons Data:', sharedLessonsData);
+
+                setSharedExams(sharedExamsData || []);
+                setSharedLessons(sharedLessonsData || []);
+            } catch (error) {
+                console.error('Error fetching shared items:', error);
+            }
+        };
+
+        fetchSharedItems();
+    }, [user?.id]);
 
     if (error) {
         return (
@@ -531,6 +595,19 @@ export default function DashboardClient({ initialData, calendarData }) {
         }
     };
 
+    // Add function to toggle exam visibility in calendar
+    const toggleExamCalendarVisibility = (examId) => {
+        setHiddenCalendarExams(prev => {
+            const newSet = new Set(prev);
+            if (newSet.has(examId)) {
+                newSet.delete(examId);
+            } else {
+                newSet.add(examId);
+            }
+            return newSet;
+        });
+    };
+
     return (
         <div className="p-4 relative">
             <div className="flex items-center justify-between">
@@ -744,12 +821,141 @@ export default function DashboardClient({ initialData, calendarData }) {
                 )}
             </div>
 
-            <ProfileLink avatarUrl={currentAvatar} />
+            {/* New Shared Items Section */}
+            <div className="mt-8">
+                <h2 className="text-3xl font-bold m-4 mb-6">Shared with me</h2>
+                
+                {/* Shared Exams */}
+                <div className="mb-4">
+                    <button 
+                        onClick={() => setShowSharedExams(!showSharedExams)}
+                        className="w-full flex items-center justify-between p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200"
+                    >
+                        <div className="flex items-center gap-2">
+                            <h3 className="text-xl font-semibold text-gray-700">Exams</h3>
+                            {sharedExams.length > 0 && (
+                                <span className="px-2 py-1 bg-blue-100 text-blue-600 text-sm rounded-full">
+                                    {sharedExams.length}
+                                </span>
+                            )}
+                        </div>
+                        <svg 
+                            className={`w-6 h-6 transform transition-transform ${showSharedExams ? 'rotate-180' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    
+                    {showSharedExams && (
+                        <div className="mt-4 flex flex-wrap gap-4">
+                            {sharedExams.length > 0 ? (
+                                sharedExams.map((exam) => {
+                                    console.log('Rendering exam:', exam);
+                                    
+                                    const examTopic = exam.exam_topics?.[0]?.topics;
+                                    const topicName = examTopic?.title;
+                                    
+                                    return (
+                                        <Card key={exam.id} className="p-4 hover:shadow-lg transition-all duration-200 min-w-[300px]">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <Link href={`/exam/${exam.id}`} className="text-lg font-semibold hover:text-blue-600 transition-colors">
+                                                    {exam.title}
+                                                </Link>
+                                                <button
+                                                    onClick={() => toggleExamCalendarVisibility(exam.id)}
+                                                    className={`text-sm px-2 py-1 rounded-md transition-colors ${
+                                                        hiddenCalendarExams.has(exam.id)
+                                                            ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                                            : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                                    }`}
+                                                >
+                                                    {hiddenCalendarExams.has(exam.id) ? 'Show in Calendar' : 'Hide from Calendar'}
+                                                </button>
+                                            </div>
+                                            <p className="text-sm text-gray-600 mb-2">
+                                                {exam.date ? formatDate(exam.date) : 'No date set'}
+                                            </p>
+                                            <p className="text-sm text-gray-500">
+                                                {topicName && ` ${topicName}`}
+                                            </p>
+                                        </Card>
+                                    );
+                                })
+                            ) : (
+                                <p className="text-gray-500 w-full text-center py-4">No shared exams</p>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                {/* Shared Lessons */}
+                <div className="mb-4">
+                    <button 
+                        onClick={() => setShowSharedLessons(!showSharedLessons)}
+                        className="w-full flex items-center justify-between p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200"
+                    >
+                        <div className="flex items-center gap-2">
+                            <h3 className="text-xl font-semibold text-gray-700">Lessons</h3>
+                            {sharedLessons.length > 0 && (
+                                <span className="px-2 py-1 bg-blue-100 text-blue-600 text-sm rounded-full">
+                                    {sharedLessons.length}
+                                </span>
+                            )}
+                        </div>
+                        <svg 
+                            className={`w-6 h-6 transform transition-transform ${showSharedLessons ? 'rotate-180' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    
+                    {showSharedLessons && (
+                        <div className="mt-4 flex flex-wrap gap-4">
+                            {sharedLessons.length > 0 ? (
+                                sharedLessons.map((lesson) => {
+                                    console.log('Rendering lesson:', lesson);
+                                    
+                                    const topicName = lesson.topics?.title;
+                                    const courseName = lesson.topics?.courses?.title;
+                                    const encodedTopicName = encodeURIComponent(topicName || '');
+                                    const encodedCourseName = encodeURIComponent(courseName || '');
+
+                                    
+                                    return (
+                                        <Card key={lesson.id} className="p-4 hover:shadow-lg transition-all duration-200 min-w-[300px]">
+                                            <Link
+                                                href={`/course/${encodedCourseName}/topic/${encodedTopicName}/notes/${lesson.id}`}
+                                                className="text-lg font-semibold hover:text-blue-600 transition-colors"
+                                            >
+                                                {lesson.title}
+                                            </Link>
+                                            <p className="text-sm text-gray-500 mt-2">
+                                                {courseName && `${courseName} - `}{topicName}
+                                            </p>
+                                        </Card>
+                                    );
+                                })
+                            ) : (
+                                <p className="text-gray-500 w-full text-center py-4">No shared lessons</p>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <ProfileLink avatarUrl={currentAvatar} />   
             <div className="calendar-container">
                 <CalendarWrapper 
                     calendarData={{
                         ...calendarData,
-                        assignments: assignments // Use assignments from initialData state
+                        assignments: assignments,
+                        exams: [...exams, ...sharedExams.filter(exam => !hiddenCalendarExams.has(exam.id))]
                     }} 
                 />
             </div>
