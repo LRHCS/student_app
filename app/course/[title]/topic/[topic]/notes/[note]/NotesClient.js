@@ -641,19 +641,7 @@ export default function NotesClient({ initialData }) {
                     </div>
                 </div>
                 
-                {/* Title input with collaboration tracking */}
-                <div className="px-4 py-2 border-b border-gray-300 bg-transparent">
-                    <input
-                        ref={titleInputRef}
-                        type="text"
-                        value={title}
-                        onChange={handleTitleChange}
-                        className="text-2xl font-bold border-none outline-none w-full bg-transparent"
-                        placeholder="Untitled"
-                        data-block-id={`note-title-${initialData.lessonId}`}
-                        onFocus={handleTitleFocus}
-                    />
-                </div>
+
             </div>
 
             {/* Main Content Area */}

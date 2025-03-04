@@ -85,55 +85,51 @@ export default function PracticeQuestionsList({ examId }) {
     return (
         <div className="mb-6 bg-white rounded-lg shadow-md">
             <div 
-                className="flex items-center justify-between px-4 py-3 bg-gray-100 rounded-t-lg"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-3 sm:px-4 py-3 bg-gray-100 rounded-t-lg gap-2"
             >
                 <div 
-                    className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded"
+                    className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded w-full sm:w-auto"
                     onClick={() => setIsExpanded(!isExpanded)}
                 >
                     {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
                     <span className="font-medium">Practice Questions</span>
-                </div>
-                <div className="flex items-center gap-3">
-                    <span className="text-gray-500 text-sm">
+                    <span className="text-gray-500 text-sm ml-2">
                         {loading ? ("Loading...") : 
                          `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
                     </span>
-                    <div className="flex gap-2">
-                        {examId && (
-                            <>
-                                <Link
-                                    href={`/flashcards?topic_id=${examId}&mode=normal`}
-                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                        hover:bg-gray-50 transition-colors duration-200"
-                                >
-                                    Flashcards
-                                </Link>
-                                <Link
-                                    href={`/flashcards?topic_id=${examId}&mode=learning`}
-                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                        hover:bg-gray-50 transition-colors duration-200 relative"
-                                >
-                                    Learning Mode
-                                    <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                        {dueCardsCount}
-                                    </span>
-                                </Link>
-                                <Link
-                                    href={`/flashcards?topic_id=${examId}&mode=test`}
-                                    className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                        hover:bg-gray-50 transition-colors duration-200"
-                                >
-                                    Test Mode
-                                </Link>
-                            </>
-                        )}
-                    </div>
                 </div>
+                {examId && (
+                    <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
+                        <Link
+                            href={`/flashcards?topic_id=${examId}&mode=normal`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                        >
+                            Flashcards
+                        </Link>
+                        <Link
+                            href={`/flashcards?topic_id=${examId}&mode=learning`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
+                        >
+                            Learning Mode
+                            <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                {dueCardsCount}
+                            </span>
+                        </Link>
+                        <Link
+                            href={`/flashcards?topic_id=${examId}&mode=test`}
+                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                        >
+                            Test Mode
+                        </Link>
+                    </div>
+                )}
             </div>
 
             {isExpanded && (
-                <div className="p-4 space-y-4 max-h-[60vh] md:max-h-[40vh] overflow-y-auto">
+                <div className="p-3 sm:p-4 space-y-4 max-h-[70vh] sm:max-h-[60vh] md:max-h-[40vh] overflow-y-auto">
                     {loading ? (
                         <div className="text-gray-500 text-center py-4">
                             Loading questions...
@@ -144,11 +140,11 @@ export default function PracticeQuestionsList({ examId }) {
                         </div>
                     ) : questions.length > 0 ? (
                         questions.map((q) => (
-                            <div key={q.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow duration-200">
-                                <div className="text-sm text-gray-500 mb-2">
+                            <div key={q.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
+                                <div className="text-xs sm:text-sm text-gray-500 mb-2">
                                     From: {q.lessonTitle}
                                 </div>
-                                <div className="font-medium mb-2">{q.question}</div>
+                                <div className="font-medium mb-2 text-sm sm:text-base">{q.question}</div>
                                 <div 
                                     className="cursor-pointer text-gray-600 hover:text-gray-900"
                                     onClick={() => setExpandedAnswers(prev => ({ 
@@ -164,7 +160,7 @@ export default function PracticeQuestionsList({ examId }) {
                                         <span className="text-sm">Answer</span>
                                     </div>
                                     {expandedAnswers[q.id] && (
-                                        <p className="mt-2 pl-5 text-gray-700 whitespace-pre-wrap">
+                                        <p className="mt-2 pl-3 sm:pl-5 text-sm sm:text-base text-gray-700 whitespace-pre-wrap">
                                             {q.answer}
                                         </p>
                                     )}

@@ -671,11 +671,11 @@ export default function CourseClient({ initialData }) {
                                             <p className="text-sm text-gray-600">
                                                 Due: {formatDaysUntil(getDaysUntil(exam.date))}
                                             </p>
-                                            <div className="flex flex-wrap gap-2 mt-2">
+                                            <div className="flex flex-col sm:flex-row flex-wrap gap-2 mt-2">
                                                 {getExamTopics(exam.id).map(topic => (
                                                     <span 
                                                         key={topic.id}
-                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full flex items-center gap-1 group"
+                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full flex items-center  group"
                                                     >
                                                         {topic.title}
                                                         <button 
