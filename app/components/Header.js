@@ -266,7 +266,7 @@ const Header = () => {
               {/* Dropdown arrow */}
               <button 
                 onClick={toggleDropdown}
-                className="mt-1  transition-colors"
+                className="mt-1 ml-2 transition-colors"
                 aria-label="Show shared items"
               >
                 <svg 

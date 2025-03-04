@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
-import { Card } from './ui';
-import { FaCalendarCheck, FaCalendarTimes } from 'react-icons/fa';
+import { FaCalendarCheck, FaCalendarTimes, FaTimes, FaChevronLeft, FaBook, FaCalendarAlt } from 'react-icons/fa';
 
 export default function SharedItemsMenu({ users, currentUserId, onClose }) {
   const [selectedUser, setSelectedUser] = useState(null);
@@ -109,149 +108,197 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
     });
   };
 
+  // Prevent clicks inside the modal from closing it
+  const handleModalClick = (e) => {
+    e.stopPropagation();
+  };
+
   return (
-    <div className="max-h-96 overflow-y-auto">
-      {selectedUser ? (
-        <div>
-          {/* Back button and user info */}
-          <div className="px-4 py-2 border-b border-gray-200 flex items-center gap-2">
-            <button 
-              onClick={handleBackClick}
-              className="p-1 rounded-full hover:bg-gray-100 transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
+    // Modal overlay
+    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      {/* Modal container */}
+      <div 
+        className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col"
+        onClick={handleModalClick}
+      >
+        {/* Modal header */}
+        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+          {selectedUser ? (
             <div className="flex items-center gap-2">
-              <div className="relative h-6 w-6">
-                <Image 
-                  src={selectedUser.avatar || '/default-avatar.png'} 
-                  alt={selectedUser.display_name || 'User'} 
-                  className="rounded-full"
-                  fill={true}
-                />
+              <button 
+                onClick={handleBackClick}
+                className="p-1 rounded-full hover:bg-white/20 transition-colors"
+                aria-label="Back"
+              >
+                <FaChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-2">
+                <div className="relative h-8 w-8">
+                  <Image 
+                    src={selectedUser.avatar || '/default-avatar.png'} 
+                    alt={selectedUser.display_name || 'User'} 
+                    className="rounded-full border-2 border-white"
+                    fill={true}
+                  />
+                </div>
+                <span className="font-medium">{selectedUser.display_name}</span>
               </div>
-              <span className="font-medium text-sm">{selectedUser.display_name}</span>
             </div>
-          </div>
+          ) : (
+            <h2 className="text-lg font-semibold">Shared Items</h2>
+          )}
           
-          {/* Shared items */}
-          <div className="p-2">
-            {loading ? (
-              <div className="p-4 text-center">
-                <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
-              </div>
-            ) : (
-              <>
-                {/* Shared Exams */}
-                {sharedItems.exams.length > 0 && (
-                  <div className="mb-3">
-                    <h4 className="text-sm font-medium text-gray-600 mb-2 px-2">Exams</h4>
-                    <div className="space-y-2">
-                      {sharedItems.exams.map(exam => {
-                        const topic = exam.exam_topics?.[0]?.topics;
-                        const course = topic?.courses;
-                        
-                        return (
-                          <div key={exam.id} className="p-2 rounded-md hover:bg-gray-50 transition-colors">
-                            <div className="flex justify-between items-start mb-1">
+          <button 
+            onClick={onClose}
+            className="p-1 rounded-full hover:bg-white/20 transition-colors"
+            aria-label="Close"
+          >
+            <FaTimes className="w-5 h-5" />
+          </button>
+        </div>
+        
+        {/* Modal content */}
+        <div className="flex-1 overflow-y-auto">
+          {selectedUser ? (
+            <div className="p-4">
+              {loading ? (
+                <div className="flex justify-center items-center h-40">
+                  <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-500 border-r-transparent"></div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Lessons Column */}
+                  <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+                    <div className="bg-blue-50 px-4 py-3 border-b border-gray-200">
+                      <div className="flex items-center gap-2">
+                        <FaBook className="text-blue-600" />
+                        <h3 className="font-medium text-blue-600">Lessons</h3>
+                      </div>
+                    </div>
+                    <div className="p-3 max-h-[60vh] overflow-y-auto">
+                      {sharedItems.lessons.length > 0 ? (
+                        <div className="space-y-2">
+                          {sharedItems.lessons.map(lesson => {
+                            const topicName = lesson.topics?.title;
+                            const courseName = lesson.topics?.courses?.title;
+                            const encodedTopicName = encodeURIComponent(topicName || '');
+                            const encodedCourseName = encodeURIComponent(courseName || '');
+                            
+                            return (
                               <Link 
-                                href={`/exam/${exam.id}`}
+                                key={lesson.id} 
+                                href={`/course/${encodedCourseName}/topic/${encodedTopicName}/notes/${lesson.id}`}
                                 onClick={onClose}
-                                className="font-medium text-gray-800 hover:text-blue-600 transition-colors"
+                                className="block p-3 rounded-md hover:bg-blue-50 transition-colors border border-gray-100 hover:border-blue-200"
                               >
-                                {exam.title}
+                                <div className="font-medium text-gray-800">{lesson.title}</div>
+                                <div className="text-xs text-gray-500 mt-1">
+                                  {courseName && `${courseName} - `}{topicName}
+                                </div>
                               </Link>
-                              <button
-                                onClick={() => toggleExamCalendarVisibility(exam.id)}
-                                className={`text-xs px-2 py-1 rounded-md transition-colors ${
-                                  hiddenCalendarExams.has(exam.id)
-                                    ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                                }`}
-                              >
-                                {hiddenCalendarExams.has(exam.id) ? <FaCalendarCheck /> : <FaCalendarTimes />
-                                }
-                              </button>
-                            </div>
-                            <p className="text-xs text-gray-600 mb-1">
-                              {exam.date ? new Date(exam.date).toLocaleDateString() : 'No date set'}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {course?.title && topic?.title ? 
-                                `${course.title} - ${topic.title}` : 
-                                (topic?.title || 'Unknown Topic')}
-                            </p>
-                          </div>
-                        );
-                      })}
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 p-6">
+                          No shared lessons from this user
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
-                
-                {/* Shared Lessons */}
-                {sharedItems.lessons.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-gray-600 mb-2 px-2">Lessons</h4>
-                    <div className="space-y-2">
-                      {sharedItems.lessons.map(lesson => {
-                        const topicName = lesson.topics?.title;
-                        const courseName = lesson.topics?.courses?.title;
-                        const encodedTopicName = encodeURIComponent(topicName || '');
-                        const encodedCourseName = encodeURIComponent(courseName || '');
-                        
-                        return (
-                          <Link 
-                            key={lesson.id} 
-                            href={`/course/${encodedCourseName}/topic/${encodedTopicName}/notes/${lesson.id}`}
-                            onClick={onClose}
-                            className="block p-2 rounded-md hover:bg-gray-50 transition-colors"
-                          >
-                            <div className="font-medium text-gray-800">{lesson.title}</div>
-                            <div className="text-xs text-gray-500">
-                              {courseName && `${courseName} - `}{topicName}
-                            </div>
-                          </Link>
-                        );
-                      })}
+                  
+                  {/* Exams Column */}
+                  <div className="bg-white bg-opacity-50 rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+                    <div className="bg-indigo-50 px-4 py-3 border-b border-gray-200">
+                      <div className="flex items-center gap-2">
+                        <FaCalendarAlt className="text-indigo-600" />
+                        <h3 className="font-medium text-indigo-600">Exams</h3>
+                      </div>
+                    </div>
+                    <div className="p-3 max-h-[60vh] overflow-y-auto">
+                      {sharedItems.exams.length > 0 ? (
+                        <div className="space-y-2 bg-white bg-opacity-50">
+                          {sharedItems.exams.map(exam => {
+                            const topic = exam.exam_topics?.[0]?.topics;
+                            const course = topic?.courses;
+                            
+                            return (
+                              <div key={exam.id} className="p-3 rounded-md border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50 transition-colors">
+                                <div className="flex justify-between items-start mb-1">
+                                  <Link 
+                                    href={`/exam/${exam.id}`}
+                                    onClick={onClose}
+                                    className="font-medium text-gray-800 hover:text-indigo-600 transition-colors"
+                                  >
+                                    {exam.title}
+                                  </Link>
+                                  <button
+                                    onClick={() => toggleExamCalendarVisibility(exam.id)}
+                                    className={`text-sm p-1.5 rounded-md transition-colors ${
+                                      hiddenCalendarExams.has(exam.id)
+                                        ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                        : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'
+                                    }`}
+                                    title={hiddenCalendarExams.has(exam.id) ? "Show in calendar" : "Hide from calendar"}
+                                  >
+                                    {hiddenCalendarExams.has(exam.id) ? <FaCalendarTimes /> : <FaCalendarCheck />}
+                                  </button>
+                                </div>
+                                <p className="text-xs text-gray-600 mb-1">
+                                  {exam.date ? new Date(exam.date).toLocaleDateString() : 'No date set'}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  {course?.title && topic?.title ? 
+                                    `${course.title} - ${topic.title}` : 
+                                    (topic?.title || 'Unknown Topic')}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 p-6">
+                          No shared exams from this user
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
-                
-                {sharedItems.exams.length === 0 && sharedItems.lessons.length === 0 && (
-                  <div className="text-center text-gray-500 p-4">
-                    No shared items from this user
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {users.map(user => (
-            <button
-              key={user.id}
-              onClick={() => handleUserClick(user)}
-              className="w-full flex items-center gap-2 p-2 hover:bg-gray-50 transition-colors rounded-md"
-            >
-              <div className="relative h-8 w-8 flex-shrink-0">
-                <Image 
-                  src={user.avatar || '/default-avatar.png'} 
-                  alt={user.display_name || 'User'} 
-                  className="rounded-full"
-                  fill={true}
-                />
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-4">
+              <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
+                <div className="px-4 py-3 border-b border-gray-200 bg-white bg-opacity-50">
+                  <h3 className="font-medium ">Select a User</h3>
+                </div>
+                <div className="p-2 max-h-[60vh] overflow-y-auto">
+                  {users.map(user => (
+                    <button
+                      key={user.id}
+                      onClick={() => handleUserClick(user)}
+                      className="w-full flex items-center gap-3 p-3 hover:bg-gray-50 transition-colors rounded-md"
+                    >
+                      <div className="relative h-10 w-10 flex-shrink-0">
+                        <Image 
+                          src={user.avatar || '/default-avatar.png'} 
+                          alt={user.display_name || 'User'} 
+                          className="rounded-full border border-gray-200"
+                          fill={true}
+                        />
+                      </div>
+                      <div className="text-left overflow-hidden">
+                        <div className="font-medium text-gray-800 truncate">{user.display_name}</div>
+                        <div className="text-xs text-gray-500 truncate">{user.email}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="text-left overflow-hidden">
-                <div className="font-medium text-gray-700 truncate">{user.display_name}</div>
-                <div className="text-xs text-gray-500 truncate">{user.email}</div>
-              </div>
-            </button>
-          ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 } 
