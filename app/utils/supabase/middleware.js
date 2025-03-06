@@ -37,16 +37,26 @@ export async function updateSession(request) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  console.log(user)
+  // Get the pathname from the request URL
+  const pathname = request.nextUrl.pathname
 
-  if (
-    !user &&
-    !request.nextUrl.pathname.startsWith('/login') &&
-    !request.nextUrl.pathname.startsWith('/auth')
-  ) {
-    // no user, potentially respond by redirecting the user to the login page
+  // List of public routes that don't require authentication
+  const isPublicRoute = pathname.startsWith('/login') || 
+                       pathname.startsWith('/auth') || 
+                       pathname === '/'
+
+  if (!user && !isPublicRoute) {
+    // Redirect to login for non-public routes when there's no user
     const url = request.nextUrl.clone()
-    url.pathname = '/login'
+    url.pathname = '/'
+    return NextResponse.redirect(url)
+  }
+
+  if (user && pathname === '/') {
+    // If user is authenticated and trying to access the root/login page,
+    // redirect them to dashboard
+    const url = request.nextUrl.clone()
+    url.pathname = '/dashboard'
     return NextResponse.redirect(url)
   }
 

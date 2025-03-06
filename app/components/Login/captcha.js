@@ -40,5 +40,5 @@ export default function Captcha({ setCaptchaToken }) {
     }
   }, [setCaptchaToken])
 
-  return <div ref={captchaRef} className="mt-4" />
+  return <div ref={captchaRef} className="mt-4 flex justify-center" />
 }

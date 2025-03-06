@@ -1306,8 +1306,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             {/* Choice Modal: Ask user whether to add Exam or Assignment */}
             {isChoosingModal && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-                    <div className="bg-white p-4 rounded shadow-md w-80">
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 ">
+                    <div className="bg-white p-4 rounded shadow-md w-80 backdrop-blur-sm">
                         <h3 className="text-xl mb-4">What would you like to add?</h3>
                         <div className="flex justify-around">
                             <button onClick={() => chooseItemType("exam")} className="px-4 py-2 border rounded" title="Add Exam">

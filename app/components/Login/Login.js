@@ -269,7 +269,7 @@ export default function Login() {
               />
             </div>
           </div>
-          <Captcha setCaptchaToken={setCaptchaToken} />
+          <Captcha setCaptchaToken={setCaptchaToken} className="flex justify-center items-center w-full"/>
 
           <div>
             <button
