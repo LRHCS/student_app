@@ -738,7 +738,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDragOver={handleDragOver}
                             onDrop={(e) => handleDrop(e, prevMonthDate)}
                             onClick={() => {
-                                const isMobile = window.innerWidth < 1020;
+                                const isMobile = window.innerWidth < 1024;
                                 handleDayClick(prevMonthDate, dayExams, isMobile);
                             }}
                             className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
@@ -761,7 +761,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </span>
                                 
                                 {/* Content for mobile and medium screens */}
-                                <div className="xl:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
+                                <div className="lg:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
                                     {dayExams.length > 0 && (
                                         <div className="w-3 h-3 rounded-full bg-blue-400" 
                                              title={`${dayExams.length} exam${dayExams.length > 1 ? 's' : ''}`} />
@@ -776,7 +776,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </div>
 
                                 {/* Full content for larger screens */}
-                                <div className="hidden xl:block w-full ">
+                                <div className="hidden lg:block w-full ">
                                     {dayExams.map((item) => (
                                         <div 
                                             key={`exam-${item.id}`}
@@ -928,7 +928,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDragOver={handleDragOver}
                             onDrop={(e) => handleDrop(e, date)}
                             onClick={() => {
-                                const isMobile = window.innerWidth < 1020;
+                                const isMobile = window.innerWidth < 1024;
                                 handleDayClick(date, dayExams, isMobile);
                             }}
                             className={`border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2
@@ -953,7 +953,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </span>
                                 
                                 {/* Content for mobile and medium screens */}
-                                <div className="xl:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
+                                <div className="lg:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
                                     {dayExams.length > 0 && (
                                         <div className="w-3 h-3 rounded-full bg-blue-400" 
                                              title={`${dayExams.length} exam${dayExams.length > 1 ? 's' : ''}`} />
@@ -968,7 +968,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </div>
 
                                 {/* Full content for larger screens */}
-                                <div className="hidden xl:block w-full">
+                                <div className="hidden lg:block w-full">
                                     {dayExams.map((item) => (
                                         <div 
                                             key={`exam-${item.id}`}
@@ -1119,7 +1119,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDragOver={handleDragOver}
                             onDrop={(e) => handleDrop(e, nextMonthDate)}
                             onClick={() => {
-                                const isMobile = window.innerWidth < 1020;
+                                const isMobile = window.innerWidth < 1024;
                                 handleDayClick(nextMonthDate, dayExams, isMobile);
                             }}
                             className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
@@ -1142,7 +1142,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </span>
                                 
                                 {/* Content for mobile and medium screens */}
-                                <div className="xl:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
+                                <div className="lg:hidden mt-1 flex flex-wrap gap-1 justify-center rounded-lg p-2">
                                     {dayExams.length > 0 && (
                                         <div className="w-3 h-3 rounded-full bg-blue-400" 
                                              title={`${dayExams.length} exam${dayExams.length > 1 ? 's' : ''}`} />
@@ -1157,7 +1157,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 </div>
 
                                 {/* Full content for larger screens */}
-                                <div className="hidden xl:block w-full">
+                                <div className="hidden lg:block w-full">
                                     {dayExams.map((item) => (
                                         <div 
                                             key={`exam-${item.id}`}
@@ -1293,7 +1293,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             </div>
 
             {/* Mobile view modal */}
-            {selectedDate && window.innerWidth < 1020 && (
+            {selectedDate && window.innerWidth < 1024 && (
                 <DayContentModal
                     date={selectedDate}
                     exams={exams.filter(item => item.date.startsWith(selectedDate))}
