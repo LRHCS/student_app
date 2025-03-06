@@ -215,15 +215,19 @@ function NoteFooter({ lessonId, title, canEdit = true }) {
   }, []);
 
   return (
-    <div className="note-footer flex-shrink-0 sticky bottom-0 bg-white z-100">
+    <div className="note-footer flex-shrink-0 sticky bottom-0 bg-white z-100 max-h-[90vh] flex flex-col">
       {!canEdit && (
         <div className="bg-gray-100 text-gray-600 text-sm px-4 py-1 text-center border-t border-gray-200">
           View-only mode. You don't have permission to edit this note.
         </div>
       )}
-      <AudioNotes lessonId={lessonId} canEdit={canEdit} />
-      <NoteSummary lessonId={lessonId} title={title} canEdit={canEdit} />
-      <PracticeQuestion lessonId={lessonId} title={title} canEdit={canEdit} ref={practiceRef} />
+      <div className="flex-shrink-0">
+        <AudioNotes lessonId={lessonId} canEdit={canEdit} />
+        <NoteSummary lessonId={lessonId} title={title} canEdit={canEdit} />
+      </div>
+      <div className="flex-1 overflow-auto">
+        <PracticeQuestion lessonId={lessonId} title={title} canEdit={canEdit} ref={practiceRef} />
+      </div>
     </div>
   );
 }

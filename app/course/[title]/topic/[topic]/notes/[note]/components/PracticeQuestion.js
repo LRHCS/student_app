@@ -459,9 +459,9 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   };
 
   return (
-    <div className="bg-white border-t border-gray-500 shadow-lg" ref={ref}>
+    <div className="bg-white border-t border-gray-500 shadow-lg h-full" ref={ref}>
       <div 
-        className="flex items-center justify-between px-4 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200"
+        className="flex items-center justify-between px-4 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 sticky top-0 z-10"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <div className="flex items-center gap-2">
@@ -474,20 +474,20 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       </div>
 
       {isExpanded && (
-        <div className="relative bg-neutral-900 min-h-screen p-4 text-white">
+        <div className="relative p-4 text-white">
           {/* Mode Selector Links */}
           <div className="flex space-x-4 mb-4">
           {canEdit && (
-            <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+            <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
                 Flashcards
               </Link>
             )}
             {canEdit && (
               <>
-                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
                   Learning Mode
                 </Link>
-                <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black"> 
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
                   Test Mode
                 </Link>
               </>
@@ -604,7 +604,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
           {showAddModal && (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
               <div className="bg-white rounded-lg p-6 w-full max-w-lg">
-                <h2 className="text-xl font-semibold mb-4">Add New Question</h2>
+                <h2 className="text-xl font-semibold mb-4 text-black">Add New Question</h2>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Question</label>
@@ -613,18 +613,18 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                       value={newQuestion.question}
                       onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
                       placeholder="Write your question here..."
-                      className="w-full border rounded p-2"
+                      className="w-full border rounded p-2 text-black"
                       rows="3"
                       autoFocus
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Answer</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1 text-black">Answer</label>
                     <textarea
                       value={newQuestion.answer}
                       onChange={(e) => setNewQuestion(prev => ({ ...prev, answer: e.target.value }))}
                       placeholder="Write your answer here..."
-                      className="w-full border rounded p-2"
+                      className="w-full border rounded p-2 text-black" 
                       rows="4"
                     />
                   </div>
