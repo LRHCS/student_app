@@ -20,7 +20,12 @@ import {
     MdTextFields,
     MdKeyboardArrowRight,
     MdEdit,
-    MdShare
+    MdShare,
+    MdFileDownload,
+    MdPictureAsPdf,
+    MdImage as MdImageIcon,
+    MdCode as MdMarkdown,
+    MdArticle
 } from 'react-icons/md';
 import BlockRenderer from './BlockRenderer';
 import DrawingLayer from './components/DrawingLayer';
@@ -35,6 +40,8 @@ import {  RiMindMap,
 import ShareNoteDialog from '../../../../../../components/ShareNoteDialog';
 import { useUser } from '../../../../../../contexts/UserContext';
 import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -99,6 +106,12 @@ export default function NotesClient({ initialData }) {
     const { user } = useUser();
     const [permissions, setPermissions] = useState(null);
     const [canEdit, setCanEdit] = useState(true);
+    const [showExportMenu, setShowExportMenu] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    const exportButtonRef = useRef(null);
+    const exportContainerRef = useRef(null);
+    const [exportPreviewData, setExportPreviewData] = useState(null);
+    const [showExportPreview, setShowExportPreview] = useState(false);
 
     // Fetch permissions when component mounts
     useEffect(() => {
@@ -599,6 +612,456 @@ export default function NotesClient({ initialData }) {
         }
     }, [blockContents, initialData.lessonId, isCollaborationEnabled, canEdit]);
 
+    const handleExportClick = () => {
+        setShowExportMenu(!showExportMenu);
+    };
+
+    // Add a function to fetch complete lesson data
+    const fetchCompleteLesson = async (lessonId) => {
+        try {
+            console.log("Fetching complete lesson data for ID:", lessonId);
+            const { data, error } = await supabase
+                .from('lessons')
+                .select('*')
+                .eq('id', lessonId)
+                .single();
+                
+            if (error) {
+                throw error;
+            }
+            
+            console.log("Complete lesson data fetched:", data);
+            return data;
+        } catch (error) {
+            console.error("Error fetching complete lesson data:", error);
+            return null;
+        }
+    };
+
+    // Update the practice question and mindmap handling in prepareExportData
+    const prepareExportData = async () => {
+        // Fetch complete lesson data first
+        const completeLesson = await fetchCompleteLesson(initialData.lessonId);
+        
+        // Use completeLesson if available, otherwise fall back to initialData
+        const lessonData = completeLesson || initialData;
+        
+        console.log("Initial data for export:", initialData);
+        console.log("Complete lesson data for export:", lessonData);
+        console.log("Available fields in lessonData:", Object.keys(lessonData));
+        
+        // Extract summary
+        let summaryText = 'No summary available.';
+        
+        // Try different approaches to find summary
+        if (lessonData.summary) {
+            console.log("Found summary field:", lessonData.summary);
+            summaryText = lessonData.summary;
+        } else {
+            // Try to find a summary block in the content
+            const summaryBlock = blocks.find(block => 
+                block.type === 'summary' || 
+                (block.type === 'heading' && block.content.toLowerCase().includes('summary'))
+            );
+            
+            if (summaryBlock) {
+                console.log("Found summary block:", summaryBlock);
+                summaryText = summaryBlock.content;
+            } else {
+                // Look for the first text block as a fallback
+                const firstTextBlock = blocks.find(block => block.type === 'text');
+                if (firstTextBlock) {
+                    console.log("Using first text block as summary:", firstTextBlock);
+                    summaryText = firstTextBlock.content;
+                }
+            }
+        }
+        
+        console.log("Final summary data:", summaryText);
+        
+        // Extract practice questions - match the specific structure
+        let questions = [];
+        try {
+            if (lessonData.practice_question) {
+                console.log("Found practice_question field:", lessonData.practice_question);
+                let practiceData;
+                
+                // Parse if it's a string
+                if (typeof lessonData.practice_question === 'string') {
+                    practiceData = JSON.parse(lessonData.practice_question);
+                } else {
+                    practiceData = lessonData.practice_question;
+                }
+                
+                // Check if the data has a questions array (based on your example structure)
+                if (practiceData.questions && Array.isArray(practiceData.questions)) {
+                    console.log("Found questions array in practice_question", practiceData.questions);
+                    questions = practiceData.questions;
+                } else if (Array.isArray(practiceData)) {
+                    console.log("Practice_question is directly an array", practiceData);
+                    questions = practiceData;
+                } else {
+                    console.log("Unknown practice_question structure, trying to convert to array");
+                    questions = Object.values(practiceData);
+                }
+            }
+            
+            console.log("Final practice questions:", questions);
+        } catch (error) {
+            console.error('Error parsing practice questions:', error);
+        }
+        
+        // Extract mindmap data - match the specific structure with nodes and connections
+        let mindmapData = null;
+        try {
+            if (lessonData.mindmap) {
+                console.log("Found mindmap field:", lessonData.mindmap);
+                let parsedMindmap;
+                
+                if (typeof lessonData.mindmap === 'string') {
+                    parsedMindmap = JSON.parse(lessonData.mindmap);
+                } else {
+                    parsedMindmap = lessonData.mindmap;
+                }
+                
+                // Check if it has the expected structure with nodes and connections
+                if (parsedMindmap.nodes && parsedMindmap.connections) {
+                    console.log("Found valid mindmap structure with nodes and connections");
+                    mindmapData = parsedMindmap;
+                }
+            }
+            console.log("Final mindmap data:", mindmapData);
+        } catch (error) {
+            console.error('Error parsing mindmap data:', error);
+        }
+        
+        return {
+            summary: summaryText,
+            practiceQuestions: questions,
+            mindmap: mindmapData
+        };
+    };
+
+    // Update the generateExportContent function to handle practice questions correctly
+    const generateExportContent = async () => {
+        const exportData = await prepareExportData();
+        
+        let content = `# ${title}\n\n`;
+        
+        // Add Summary Section
+        content += '## Summary\n';
+        content += exportData.summary + '\n\n';
+        
+        // Add Notes Section
+        content += '## Notes\n';
+        blocks.forEach(block => {
+            switch (block.type) {
+                case 'heading':
+                    content += `\n### ${block.content}\n`;
+                    break;
+                case 'text':
+                    content += `${block.content}\n`;
+                    break;
+                case 'bullet-list':
+                    content += `- ${block.content}\n`;
+                    break;
+                case 'numbered-list':
+                    content += `1. ${block.content}\n`;
+                    break;
+                case 'code':
+                    content += `\`\`\`\n${block.content}\n\`\`\`\n`;
+                    break;
+                case 'quote':
+                    content += `> ${block.content}\n`;
+                    break;
+                // Add other block types as needed
+            }
+        });
+
+        // Add Practice Questions Section - only show question and answer
+        content += '\n## Practice Questions\n';
+        if (exportData.practiceQuestions && exportData.practiceQuestions.length > 0) {
+            exportData.practiceQuestions.forEach((q, index) => {
+                content += `\n${index + 1}. ${q.question || ''}\n`;
+                if (q.answer) {
+                    content += `   Answer: ${q.answer}\n`;
+                }
+            });
+        } else {
+            content += 'No practice questions available.\n';
+        }
+
+        // Add Mind Map Section
+        content += '\n## Mind Map\n';
+        content += 'Mind map visualization is available in the PDF and image exports.\n';
+
+        return content;
+    };
+
+    // Improve the mindmap visualization in handleExport
+    const handleExport = async (format) => {
+        setIsExporting(true);
+        setShowExportMenu(false);
+        
+        try {
+            const exportData = await prepareExportData();
+            console.log("Export data prepared:", exportData);
+            const content = await generateExportContent();
+            
+            if (format === 'markdown') {
+                // Direct markdown download
+                const blob = new Blob([content], { type: 'text/markdown' });
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_notes.md`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+            } 
+            else if (format === 'pdf' || format === 'image') {
+                // Generate HTML for mindmap based on actual data if available
+                let mindmapHtml = '';
+                
+                if (exportData.mindmap && exportData.mindmap.nodes && exportData.mindmap.nodes.length > 0) {
+                    // Create a more robust SVG representation of the mindmap
+                    const svgWidth = 800;
+                    const svgHeight = 400;
+                    const padding = 50; // Padding around the edges
+                    
+                    console.log("Rendering mindmap with nodes:", exportData.mindmap.nodes.length);
+                    
+                    // Extract node positions
+                    const nodePositions = exportData.mindmap.nodes.map(n => ({
+                        x: n.position?.x || 0,
+                        y: n.position?.y || 0
+                    }));
+                    
+                    // Calculate bounds to determine scaling
+                    const minX = Math.min(...nodePositions.map(p => p.x));
+                    const maxX = Math.max(...nodePositions.map(p => p.x));
+                    const minY = Math.min(...nodePositions.map(p => p.y));
+                    const maxY = Math.max(...nodePositions.map(p => p.y));
+                    
+                    console.log("Mindmap bounds:", { minX, maxX, minY, maxY });
+                    
+                    // Calculate dimensions and scale to fit all nodes
+                    const graphWidth = Math.max(maxX - minX, 200);
+                    const graphHeight = Math.max(maxY - minY, 200);
+                    
+                    // Calculate scale to fit the graph in the SVG with padding
+                    const scaleX = (svgWidth - padding * 2) / graphWidth;
+                    const scaleY = (svgHeight - padding * 2) / graphHeight;
+                    const scale = Math.min(scaleX, scaleY, 1.5); // Limit max scale
+                    
+                    console.log("Calculated scale for mindmap:", scale);
+                    
+                    // Function to translate node coordinates to SVG coordinates
+                    const translateX = (x) => (x - minX) * scale + padding;
+                    const translateY = (y) => (y - minY) * scale + padding;
+                    
+                    // Generate SVG with light theme colors
+                    mindmapHtml = `
+                        <div style="height: ${svgHeight + 20}px; border: 1px solid #e2e8f0; border-radius: 5px; padding: 10px; background-color: #f8fafc; overflow: hidden;">
+                            <svg width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}" style="margin: 0 auto; display: block;">
+                                <!-- Draw connections first so they appear behind nodes -->
+                                ${exportData.mindmap.connections.map(conn => {
+                                    const startNode = exportData.mindmap.nodes.find(n => n.id === conn.start);
+                                    const endNode = exportData.mindmap.nodes.find(n => n.id === conn.end);
+                                    
+                                    if (!startNode || !endNode) return '';
+                                    
+                                    // Convert node positions to SVG coordinates
+                                    const startX = translateX(startNode.position?.x || 0);
+                                    const startY = translateY(startNode.position?.y || 0);
+                                    const endX = translateX(endNode.position?.x || 0);
+                                    const endY = translateY(endNode.position?.y || 0);
+                                    
+                                    return `<line x1="${startX}" y1="${startY}" x2="${endX}" y2="${endY}" stroke="#3b82f6" stroke-width="2" />`;
+                                }).join('')}
+                                
+                                <!-- Draw the nodes on top of connections -->
+                                ${exportData.mindmap.nodes.map(node => {
+                                    // Convert node position to SVG coordinates
+                                    const x = translateX(node.position?.x || 0);
+                                    const y = translateY(node.position?.y || 0);
+                                    
+                                    // Adjust node width based on label length (with minimum width)
+                                    const nodeLabel = node.label || '';
+                                    const width = Math.max(nodeLabel.length * 8, 80);
+                                    
+                                    return `
+                                        <rect x="${x - width/2}" y="${y - 15}" width="${width}" height="30" 
+                                            rx="5" fill="${node.isCenter ? '#2563eb' : '#cbd5e1'}" />
+                                        <text x="${x}" y="${y + 5}" fill="#ffffff" text-anchor="middle" font-size="12px" style="pointer-events: none;">
+                                            ${nodeLabel}
+                                        </text>
+                                    `;
+                                }).join('')}
+                            </svg>
+                            <div style="text-align: center; margin-top: 10px;">
+                                <p style="color: #64748b; margin: 0;">Mind Map: ${exportData.mindmap.nodes.length} nodes, ${exportData.mindmap.connections.length} connections</p>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    // Fallback basic mindmap representation with light theme
+                    mindmapHtml = `
+                        <div id="mindmap-placeholder" style="height: 300px; border: 1px solid #e2e8f0; border-radius: 5px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc;">
+                            <div style="text-align: center;">
+                                <svg width="150" height="100" viewBox="0 0 150 100" style="stroke: #64748b; fill: none;">
+                                    <rect x="40" y="20" width="70" height="25" rx="5" style="fill: #cbd5e1;"/>
+                                    <text x="75" y="35" style="fill: #1e293b; stroke: none; text-anchor: middle; font-size: 12px;">${title}</text>
+                                    <line x1="75" y1="45" x2="75" y2="55" style="stroke-width: 1;"/>
+                                    <line x1="75" y1="55" x2="40" y2="70" style="stroke-width: 1;"/>
+                                    <line x1="75" y1="55" x2="110" y2="70" style="stroke-width: 1;"/>
+                                    <rect x="15" y="60" width="50" height="20" rx="5" style="fill: #cbd5e1;"/>
+                                    <rect x="85" y="60" width="50" height="20" rx="5" style="fill: #cbd5e1;"/>
+                                    <text x="40" y="75" style="fill: #1e293b; stroke: none; text-anchor: middle; font-size: 10px;">Concept 1</text>
+                                    <text x="110" y="75" style="fill: #1e293b; stroke: none; text-anchor: middle; font-size: 10px;">Concept 2</text>
+                                </svg>
+                                <p style="color: #64748b; margin-top: 10px;">Mind Map Visual Representation</p>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                // For PDF or image, generate HTML for export preview with light theme
+                const htmlContent = `
+                    <div class="export-preview" style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; background-color: #ffffff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                        <h1 style="color: #2563eb; margin-bottom: 1em; text-align: center; padding-bottom: 15px; border-bottom: 2px solid #e5e7eb; font-size: 28px;">${title}</h1>
+                        
+                        <div style="margin-bottom: 2em;">
+                            <h2 style="color: #1e40af; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; font-size: 22px;">Summary</h2>
+                            <div style="padding: 15px; background-color: #f8fafc; border-radius: 5px; border-left: 4px solid #3b82f6;">
+                                ${exportData.summary}
+                            </div>
+                        </div>
+                        
+                        <div style="margin-bottom: 2em;">
+                            <h2 style="color: #1e40af; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; font-size: 22px;">Notes</h2>
+                            <div style="padding: 15px;">
+                                ${blocks.map(block => {
+                                    switch (block.type) {
+                                        case 'heading':
+                                            return `<h3 style="color: #2563eb; margin-top: 1em; font-size: 18px;">${block.content}</h3>`;
+                                        case 'text':
+                                            return `<p style="margin-bottom: 0.8em;">${block.content}</p>`;
+                                        case 'bullet-list':
+                                            return `<ul style="list-style-type: disc; margin-left: 1.5em; margin-bottom: 0.8em;"><li>${block.content}</li></ul>`;
+                                        case 'numbered-list':
+                                            return `<ol style="list-style-type: decimal; margin-left: 1.5em; margin-bottom: 0.8em;"><li>${block.content}</li></ol>`;
+                                        case 'code':
+                                            return `<pre style="background-color: #f1f5f9; padding: 1em; border-radius: 4px; font-family: monospace; overflow-x: auto; margin-bottom: 1em;"><code style="color: #334155;">${block.content}</code></pre>`;
+                                        case 'quote':
+                                            return `<blockquote style="border-left: 4px solid #cbd5e1; margin-left: 0; padding-left: 1em; color: #475569; margin-bottom: 1em;">${block.content}</blockquote>`;
+                                        default:
+                                            return `<p style="margin-bottom: 0.8em;">${block.content}</p>`;
+                                    }
+                                }).join('')}
+                            </div>
+                        </div>
+                        
+                        <div style="margin-bottom: 2em;">
+                            <h2 style="color: #1e40af; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; font-size: 22px;">Practice Questions</h2>
+                            <div style="padding: 15px; background-color: #f8fafc; border-radius: 5px;">
+                                ${(() => {
+                                    if (exportData.practiceQuestions && exportData.practiceQuestions.length > 0) {
+                                        return `<ol style="margin-left: 1.5em;">
+                                            ${exportData.practiceQuestions.map((q, index) => `
+                                                <li style="margin-bottom: 1em;">
+                                                    <div style="font-weight: bold;">${q.question || ''}</div>
+                                                    ${q.answer ? `<div style="margin-top: 0.5em; color: #047857; font-style: italic;"><strong>Answer:</strong> ${q.answer}</div>` : ''}
+                                                </li>
+                                            `).join('')}
+                                        </ol>`;
+                                    }
+                                    return '<p>No practice questions available.</p>';
+                                })()}
+                            </div>
+                        </div>
+                        
+                        <div style="margin-bottom: 2em;">
+                            <h2 style="color: #1e40af; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; font-size: 22px;">Mind Map</h2>
+                            ${mindmapHtml}
+                        </div>
+                    </div>
+                `;
+                
+                setExportPreviewData({ 
+                    html: htmlContent, 
+                    format,
+                    title
+                });
+                setShowExportPreview(true);
+            }
+        } catch (error) {
+            console.error('Export error:', error);
+            alert('Failed to export notes. Please try again.');
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
+    // Update the handleExportComplete function for light theme background
+    const handleExportComplete = async () => {
+        if (!exportPreviewData) return;
+        
+        try {
+            const { format, title } = exportPreviewData;
+            const element = document.getElementById('export-preview-container');
+            
+            if (format === 'pdf') {
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: '#ffffff'
+                });
+                
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+                
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const imgWidth = canvas.width;
+                const imgHeight = canvas.height;
+                const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight);
+                const imgX = (pdfWidth - imgWidth * ratio) / 2;
+                
+                pdf.addImage(imgData, 'PNG', imgX, 0, imgWidth * ratio, imgHeight * ratio);
+                pdf.save(`${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_notes.pdf`);
+            } 
+            else if (format === 'image') {
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: '#ffffff'
+                });
+                
+                const imgData = canvas.toDataURL('image/png');
+                const a = document.createElement('a');
+                a.href = imgData;
+                a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_notes.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        } catch (error) {
+            console.error('Export completion error:', error);
+            alert('Failed to complete export. Please try again.');
+        } finally {
+            setShowExportPreview(false);
+            setExportPreviewData(null);
+        }
+    };
+
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
@@ -631,6 +1094,44 @@ export default function NotesClient({ initialData }) {
                         >
                             <MdEdit className="text-xl" />
                         </button>
+                        <div className="relative">
+                            <button
+                                ref={exportButtonRef}
+                                onClick={handleExportClick}
+                                className="flex items-center px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
+                                disabled={isExporting}
+                            >
+                                <MdFileDownload className="mr-1" />
+                                {isExporting ? 'Exporting...' : 'Export'}
+                            </button>
+                            {showExportMenu && (
+                                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-50 border border-gray-200">
+                                    <div className="py-1">
+                                        <button
+                                            onClick={() => handleExport('pdf')}
+                                            className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                        >
+                                            <MdPictureAsPdf className="mr-2" />
+                                            Export as PDF
+                                        </button>
+                                        <button
+                                            onClick={() => handleExport('image')}
+                                            className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                        >
+                                            <MdImageIcon className="mr-2" />
+                                            Export as Image
+                                        </button>
+                                        <button
+                                            onClick={() => handleExport('markdown')}
+                                            className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                        >
+                                            <MdMarkdown className="mr-2" />
+                                            Export as Markdown
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                         <button
                             onClick={handleShareClick}
                             className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
@@ -656,7 +1157,7 @@ export default function NotesClient({ initialData }) {
                 >
                     <div className="note-content-container flex-1 overflow-y-auto">
                         {/* Drawing Layer */}
-                        <div>
+                        <div style={{ visibility: isDrawingMode ? 'visible' : 'hidden' }}>
                             <DrawingLayer isActive={isDrawingMode} lessonId={initialData.lessonId} />
                         </div>
                         
@@ -798,6 +1299,47 @@ export default function NotesClient({ initialData }) {
                 isOpen={showShareDialog}
                 onClose={() => setShowShareDialog(false)}
             />
+
+            {/* Export Preview Modal - Light Theme */}
+            {showExportPreview && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col shadow-xl">
+                        <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h2 className="text-xl font-semibold text-gray-800">Export Preview</h2>
+                            <button 
+                                onClick={() => setShowExportPreview(false)}
+                                className="text-gray-500 hover:text-gray-700"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="p-4 overflow-auto flex-grow">
+                            <div 
+                                id="export-preview-container"
+                                ref={exportContainerRef} 
+                                className="mx-auto"
+                                dangerouslySetInnerHTML={{ 
+                                    __html: exportPreviewData?.html || '' 
+                                }}
+                            />
+                        </div>
+                        <div className="p-4 border-t border-gray-200 flex justify-end gap-2">
+                            <button
+                                onClick={() => setShowExportPreview(false)}
+                                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleExportComplete}
+                                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                            >
+                                Export
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 } 

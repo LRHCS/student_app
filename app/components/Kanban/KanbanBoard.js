@@ -20,7 +20,7 @@ const statuses = [
     { id: 2, title: "Finished" },
 ];
 
-const KanbanBoard = ({ data }) => {
+const KanbanBoard = ({ data, mode = "tasks" }) => {
     const [currentUser, setCurrentUser] = useState(null);
     const [tasks, setTasks] = useState([]);
 
@@ -33,30 +33,31 @@ const KanbanBoard = ({ data }) => {
                 
                 // Process tasks only when we have both user and data
                 const userTasks = [
-                    ...(data.assignments || [])
-                        .map(a => ({ ...a, type: "assignment" })),
-                    ...(data.exams || [])
-                        .map(e => ({ ...e, type: "exam" }))
+                    ...(mode === "tasks" ? (data.assignments || []).map(a => ({ ...a, type: "assignment" })) : []),
+                    ...(mode === "tasks" ? (data.exams || []).map(e => ({ ...e, type: "exam" })) : []),
+                    ...(mode === "lessons" ? (data.lessons || []).map(l => ({ ...l, type: "lesson" })) : [])
                 ];
                 setTasks(userTasks);
             }
         };
         getCurrentUser();
-    }, [data]);
+    }, [data, mode]);
 
     const [editingTask, setEditingTask] = useState(null);
     const [addingTask, setAddingTask] = useState(null);
     const [addingTaskType, setAddingTaskType] = useState(null);
     const [collapsedGroups, setCollapsedGroups] = useState({
         assignments: false,
-        exams: false
+        exams: false,
+        lessons: false
     });
     const [selectedStatus, setSelectedStatus] = useState(0); // For mobile view
 
     // Track heights per status and group type
     const heightsRef = useRef({
         assignments: {},
-        exams: {}
+        exams: {},
+        lessons: {}
     });
 
     const updateGroupHeight = (status, groupType, height) => {
@@ -80,7 +81,8 @@ const KanbanBoard = ({ data }) => {
 
     const deleteTask = async (task) => {
         if (confirm('Are you sure you want to delete this task?')) {
-            const table = task.type === 'exam' ? 'exams' : 'assignments';
+            const table = task.type === 'exam' ? 'exams' : 
+                         task.type === 'assignment' ? 'assignments' : 'lessons';
             const { error } = await supabase
                 .from(table)
                 .delete()
@@ -93,11 +95,16 @@ const KanbanBoard = ({ data }) => {
     };
 
     const moveTask = async (task, newStatus) => {
+        let table;
         if (task.type === "exam") {
-            await supabase.from("exams").update({ status: newStatus }).match({ id: task.id });
+            table = "exams";
+        } else if (task.type === "assignment") {
+            table = "assignments";
         } else {
-            await supabase.from("assignments").update({ status: newStatus }).match({ id: task.id });
+            table = "lessons";
         }
+
+        await supabase.from(table).update({ status: newStatus }).match({ id: task.id });
 
         setTasks((prevTasks) =>
             prevTasks.map((t) =>
@@ -224,23 +231,38 @@ const KanbanBoard = ({ data }) => {
             const exams = tasksInColumn
                 .filter(task => task.type === "exam")
                 .sort((a, b) => new Date(a.date || '9999') - new Date(b.date || '9999'));
+                
+            const lessons = tasksInColumn
+                .filter(task => task.type === "lesson")
+                .sort((a, b) => new Date(a.created_at || '9999') - new Date(b.created_at || '9999'));
 
-            return { assignments, exams };
+            return { assignments, exams, lessons };
         }, [tasks, status.id]);
 
         return (
             <div ref={drop} className={`p-4 border h-full rounded bg-gray-100 ${isOver ? "bg-gray-200" : ""}`}>
                 <h2 className="text-lg font-bold mb-4">{status.title}</h2>               
-                <TaskGroup 
-                    title="Assignments" 
-                    tasks={sortedTasks.assignments} 
-                    status={status.id} 
-                />
-                <TaskGroup 
-                    title="Exams" 
-                    tasks={sortedTasks.exams} 
-                    status={status.id} 
-                />
+                {mode === "lessons" && (
+                    <TaskGroup 
+                        title="Lessons" 
+                        tasks={sortedTasks.lessons} 
+                        status={status.id} 
+                    />
+                )}
+                {mode === "tasks" && (
+                    <>
+                        <TaskGroup 
+                            title="Assignments" 
+                            tasks={sortedTasks.assignments} 
+                            status={status.id} 
+                        />
+                        <TaskGroup 
+                            title="Exams" 
+                            tasks={sortedTasks.exams} 
+                            status={status.id} 
+                        />
+                    </>
+                )}
             </div>
         );
     };
@@ -248,10 +270,14 @@ const KanbanBoard = ({ data }) => {
     // Mobile status selector
     const StatusSelector = () => (
         <div className="md:hidden mb-4">
-            <select 
+            <label htmlFor="status-selector" className="block text-sm font-medium text-gray-700 mb-1">
+                Status
+            </label>
+            <select
+                id="status-selector"
+                className="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md"
                 value={selectedStatus}
-                onChange={(e) => setSelectedStatus(Number(e.target.value))}
-                className="w-full p-2 border rounded-lg bg-white"
+                onChange={(e) => setSelectedStatus(parseInt(e.target.value))}
             >
                 {statuses.map((status) => (
                     <option key={status.id} value={status.id}>
@@ -262,53 +288,57 @@ const KanbanBoard = ({ data }) => {
         </div>
     );
 
-    return (
-        <DndProvider
-            backend={isTouchDevice() ? TouchBackend : HTML5Backend}
-            options={isTouchDevice() ? { enableMouseEvents: true } : undefined}
-        >
-            <div className="">
-                <StatusSelector />
-                <div className="">
-                    {/* Mobile: Show only selected status */}
-                    <div className="lg:hidden">
-                        <KanbanColumn 
-                            status={statuses[selectedStatus]} 
-                            tasks={tasks} 
-                            moveTask={moveTask} 
-                        />
-                    </div>
+    const closeModals = () => {
+        setEditingTask(null);
+        setAddingTask(null);
+        setAddingTaskType(null);
+    };
 
-                    {/* Desktop: Show all statuses */}
-                    <div className="hidden lg:grid lg:grid-cols-3 lg:gap-4">
-                        {statuses.map((status) => (
-                            <KanbanColumn 
-                                key={status.id} 
-                                status={status} 
-                                tasks={tasks} 
-                                moveTask={moveTask} 
-                            />
-                        ))}
-                    </div>
+    const backend = isTouchDevice() ? TouchBackend : HTML5Backend;
+
+    return (
+        <DndProvider backend={backend}>
+            <div>
+                <CustomDragLayer />
+                <StatusSelector />
+                <div className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    {statuses.map((status) => (
+                        <KanbanColumn
+                            key={status.id}
+                            status={status}
+                            tasks={tasks}
+                            moveTask={moveTask}
+                        />
+                    ))}
                 </div>
+                
+                {/* Mobile view */}
+                <div className="md:hidden">
+                    <KanbanColumn
+                        status={statuses.find(s => s.id === selectedStatus)}
+                        tasks={tasks}
+                        moveTask={moveTask}
+                    />
+                </div>
+
+                {editingTask && (
+                    <EditTaskModal
+                        isOpen={Boolean(editingTask)}
+                        onClose={closeModals}
+                        task={editingTask}
+                        onUpdate={handleTaskUpdate}
+                    />
+                )}
+                {addingTask !== null && (
+                    <AddTaskModal
+                        isOpen
+                        onClose={closeModals}
+                        type={addingTaskType.toLowerCase()}
+                        status={addingTask}
+                        onAdd={handleAddTask}
+                    />
+                )}
             </div>
-            <EditTaskModal
-                isOpen={!!editingTask}
-                onClose={() => setEditingTask(null)}
-                task={editingTask}
-                onUpdate={handleTaskUpdate}
-            />
-            <AddTaskModal
-                isOpen={addingTask !== null}
-                onClose={() => {
-                    setAddingTask(null);
-                    setAddingTaskType(null);
-                }}
-                status={addingTask}
-                type={addingTaskType}
-                onAdd={handleAddTask}
-            />
-            <CustomDragLayer />
         </DndProvider>
     );
 };

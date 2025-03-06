@@ -13,36 +13,36 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
     useEffect(() => {
         const getCurrentUser = async () => {
             const { data: { session } } = await supabase.auth.getSession();
-            setCurrentUser(session?.user);
-
             if (session?.user) {
-                // Fetch only user's coursesx
-                const { data: userCourses } = await supabase
-                    .from('courses')
-                    .select('*')
-                    .eq('uid', session.user.id);
-                
-                setCourses(userCourses || []);
+                setCurrentUser(session.user);
             }
         };
         getCurrentUser();
     }, []);
 
-    // Update topics when course is selected
     useEffect(() => {
-        const fetchTopics = async () => {
+        const loadCourses = async () => {
+            const { data, error } = await supabase
+                .from('courses')
+                .select('id, title');
+            if (data) setCourses(data);
+        };
+        loadCourses();
+    }, []);
+
+    useEffect(() => {
+        const loadTopics = async () => {
             if (selectedCourse) {
-                const { data: courseTopics } = await supabase
+                const { data, error } = await supabase
                     .from('topics')
-                    .select('*')
+                    .select('id, title')
                     .eq('course_id', selectedCourse);
-                
-                setTopics(courseTopics || []);
+                if (data) setTopics(data);
             } else {
                 setTopics([]);
             }
         };
-        fetchTopics();
+        loadTopics();
     }, [selectedCourse]);
 
     const handleSubmit = async (e) => {
@@ -64,18 +64,33 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
         };
 
         // Add to appropriate table based on type
-        const table = type === 'exams' ? 'Exams' : 'assignments';
+        const table = type === 'exam' ? 'exams' : 
+                     type === 'assignment' ? 'assignments' : 'lessons';
         const { data, error } = await supabase
             .from(table)
             .insert([newTask])
-            .select()
+            .select(`
+                *,
+                topics (
+                    title,
+                    courses (
+                        title
+                    )
+                )
+            `)
             .single();
 
         if (error) {
             console.error('Error adding task:', error);
             alert('Failed to add task');
         } else {
-            onAdd({ ...data, type: type.toLowerCase().slice(0, -1) });
+            const processedTask = {
+                ...data,
+                type: type.toLowerCase(),
+                topic_name: data.topics?.title || "Unknown Topic",
+                course_name: data.topics?.courses?.title || "Unknown Course"
+            };
+            onAdd(processedTask);
             onClose();
         }
 
@@ -90,36 +105,42 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 w-96 max-w-full">
-                <h2 className="text-xl font-semibold mb-4">Add {type.slice(0, -1)}</h2>
+            <div className="bg-white rounded-lg p-6 w-full max-w-md">
+                <h2 className="text-xl font-bold mb-4">
+                    Add New {type.charAt(0).toUpperCase() + type.slice(1)}
+                </h2>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Title
-                        </label>
+                        <label className="block text-sm font-medium text-gray-700">Title</label>
                         <input
                             type="text"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
-                            className="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
+                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                             required
                         />
                     </div>
-
+                    {type !== 'lesson' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Due Date</label>
+                            <input
+                                type="date"
+                                value={date}
+                                onChange={(e) => setDate(e.target.value)}
+                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                                required
+                            />
+                        </div>
+                    )}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Course
-                        </label>
+                        <label className="block text-sm font-medium text-gray-700">Course</label>
                         <select
                             value={selectedCourse}
-                            onChange={(e) => {
-                                setSelectedCourse(e.target.value);
-                                setSelectedTopic(''); // Reset topic when course changes
-                            }}
-                            className="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
+                            onChange={(e) => setSelectedCourse(e.target.value)}
+                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                             required
                         >
-                            <option value="">Select Course</option>
+                            <option value="">Select a course</option>
                             {courses.map((course) => (
                                 <option key={course.id} value={course.id}>
                                     {course.title}
@@ -127,18 +148,16 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
                             ))}
                         </select>
                     </div>
-
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Topic
-                        </label>
+                        <label className="block text-sm font-medium text-gray-700">Topic</label>
                         <select
                             value={selectedTopic}
                             onChange={(e) => setSelectedTopic(e.target.value)}
-                            className="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
+                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                             required
+                            disabled={!selectedCourse}
                         >
-                            <option value="">Select Topic</option>
+                            <option value="">Select a topic</option>
                             {topics.map((topic) => (
                                 <option key={topic.id} value={topic.id}>
                                     {topic.title}
@@ -146,33 +165,19 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
                             ))}
                         </select>
                     </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Due Date
-                        </label>
-                        <input
-                            type="date"
-                            value={date}
-                            onChange={(e) => setDate(e.target.value)}
-                            className="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
-                            required
-                        />
-                    </div>
-
-                    <div className="flex justify-end space-x-3 mt-6">
+                    <div className="flex justify-end space-x-2 mt-4">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
+                            className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors"
+                            className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600"
                         >
-                            Add {type.slice(0, -1)}
+                            Add {type.charAt(0).toUpperCase() + type.slice(1)}
                         </button>
                     </div>
                 </form>

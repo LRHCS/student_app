@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { useDrag } from "react-dnd";
+import { FaBook, FaClipboardCheck, FaFileAlt } from "react-icons/fa";
 
 const KanbanCard = ({ task, onEdit, onDelete }) => {
     const [{ isDragging }, drag] = useDrag({
@@ -11,8 +12,26 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
         }),
     });
 
-    const examUrl = task.type === "exam" ? `/exam/${task.id}` : "#";
+    // Create URLs for different task types
+    let taskUrl = "#";
+    let taskIcon;
+    
+    if (task.type === "exam") {
+        taskUrl = `/exam/${task.id}`;
+        taskIcon = <FaFileAlt className="text-red-500" />;
+    } else if (task.type === "lesson") {
+        // Format the URL for a lesson
+        const courseTitle = encodeURIComponent(task.course_name || '');
+        const topicTitle = encodeURIComponent(task.topic_name || '');
+        taskUrl = `/course/${courseTitle}/topic/${topicTitle}/notes/${task.id}`;
+        taskIcon = <FaBook className="text-blue-500" />;
+    } else {
+        // Assignment
+        taskIcon = <FaClipboardCheck className="text-green-500" />;
+    }
+
     const dueDate = task.date ? new Date(task.date) : null;
+    const createdDate = task.created_at ? new Date(task.created_at) : null;
 
     return (
         <div
@@ -22,18 +41,29 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
         >
             <div className="flex justify-between items-start">
                 <div className="flex-1">
-                    {task.type === "exam" ? (
-                        <Link href={examUrl} className="text-lg font-semibold text-blue-600 hover:text-blue-800">
-                            {task.title || "Untitled Exam"}
-                        </Link>
-                    ) : (
-                        <div className="font-semibold">{task.title || "Untitled Assignment"}</div>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {taskIcon}
+                        {task.type === "exam" || task.type === "lesson" ? (
+                            <Link href={taskUrl} className="text-lg font-semibold text-blue-600 hover:text-blue-800">
+                                {task.title || `Untitled ${task.type.charAt(0).toUpperCase() + task.type.slice(1)}`}
+                            </Link>
+                        ) : (
+                            <div className="font-semibold">{task.title || "Untitled Assignment"}</div>
+                        )}
+                    </div>
+                    
                     {dueDate && (
-                        <div className="text-xs md:text-sm text-gray-500">
+                        <div className="text-xs md:text-sm text-gray-500 mt-1">
                             Due: {dueDate.toLocaleDateString()}
                         </div>
                     )}
+                    
+                    {!dueDate && createdDate && task.type === "lesson" && (
+                        <div className="text-xs md:text-sm text-gray-500 mt-1">
+                            Created: {createdDate.toLocaleDateString()}
+                        </div>
+                    )}
+                    
                     {(task.topic_name || task.course_name) && (
                         <div className="text-xs md:text-sm text-gray-600 mt-1">
                             {task.course_name && <span>{task.course_name}</span>}

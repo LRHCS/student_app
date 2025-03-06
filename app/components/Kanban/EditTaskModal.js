@@ -3,7 +3,7 @@ import { supabase } from '../../utils/supabase/client';
 
 const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
     const [title, setTitle] = useState(task?.title || '');
-    const [date, setDate] = useState(task?.date ? new Date(task.date).toISOString().split('T')[0] : '');
+    const [date, setDate] = useState(task?.date || '');
     const [selectedTopic, setSelectedTopic] = useState(task?.topic_id || '');
     const [topics, setTopics] = useState([]);
 
@@ -49,20 +49,42 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
                         )
                     )
                 `);
-        } else {
+        } else if (task.type === 'assignment') {
             response = await supabase
                 .from('assignments')
                 .update(updates)
                 .match({ id: task.id })
-                .select();
+                .select(`
+                    *,
+                    topics (
+                        title,
+                        courses (
+                            title
+                        )
+                    )
+                `);
+        } else {
+            response = await supabase
+                .from('lessons')
+                .update(updates)
+                .match({ id: task.id })
+                .select(`
+                    *,
+                    topics (
+                        title,
+                        courses (
+                            title
+                        )
+                    )
+                `);
         }
 
         if (response.data) {
             const updatedTask = {
                 ...response.data[0],
                 type: task.type,
-                topic_name: response.data[0].topics?.title || "Unassigned",
-                course_name: response.data[0].topics?.courses?.title || "Unassigned"
+                topic_name: response.data[0].topics?.title || "Unknown Topic",
+                course_name: response.data[0].topics?.courses?.title || "Unknown Course"
             };
             onUpdate(updatedTask);
             onClose();
@@ -75,7 +97,7 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-6 w-full max-w-md">
                 <h2 className="text-xl font-bold mb-4">
-                    Edit {task.type === 'exam' ? 'Exam' : 'Assignment'}
+                    Edit {task.type.charAt(0).toUpperCase() + task.type.slice(1)}
                 </h2>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
@@ -85,25 +107,30 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                             className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                            required
                         />
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700">Date</label>
-                        <input
-                            type="date"
-                            value={date}
-                            onChange={(e) => setDate(e.target.value)}
-                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                        />
-                    </div>
+                    {task.type !== 'lesson' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Due Date</label>
+                            <input
+                                type="date"
+                                value={date}
+                                onChange={(e) => setDate(e.target.value)}
+                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                                required
+                            />
+                        </div>
+                    )}
                     <div>
                         <label className="block text-sm font-medium text-gray-700">Topic</label>
                         <select
                             value={selectedTopic}
                             onChange={(e) => setSelectedTopic(e.target.value)}
                             className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                            required
                         >
-                            <option value="">Unassigned</option>
+                            <option value="">Select a topic</option>
                             {topics.map((topic) => (
                                 <option key={topic.id} value={topic.id}>
                                     {topic.courses.title} - {topic.title}
@@ -123,7 +150,7 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
                             type="submit"
                             className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600"
                         >
-                            Save
+                            Save Changes
                         </button>
                     </div>
                 </form>

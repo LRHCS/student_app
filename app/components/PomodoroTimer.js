@@ -374,7 +374,7 @@ const PomodoroTimer = ({
                         {String(timeLeft % 60).padStart(2, "0")}
                     </div>
                     
-                    <div className="flex justify-center space-x-4">
+                    <div className="flex flex-col justify-center space-y-4">
                         <button
                             onClick={handleStart}
                             className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition font-medium"
@@ -475,7 +475,7 @@ const PomodoroTimer = ({
                                     ))}
                                 </div>
 
-                                <div className="mt-4 flex justify-end space-x-2">
+                                <div className="mt-4 flex  justify-end space-x-2">
                                     <button
                                         onClick={handleReset}
                                         className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition"
