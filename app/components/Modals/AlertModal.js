@@ -1,6 +1,6 @@
 export default function AlertModal({ message, onClose, type = "info" }) {
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
       <div className="bg-white p-6 rounded-lg shadow-lg w-96 max-w-[90vw]">
         <div className="mb-4">
           <h3 className={`text-xl font-semibold mb-2 ${

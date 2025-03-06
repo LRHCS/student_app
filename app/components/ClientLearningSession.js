@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
-import { FaBook, FaClipboardCheck, FaGraduationCap } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight } from "react-icons/fa";
 import { IoMdFlashlight } from "react-icons/io";
 import { MdMergeType } from "react-icons/md";
 
@@ -17,6 +17,8 @@ const ClientLearningSession = ({ initialData }) => {
     const [activeTab, setActiveTab] = useState("lessons");
     const [todayLessons, setTodayLessons] = useState([]);
     const [flashcardLessons, setFlashcardLessons] = useState([]);
+    const [groupedFlashcardLessons, setGroupedFlashcardLessons] = useState({});
+    const [expandedCourses, setExpandedCourses] = useState({});
     const [selectedLessons, setSelectedLessons] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const timerContext = useTimerContext();
@@ -81,7 +83,7 @@ const ClientLearningSession = ({ initialData }) => {
             try {
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("id, title, topics(title, courses(title)), practice_question")
+                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title)")
                     .not('practice_question', 'is', null);
                 
                 if (error) throw error;
@@ -93,10 +95,38 @@ const ClientLearningSession = ({ initialData }) => {
                     ...lesson,
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
+                    exam_name: lesson.exams?.title || "No Exam",
                     questionCount: lesson.practice_question?.questions?.length || 0
                 }));
                 
                 setFlashcardLessons(lessonsWithFlashcards);
+                
+                // Group lessons by course and then by exam
+                const grouped = {};
+                lessonsWithFlashcards.forEach(lesson => {
+                    const courseName = lesson.course_name;
+                    const examName = lesson.exam_name;
+                    
+                    if (!grouped[courseName]) {
+                        grouped[courseName] = {};
+                    }
+                    
+                    if (!grouped[courseName][examName]) {
+                        grouped[courseName][examName] = [];
+                    }
+                    
+                    grouped[courseName][examName].push(lesson);
+                });
+                
+                setGroupedFlashcardLessons(grouped);
+                
+                // Initialize expanded state for all courses
+                const initialExpandedState = {};
+                Object.keys(grouped).forEach(course => {
+                    initialExpandedState[course] = true;
+                });
+                setExpandedCourses(initialExpandedState);
+                
             } catch (error) {
                 console.error("Error fetching flashcard lessons:", error);
             }
@@ -104,6 +134,14 @@ const ClientLearningSession = ({ initialData }) => {
 
         fetchFlashcardLessons();
     }, []);
+
+    // Toggle course expansion
+    const toggleCourseExpansion = (courseName) => {
+        setExpandedCourses(prev => ({
+            ...prev,
+            [courseName]: !prev[courseName]
+        }));
+    };
 
     // Toggle lesson selection for merged flashcards
     const toggleLessonSelection = (lessonId) => {
@@ -268,7 +306,7 @@ const ClientLearningSession = ({ initialData }) => {
                         </div>
 
                         {/* Merge Flashcards Section */}
-                        <div className="bg-white p-4 rounded-lg shadow-md border mb-6">
+                        <div className="bg-white p-4 rounded-lg shadow-md border mb-6 ">
                             <div className="flex items-center mb-4">
                                 <MdMergeType className="text-2xl mr-2 text-blue-500" />
                                 <h3 className="text-lg font-medium">Merge & Learn</h3>
@@ -277,36 +315,76 @@ const ClientLearningSession = ({ initialData }) => {
                                 Select multiple lessons to merge their flashcards and learn them together.
                             </p>
                             
-                            <div className="max-h-80 overflow-y-auto">
-                                {flashcardLessons.length > 0 ? (
-                                    <div className="space-y-2">
-                                        {flashcardLessons.map(lesson => (
-                                            <div 
-                                                key={lesson.id}
-                                                className={`p-3 border rounded-md flex items-center justify-between cursor-pointer transition ${
-                                                    selectedLessons.includes(lesson.id) 
-                                                        ? "bg-blue-50 border-blue-300" 
-                                                        : "bg-white hover:bg-gray-50"
-                                                }`}
-                                                onClick={() => toggleLessonSelection(lesson.id)}
-                                            >
-                                                <div>
-                                                    <div className="font-medium">{lesson.title}</div>
-                                                    <div className="text-xs text-gray-500">
-                                                        {lesson.course_name} - {lesson.topic_name}
+                            <div className="overflow-y-auto">
+                                {Object.keys(groupedFlashcardLessons).length > 0 ? (
+                                    <div className="space-y-4">
+                                        {Object.entries(groupedFlashcardLessons).map(([courseName, exams]) => (
+                                            <div key={courseName} className="border rounded-md overflow-hidden">
+                                                {/* Course Header - Clickable to expand/collapse */}
+                                                <div 
+                                                    className="bg-gray-100 p-3 flex items-center justify-between cursor-pointer hover:bg-gray-200"
+                                                    onClick={() => toggleCourseExpansion(courseName)}
+                                                >
+                                                    <div className="font-medium flex items-center">
+                                                        {expandedCourses[courseName] ? 
+                                                            <FaChevronDown className="mr-2 text-blue-500" /> : 
+                                                            <FaChevronRight className="mr-2 text-blue-500" />
+                                                        }
+                                                        {courseName}
+                                                    </div>
+                                                    <div className="text-sm text-gray-500">
+                                                        {Object.values(exams).flat().length} lessons
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center">
-                                                    <span className="text-gray-500 text-sm mr-2">
-                                                        {lesson.questionCount} cards
-                                                    </span>
-                                                    <input 
-                                                        type="checkbox" 
-                                                        checked={selectedLessons.includes(lesson.id)}
-                                                        onChange={() => {}} // Controlled component
-                                                        className="h-5 w-5 text-blue-600 rounded"
-                                                    />
-                                                </div>
+                                                
+                                                {/* Course Content - Exams and their lessons */}
+                                                {expandedCourses[courseName] && (
+                                                    <div className="divide-y">
+                                                        {Object.entries(exams).map(([examName, lessons]) => (
+                                                            <div key={`${courseName}-${examName}`} className="p-2">
+                                                                {/* Exam Header */}
+                                                                <div className="px-2 py-1 mb-2">
+                                                                    <div className="font-medium text-sm text-gray-700">
+                                                                        {examName}
+                                                                    </div>
+                                                                </div>
+                                                                
+                                                                {/* Lessons under this exam */}
+                                                                <div className="space-y-2 pl-4">
+                                                                    {lessons.map(lesson => (
+                                                                        <div 
+                                                                            key={lesson.id}
+                                                                            className={`p-3 border rounded-md flex items-center justify-between cursor-pointer transition ${
+                                                                                selectedLessons.includes(lesson.id) 
+                                                                                    ? "bg-blue-50 border-blue-300" 
+                                                                                    : "bg-white hover:bg-gray-50"
+                                                                            }`}
+                                                                            onClick={() => toggleLessonSelection(lesson.id)}
+                                                                        >
+                                                                            <div>
+                                                                                <div className="font-medium">{lesson.title}</div>
+                                                                                <div className="text-xs text-gray-500">
+                                                                                    {lesson.topic_name}
+                                                                                </div>
+                                                                            </div>
+                                                                            <div className="flex items-center">
+                                                                                <span className="text-gray-500 text-sm mr-2">
+                                                                                    {lesson.questionCount} cards
+                                                                                </span>
+                                                                                <input 
+                                                                                    type="checkbox" 
+                                                                                    checked={selectedLessons.includes(lesson.id)}
+                                                                                    onChange={() => {}} // Controlled component
+                                                                                    className="h-5 w-5 text-blue-600 rounded"
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         ))}
                                     </div>

@@ -2,16 +2,22 @@
 
 import { createContext, useContext, useState, useEffect } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
+import { useRouter, usePathname } from 'next/navigation'
 
 const UserContext = createContext()
 
 export function UserProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [authChecked, setAuthChecked] = useState(false)
   const supabase = createClientComponentClient()
+  const router = useRouter()
+  const pathname = usePathname()
 
   useEffect(() => {
     const fetchUserProfile = async () => {
       try {
+        setLoading(true)
         // Get current session
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         
@@ -68,9 +74,6 @@ export function UserProvider({ children }) {
             console.error('Error fetching profile:', profileError)
           }
 
-          // Removed automatic update of profile avatar using auth metadata
-          // to preserve the manually updated avatar from Supabase storage.
-
           // Set user with profile data if we have it
           if (profile) {
             setUser({
@@ -82,9 +85,29 @@ export function UserProvider({ children }) {
             // Fallback to just session user data if we couldn't get/create profile
             setUser(session.user)
           }
+          
+          // If we're on the login page, redirect to dashboard
+          if (pathname === '/login' || pathname === '/') {
+            router.replace('/dashboard')
+          }
+        } else {
+          setUser(null)
+          
+          // If we're on a protected route, redirect to login
+          if (pathname !== '/login' && pathname !== '/' && 
+              !pathname.startsWith('/auth/') && 
+              !pathname.includes('privacy') && 
+              !pathname.includes('terms')) {
+            router.replace('/login')
+          }
         }
+
+        setAuthChecked(true)
       } catch (error) {
         console.error('Error in user context:', error)
+        setUser(null)
+      } finally {
+        setLoading(false)
       }
     }
 
@@ -96,16 +119,33 @@ export function UserProvider({ children }) {
         fetchUserProfile()
       } else if (event === 'SIGNED_OUT') {
         setUser(null)
+        if (pathname !== '/login' && !pathname.startsWith('/auth/')) {
+          router.replace('/login')
+        }
+      } else if (event === 'USER_UPDATED') {
+        fetchUserProfile()
       }
     })
 
     return () => {
       subscription?.unsubscribe()
     }
-  }, [])
+  }, [pathname])
+
+  const value = {
+    user,
+    setUser,
+    loading,
+    authChecked,
+    signOut: async () => {
+      await supabase.auth.signOut()
+      setUser(null)
+      router.replace('/login')
+    }
+  }
 
   return (
-    <UserContext.Provider value={{ user, setUser }}>
+    <UserContext.Provider value={value}>
       {children}
     </UserContext.Provider>
   )

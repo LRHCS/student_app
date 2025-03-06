@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
 import { useRouter } from 'next/navigation'
 import { FaGoogle, FaApple } from '../../config/icons'
@@ -23,10 +23,43 @@ export default function Login() {
   const [error, setError] = useState(null)
   const [captchaToken, setCaptchaToken] = useState(null)
   const [isSignUp, setIsSignUp] = useState(false)
+  const [redirecting, setRedirecting] = useState(false)
 
   const router = useRouter()
   const supabase = createClientComponentClient()
   const { setUser } = useUser()
+
+  // Check if user is already authenticated on component mount
+  useEffect(() => {
+    const checkSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session) {
+        setRedirecting(true)
+        router.push('/dashboard')
+      }
+    }
+    
+    checkSession()
+  }, [router, supabase])
+
+  // Handle successful authentication and redirection
+  const handleAuthSuccess = async (userData) => {
+    try {
+      setRedirecting(true)
+      
+      // Set user in context
+      if (userData) {
+        setUser(userData)
+      }
+      
+      // Force a hard navigation instead of client-side navigation
+      window.location.href = '/dashboard'
+    } catch (error) {
+      console.error('Redirection error:', error)
+      setError('Authentication successful but redirection failed. Please try again.')
+      setRedirecting(false)
+    }
+  }
 
   const handleEmailAuth = async (e) => {
     e.preventDefault()
@@ -51,7 +84,7 @@ export default function Login() {
             password,
             options: {
               captchaToken,
-              emailRedirectTo: `${window.location.origin}/auth/callback`,
+              emailRedirectTo: `${getBaseUrl()}/auth/callback`,
             }
           })
         : await supabase.auth.signInWithPassword({
@@ -84,18 +117,21 @@ export default function Login() {
           if (profileError) {
             console.error('Error creating profile:', profileError)
             setError('Account created but profile setup failed. Please contact support.')
+            setLoading(false)
             return
           }
 
-          // Set user in context
-          setUser({
+          // Set user data for context
+          const userData = {
             ...authResponse.data.user,
             display_name: fullName,
             avatar: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg',
             password: hashedPassword
-          })
+          }
+          
+          setError('Please check your email for the confirmation link')
+          setLoading(false)
         }
-        setError('Please check your email for the confirmation link')
       } else {
         // For sign in, retrieve a secure user object
         const { data: { user: secureUser }, error: userError } = await supabase.auth.getUser();
@@ -116,18 +152,18 @@ export default function Login() {
           throw profileError;
         }
 
-        // Set user in context with secure user data and profile
-        setUser({
+        // Combine user data for context update and redirection
+        const userData = {
           ...secureUser,
           ...profile
-        });
-        // Redirect to dashboard since sign in succeeded
-        setTimeout(() => router.replace('/dashboard'), 200);      
+        };
+        
+        await handleAuthSuccess(userData);
       }
     } catch (error) {
+      console.error('Authentication error:', error);
       setError(error.message);
-    } finally {
-      setTimeout(() => router.replace('/dashboard'), 200);
+      setLoading(false);
     }
   }
 
@@ -138,6 +174,7 @@ export default function Login() {
     }
 
     try {
+      setLoading(true)
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
@@ -145,50 +182,32 @@ export default function Login() {
           redirectTo: `${getBaseUrl()}/auth/callback`,
         }
       });
+      
       if (error) throw error;
-
-      // Create or update profile after OAuth login
-      if (data?.user) {
-        const { data: existingProfile } = await supabase
-          .from('Profiles')
-          .select()
-          .eq('id', data.user.id)
-          .single();
-
-        if (!existingProfile) {
-          const { error: profileError } = await supabase
-            .from('Profiles')
-            .insert({
-              id: data.user.id,
-              email: data.user.email,
-              display_name: data.user.user_metadata?.full_name || data.user.email.split('@')[0],
-              avatar: data.user.user_metadata?.avatar_url || 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg',
-              created_at: new Date().toISOString()
-            });
-
-          if (profileError) {
-            console.error('Error creating profile:', profileError);
-          }
-        }
-
-        // Set user in context
-        setUser({
-          ...data.user,
-          display_name: data.user.user_metadata?.full_name || data.user.email.split('@')[0],
-          avatar: data.user.user_metadata?.avatar_url || 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
-        });
-        // Redirect after successful OAuth login
-      }
+      
+      // For OAuth flows, we don't need to do anything else here
+      // as the redirect will be handled by Supabase, and the callback
+      // route will complete the process
     } catch (error) {
+      console.error('OAuth error:', error);
       setError(error.message);
-    } finally {
-      setTimeout(() => router.replace('/dashboard'), 300);
+      setLoading(false);
     }
   }
 
   // Update the OAuth handlers to use the new function
   const handleGoogleLogin = () => handleOAuthLogin('google')
   const handleAppleLogin = () => handleOAuthLogin('apple')
+
+  if (redirecting) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-600 mb-4"></div>
+        <h2 className="text-xl font-semibold text-gray-800">Redirecting to dashboard...</h2>
+        <p className="text-gray-600 mt-2">Please wait while we set up your session.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -295,6 +314,7 @@ export default function Login() {
         <div className="mt-6 space-y-2">
           <button
             onClick={handleGoogleLogin}
+            disabled={loading}
             className="w-full flex items-center gap-2 justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
           >
             <FaGoogle />
@@ -303,6 +323,7 @@ export default function Login() {
 
           <button
             onClick={handleAppleLogin}
+            disabled={loading}
             className="w-full flex items-center gap-2 justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
           >
             <FaApple className="text-xl" />

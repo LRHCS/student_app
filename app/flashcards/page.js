@@ -937,9 +937,9 @@ function FlashcardContent() {
   return (
     <div className="bg-neutral-900 min-h-screen">
       <div className="top-4 left-4 absolute">
-        <Link href="../" className="hover:underline font-bold text-white flex items-center gap-2">
+        <a onClick={() => history.back()} className="hover:underline font-bold text-white flex items-center gap-2">
           <FaArrowLeftLong className="text-xl" /> Back
-        </Link>
+        </a>
       </div>
       
       <div className="p-4 flex flex-col items-center justify-center">

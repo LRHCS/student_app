@@ -734,7 +734,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
                 {/* Invitations Popup */}
                 {showInvitations && (
-                    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
                         <div className="bg-white rounded-lg shadow-xl w-full max-w-md m-4">
                             <div className="flex justify-between items-center p-4 border-b">
                                 <h3 className="text-lg font-semibold text-gray-700">
@@ -824,7 +824,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             {/* Add Course Modal */}
             {isAddingCourse && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
                     <form className="bg-white p-6 rounded-lg shadow-lg w-96" onSubmit={handleSubmitCourse}>
                         <h3 className="text-xl font-semibold mb-4">
                             {editingCourse ? 'Edit Course' : 'Add Course'}
@@ -866,7 +866,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
             {/* Create Group Modal */}
             {isCreatingGroup && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
                     <form className="bg-white p-6 rounded-lg shadow-lg w-96" onSubmit={handleSubmitGroup}>
                         <h3 className="text-xl font-semibold mb-4">Create Study Group</h3>
                         <label className="block mb-4">

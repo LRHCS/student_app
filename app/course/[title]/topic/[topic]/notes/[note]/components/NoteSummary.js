@@ -104,7 +104,7 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
       </div>
 
       {isExpanded && (
-        <div className="absolute bottom-full w-full bg-white border-t border-gray-200 shadow-lg">
+        <div className="w-full bg-white border-t border-gray-200 shadow-lg">
           <div className="p-4">
             {isLoading ? (
               <div className="flex justify-center">

@@ -341,10 +341,14 @@ export default function NotesClient({ initialData }) {
     const transformBlock = (index, newType, properties = {}) => {
         const updatedBlocks = blocks.map((block, i) => {
             if (i === index) {
+                // Extract content from properties if it exists
+                const { content, ...otherProperties } = properties;
                 return {
                     ...block,
                     type: newType,
-                    properties: properties
+                    // Update content if it's provided in properties
+                    content: content !== undefined ? content : block.content,
+                    properties: otherProperties
                 };
             }
             return block;

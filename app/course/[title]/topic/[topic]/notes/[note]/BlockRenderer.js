@@ -205,16 +205,21 @@ const BlockRenderer = ({
             for (const [shortcut, blockType] of Object.entries(shortcuts)) {
                 if (block.content === shortcut || block.content.startsWith(`${shortcut} `)) {
                     e.preventDefault();
+                    // Extract content without the shortcut
                     const newContent = block.content.slice(shortcut.length).trim();
-                    // First update the content
-                    onChange(newContent, blockType.properties);
-                    // Then transform the block type
-                    onTransformBlock(index, blockType.type, blockType.properties);
+                    
+                    // Transform the block type and update content in one step
+                    // Pass the cleaned content without the shortcut character
+                    onTransformBlock(index, blockType.type, {
+                        ...blockType.properties,
+                        content: newContent // Pass the cleaned content to transformBlock
+                    });
+                    
                     // Focus on the input after transformation
                     setTimeout(() => {
                         if (inputRef.current) {
                             inputRef.current.focus();
-                            // Place cursor at the end of the content
+                            // Place cursor at the end of content
                             const length = inputRef.current.value.length;
                             inputRef.current.setSelectionRange(length, length);
                         }

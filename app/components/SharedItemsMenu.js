@@ -115,7 +115,7 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
 
   return (
     // Modal overlay
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onClick={onClose}>
       {/* Modal container */}
       <div 
         className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col"

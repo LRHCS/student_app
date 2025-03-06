@@ -306,7 +306,7 @@ const Header = () => {
       
       {/* Search Modal */}
       {showSearch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={() => setShowSearch(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowSearch(false)}>
           <div 
             className="w-[600px] max-w-[90vw] max-h-[80vh] border-2 border-black  rounded-lg backdrop-blur-md bg-transparent overflow-hidden"
             ref={searchRef}
