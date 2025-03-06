@@ -656,7 +656,7 @@ export default function NotesClient({ initialData }) {
                 >
                     <div className="note-content-container flex-1 overflow-y-auto">
                         {/* Drawing Layer */}
-                        <div style={{ visibility: isDrawingMode ? 'visible' : 'hidden' }}>
+                        <div>
                             <DrawingLayer isActive={isDrawingMode} lessonId={initialData.lessonId} />
                         </div>
                         

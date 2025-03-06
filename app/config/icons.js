@@ -7,7 +7,7 @@ import { MdOutlineGroupAdd } from 'react-icons/md'
 import { RiMindMap } from "react-icons/ri";
 import { MdNotes } from "react-icons/md";
 import { FaArrowLeftLong } from "react-icons/fa6";
-
+import { RiChatSmile3Line } from "react-icons/ri";
 
 
 
@@ -22,5 +22,6 @@ export {
   RiMindMap,
   MdNotes,
   FaArrowLeftLong,
-  RiSearchLine
+  RiSearchLine,
+  RiChatSmile3Line
 }; 
