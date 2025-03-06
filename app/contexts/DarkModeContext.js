@@ -26,7 +26,7 @@ export const DarkModeProvider = ({ children }) => {
           // Configure dark reader settings as needed
           module.enable({
             brightness: 100,
-            contrast: 100,
+            contrast: 90,
             sepia: 10,
           })
         }).catch((err) => console.error('Failed to load darkreader:', err))

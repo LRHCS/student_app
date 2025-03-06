@@ -222,7 +222,7 @@ const Header = () => {
 
   return (
     <header className="absolute right-4 top-4 z-50 p-4 bg-transparent">
-      <div className="flex items-center gap-3   rounded-lg px-3 py-2 shadow-md">
+      <div className="flex items-center gap-3   rounded-lg px-3 py-2 ">
         {/* Search Button */}
         <button
           onClick={toggleSearch}
