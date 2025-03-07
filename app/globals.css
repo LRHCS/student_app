@@ -176,6 +176,20 @@ button {
   color: var(--text-primary);
 }
 
+/* 3D perspective utilities for card flip effects */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
 /* Add these styles at the end of your globals.css file */
 
 .canvas-container {

@@ -183,49 +183,51 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         fetchUser();
     }, []);
 
+    // Define fetchRelationships outside useEffect so it can be called from anywhere
+    const fetchRelationships = async () => {
+        if (!userId) return;
+        
+        // Fetch exam-topic relationships
+        const { data: examTopics } = await supabase
+            .from("exam_topics")
+            .select("*");
+        
+        if (examTopics) {
+            const examMap = {};
+            examTopics.forEach(et => {
+                examMap[et.exam_id] = et.topic_id;
+            });
+            setExamTopicMap(examMap);
+        }
+
+        // Fetch assignments with their topic_ids
+        const { data: assignmentsWithTopics } = await supabase
+            .from("assignments")
+            .select("id, topic_id")
+            .eq("uid", userId);
+        
+        if (assignmentsWithTopics) {
+            const assignmentMap = {};
+            assignmentsWithTopics.forEach(a => {
+                if (a.topic_id) {
+                    assignmentMap[a.id] = a.topic_id;
+                }
+            });
+            setAssignmentTopicMap(assignmentMap);
+        }
+
+        // Build topic-course map
+        const topicMap = {};
+        topics.forEach(topic => {
+            topicMap[topic.id] = topic.course_id;
+        });
+        setTopicCourseMap(topicMap);
+    };
+
     // NEW: Fetch relationships between exams, topics, and courses
     useEffect(() => {
-        async function fetchRelationships() {
-            if (!userId) return;
-            
-            // Fetch exam-topic relationships
-            const { data: examTopics } = await supabase
-                .from("exam_topics")
-                .select("*");
-            
-            if (examTopics) {
-                const examMap = {};
-                examTopics.forEach(et => {
-                    examMap[et.exam_id] = et.topic_id;
-                });
-                setExamTopicMap(examMap);
-            }
-
-            // Fetch assignments with their topic_ids
-            const { data: assignmentsWithTopics } = await supabase
-                .from("assignments")
-                .select("id, topic_id")
-                .eq("uid", userId);
-            
-            if (assignmentsWithTopics) {
-                const assignmentMap = {};
-                assignmentsWithTopics.forEach(a => {
-                    if (a.topic_id) {
-                        assignmentMap[a.id] = a.topic_id;
-                    }
-                });
-                setAssignmentTopicMap(assignmentMap);
-            }
-
-            // Build topic-course map
-            const topicMap = {};
-            topics.forEach(topic => {
-                topicMap[topic.id] = topic.course_id;
-            });
-            setTopicCourseMap(topicMap);
-        }
-        
         fetchRelationships();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [exams, assignments, topics, userId]);
 
     // Helper function to get course name for an item
@@ -381,6 +383,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         1
     ).getDay();
     const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    // Convert from JavaScript's day format (Sun=0) to Monday-first format
     const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
 
     // Calculate days from previous month to display
@@ -598,6 +601,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         setIsChoosingModal(false);
         setNewExam({ title: "", date: "", topic_ids: [] });
         setNewAssignment({ title: "", date: "", topic_id: "" });
+        setShowNewTopicForm(false);
+        setNewTopicTitle("");
+        setTopicCreationError("");
     };
 
     // Add this function to handle click events
@@ -669,6 +675,45 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             id: assignment.id
         });
         setModalType("assignment");
+    };
+
+    // NEW: State for showing new topic form
+    const [showNewTopicForm, setShowNewTopicForm] = useState(false);
+    const [newTopicTitle, setNewTopicTitle] = useState("");
+    const [topicCreationError, setTopicCreationError] = useState("");
+    const [isCreatingTopic, setIsCreatingTopic] = useState(false);
+
+    // NEW: Function to handle creating a new topic
+    const handleCreateTopic = async () => {
+        if (selectedCourse) {
+            setIsCreatingTopic(true);
+            setTopicCreationError("");
+            
+            const { data, error } = await supabase
+                .from("topics")
+                .insert([{
+                    title: newTopicTitle,
+                    course_id: selectedCourse,
+                    uid: userId
+                }])
+                .select()
+                .single();
+
+            setIsCreatingTopic(false);
+
+            if (!error && data) {
+                setTopics([...topics, data]);
+                setNewExam(prev => ({
+                    ...prev,
+                    topic_ids: [...prev.topic_ids, data.id]
+                }));
+                setNewTopicTitle("");
+                setShowNewTopicForm(false);
+            } else {
+                console.error("Error creating topic:", error);
+                setTopicCreationError(error.message || "Failed to create topic. Please try again.");
+            }
+        }
     };
 
     if (loading) {
@@ -932,7 +977,12 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 handleDayClick(date, dayExams, isMobile);
                             }}
                             className={`border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2
-                                ${date === new Date().toISOString().split('T')[0] ? "bg-gray-300 rounded " : ""}
+                                ${(() => {
+                                    // Get today's date in local timezone without time component
+                                    const today = new Date();
+                                    const todayStr = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString().split('T')[0];
+                                    return date === todayStr ? "bg-gray-300 rounded " : "";
+                                })()}
                                 sm:min-h-24 min-h-12 rounded-lg `}
                         >
                             {/* Add button */}
@@ -1306,8 +1356,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             {/* Choice Modal: Ask user whether to add Exam or Assignment */}
             {isChoosingModal && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 ">
-                    <div className="bg-white p-4 rounded shadow-md w-80 backdrop-blur-sm">
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm">
+                    <div className="bg-white p-4 rounded shadow-md w-80">
                         <h3 className="text-xl mb-4">What would you like to add?</h3>
                         <div className="flex justify-around">
                             <button onClick={() => chooseItemType("exam")} className="px-4 py-2 border rounded" title="Add Exam">
@@ -1326,7 +1376,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             {/* Form Modal: Either for Exam or Assignment */}
             {modalType === "exam" && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-xl">
                     <form className="bg-white p-4 rounded shadow-md w-96" onSubmit={handleSubmitExam}>
                         <h3 className="text-xl mb-4">{newExam.id ? "Edit Exam" : "Add Exam"}</h3>
                         <label className="block mb-2" htmlFor="Exam Title">
@@ -1393,7 +1443,61 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             {topics.length === 0 && selectedCourse && (
                                 <p className="text-sm text-red-500">No topics available for this course. Please add topics first.</p>
                             )}
+                            {selectedCourse && (
+                                <div className="mt-2 flex items-center">
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setShowNewTopicForm(true)}
+                                        className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600 transition"
+                                    >
+                                        + Create New Topic
+                                    </button>
+                                </div>
+                            )}
                         </label>
+                        
+                        {/* New Topic Form */}
+                        {showNewTopicForm && selectedCourse && (
+                            <div className="mb-4 p-3 border rounded bg-gray-50">
+                                <div className="flex justify-between items-center mb-2">
+                                    <h4 className="font-medium">Create New Topic</h4>
+                                    <button 
+                                        type="button" 
+                                        onClick={() => {
+                                            setShowNewTopicForm(false);
+                                            setTopicCreationError("");
+                                        }}
+                                        className="text-gray-500 hover:text-gray-700"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                                <div className="mb-2">
+                                    <input
+                                        type="text"
+                                        value={newTopicTitle}
+                                        onChange={(e) => setNewTopicTitle(e.target.value)}
+                                        placeholder="Topic title"
+                                        className="w-full p-2 border rounded"
+                                        disabled={isCreatingTopic}
+                                    />
+                                </div>
+                                {topicCreationError && (
+                                    <div className="mb-2 text-sm text-red-500">
+                                        {topicCreationError}
+                                    </div>
+                                )}
+                                <button 
+                                    type="button" 
+                                    onClick={handleCreateTopic}
+                                    disabled={!newTopicTitle.trim() || isCreatingTopic}
+                                    className="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 transition disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                >
+                                    {isCreatingTopic ? 'Creating...' : 'Create Topic'}
+                                </button>
+                            </div>
+                        )}
+                        
                         <div className="flex justify-between mt-4">
                             <button type="submit" className="px-4 py-2 border rounded" title="Add Exam">
                                 {newExam.id ? "Update Exam" : "Add Exam"}
