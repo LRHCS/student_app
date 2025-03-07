@@ -6,16 +6,49 @@ import { TimerProvider } from './contexts/TimerContext'
 import { CollaborationProvider } from './contexts/CollaborationContext'
 import CollaborationIndicators from './components/CollaborationIndicators'
 import TimerContainer from "./TimerContainer";
+import JsonLD from './components/JsonLD';
 
 const inter = Inter({ subsets: ["latin"] });
 
 
 export const metadata = {
-  title: 'Learnindoo',
-  description: 'A comprehensive student management application',
+  title: 'Learnindoo - Student All-in-One Note Taking App',
+  description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
+  keywords: 'student app, note taking, study planner, pomodoro timer, flashcards, active recall, spaced repetition, exam preparation, study groups, education app, student all-in-one app, learnindoo, learnindoo app, learnindoo note taking app, learnindoo study planner, learnindoo pomodoro timer, learnindoo flashcards, learnindoo active recall',
   manifest: '/manifest.json',
   themeColor: '#000000',
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no',
+  viewport: 'width=device-width, initial-scale=1, maximum-scale=5',
+  robots: {
+    index: true,
+    follow: true,
+    'max-snippet': -1,
+    'max-image-preview': 'large',
+    'max-video-preview': -1,
+  },
+  canonical: 'https://learnindoo.com',
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: 'https://learnindoo.com',
+    siteName: 'Learnindoo',
+    title: 'Learnindoo - Student All-in-One Note Taking App',
+    description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
+    images: [
+      {
+        url: 'https://learnindoo.com/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Learnindoo - Student All-in-One Note Taking App',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    site: '@learnindoo',
+    title: 'Learnindoo - Student All-in-One Note Taking App',
+    description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
+    images: ['https://learnindoo.com/og-image.png'],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -25,6 +58,15 @@ export const metadata = {
     icon: '/icons/web-app-manifest-192x192.png',
     shortcut: '/icons/web-app-manifest-192x192.png',
     apple: '/icons/web-app-manifest-192x192.png',
+  },
+  verification: {
+    google: 'your-google-site-verification-code', // Replace with your verification code
+  },
+  alternates: {
+    canonical: 'https://learnindoo.com',
+    languages: {
+      'en-US': 'https://learnindoo.com',
+    },
   },
 };
 
@@ -40,6 +82,8 @@ export default function RootLayout({ children }) {
         <link rel="icon" type="image/png" sizes="512x512" href="/icons/web-app-manifest-512x512.png" />
         <link rel="icon" type="image/png" sizes="128x128" href="/icons/web-app-manifest-128x128.png" />
         <link rel="shortcut icon" href="/favicon.ico" />
+        <link rel="canonical" href="https://learnindoo.com" />
+        <meta name="google-site-verification" content="your-google-site-verification-code" />
 
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>
@@ -53,6 +97,7 @@ export default function RootLayout({ children }) {
             `,
           }}
         />
+        <JsonLD />
       </head>
       <body className={inter.className}>
         <UserProvider>

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { motion, useScroll, useTransform, useAnimation, useInView, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import Image from 'next/image'
+import { useRouter } from 'next/navigation'
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
 import LandingHeader from '../LandingHeader'
 import { 
   RiMindMap, 
@@ -95,7 +97,24 @@ const MethodCard = ({ title, description, icon: Icon, delay }) => {
   )
 }
 
-export default function LandingPage({ isAuthenticated }) {
+export default function LandingPage() {
+  const router = useRouter()
+  const supabase = createClientComponentClient()
+  
+  useEffect(() => {
+    // Check authentication status on client-side as well
+    const checkUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      
+      if (user) {
+        // Redirect authenticated users to dashboard
+        router.push('/dashboard')
+      }
+    }
+    
+    checkUser()
+  }, [router, supabase])
+
   // Parallax effect for hero section
   const { scrollYProgress } = useScroll()
   const heroY = useTransform(scrollYProgress, [0, 0.3], [0, 100])
@@ -234,9 +253,9 @@ export default function LandingPage({ isAuthenticated }) {
             </motion.div>
             
             {/* Hero Image/Animation */}
-            <div className="w-full lg:w-1/2 mt-6 lg:mt-0">
+            <div className="w-full lg:w-1/2 mt-6 lg:mt-0 ">
               <FadeInSection delay={0.3} direction="right">
-                <div className="relative h-[400px] sm:h-[450px] md:h-[500px] w-full">
+                <div className="relative h-[500px] sm:h-[450px] md:h-[500px] w-full">
                   <motion.div 
                     className="absolute inset-0 flex items-center justify-center"
                     initial={{ opacity: 0, y: 20 }}
@@ -248,7 +267,7 @@ export default function LandingPage({ isAuthenticated }) {
                     }}
                   >
                     {/* Realistic app UI component */}
-                    <div className="w-full max-w-lg mx-auto bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden">
+                    <div className="w-full max-w-lg mx-auto bg-white border border-gray-200 rounded-xl shadow-2xl pb-1">
                       {/* App header */}
                       <div className="p-2 sm:p-3 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-primary-50 to-primary-100">
                         <div className="flex items-center gap-1 sm:gap-2">

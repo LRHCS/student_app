@@ -25,17 +25,17 @@ export async function generateMetadata({ params }) {
     }
 
     return {
-        title: `${noteTitle} | MyApp`,
+        title: `${noteTitle} | LearnInDoo`,
         description: `View and manage note: ${noteTitle}.`,
         openGraph: {
-            title: `${noteTitle} | MyApp`,
+            title: `${noteTitle} | LearnInDoo`,
             description: `View and manage note: ${noteTitle}.`,
             url: 'https://yourdomain.com', // Replace with your actual domain
         },
         twitter: {
             card: 'summary_large_image',
             site: '@your_twitter_handle', // Replace with your Twitter handle
-            title: `${noteTitle} | MyApp`,
+            title: `${noteTitle} | LearnInDoo`,
             description: `View and manage note: ${noteTitle}.`
         }
     };

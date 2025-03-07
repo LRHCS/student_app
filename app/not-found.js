@@ -1,6 +1,15 @@
 import Link from 'next/link'
 import { FaLeftLong } from 'react-icons/fa6'
 
+export const metadata = {
+  title: 'Page Not Found - Learnindoo',
+  description: 'Sorry, the page you are looking for does not exist. Return to Learnindoo, your student all-in-one note taking app.',
+  robots: {
+    index: false,
+    follow: true,
+  }
+};
+
 export default function NotFound() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-yellow-950 to-amber-950 ">
@@ -787,7 +796,8 @@ z"/>
 	d="
 M124.310097,460.890717 
 	C133.855377,464.216888 143.020844,467.473083 152.186310,470.729309 
-	C152.355286,470.446533 152.524277,470.163757 152.693268,469.880981 
+	C152.355286,470.446533 152.524277,470.163757 152.693268,470.729309 
+	C152.862244,471.406128 152.693268,471.462524 152.524277,471.406128 
 	C149.093033,467.574585 145.393188,465.404663 141.945999,462.888611 
 	C140.720779,461.994293 140.109512,460.258820 139.217987,458.907318 
 	C140.917542,458.473572 142.742813,457.402466 144.296371,457.708923 

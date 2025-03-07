@@ -40,8 +40,8 @@ export async function middleware(req) {
         'Pragma': 'no-cache',
       },
     })
-  } else if (session && pathname === '/login') {
-    // Authenticated but on login page - redirect to dashboard
+  } else if (session && (pathname === '/login' || pathname === '/')) {
+    // Authenticated but on login page or landing page - redirect to dashboard
     const redirectUrl = new URL('/dashboard', req.url)
     
     // Add cache-busting timestamp
@@ -54,8 +54,6 @@ export async function middleware(req) {
       },
     })
   }
-  // Note: We're intentionally NOT redirecting from '/' to '/dashboard' for authenticated users
-  // This allows authenticated users to stay on the landing page
 
   return res
 }

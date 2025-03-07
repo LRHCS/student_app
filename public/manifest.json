@@ -1,13 +1,13 @@
 {
-  "name": "Student App",
-  "short_name": "Student App",
-  "description": "A comprehensive student management application",
+  "name": "Learnindoo",
+  "short_name": "Learnindoo",
+  "description": "Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, and active recall techniques.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#000000",
   "orientation": "portrait",
-  "categories": ["education", "learning", "student", "teacher", "school", "college", "university", "education", "learning", "student", "teacher", "school", "college", "university","note taking", "note taking app", "note taking app for students", "note taking app for teachers", "note taking app for schools", "note taking app for colleges", "note taking app for universities"],
+  "categories": ["education", "learning", "student", "teacher", "school", "college", "university", "note taking"],
   "icons": [
     {
       "src": "/icons/web-app-manifest-192x192.png",

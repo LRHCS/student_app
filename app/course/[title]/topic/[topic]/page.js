@@ -1,17 +1,17 @@
 // Added SEO meta tags using metadata export for Next.js
 export const metadata = {
-    title: 'Topic | MyApp',
-    description: 'Access your personalized dashboard and manage your profile on MyApp.',
+    title: 'Topic | LearnInDoo',
+    description: 'Access your personalized dashboard and manage your profile on LearnInDoo.',
     openGraph: {
-        title: 'Topic | MyApp',
-        description: 'Sign in to access your personalized dashboard and manage your profile on MyApp.',
+        title: 'Topic | LearnInDoo',
+        description: 'Sign in to access your personalized dashboard and manage your profile on LearnInDoo.',
         url: 'https://yourdomain.com', // Replace with your actual domain
     },
     twitter: {
         card: 'summary_large_image',
         site: '@your_twitter_handle', // Replace with your Twitter handle
-        title: 'Topic | MyApp',
-        description: 'Access your personalized dashboard and manage your profile on MyApp.'
+        title: 'Topic | LearnInDoo',
+        description: 'Access your personalized dashboard and manage your profile on LearnInDoo.'
     }
 };
 

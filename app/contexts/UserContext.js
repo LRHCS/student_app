@@ -88,7 +88,7 @@ export function UserProvider({ children }) {
           
           // Only redirect from login page when authenticated, not from the root path (/)
           if (pathname === '/login') {
-            router.replace('/dashboard')
+            router.push('/dashboard')
           }
         } else {
           setUser(null)
@@ -120,7 +120,7 @@ export function UserProvider({ children }) {
       } else if (event === 'SIGNED_OUT') {
         setUser(null)
         if (pathname !== '/login' && !pathname.startsWith('/auth/') && pathname !== '/') {
-          router.replace('/login')
+          router.push('/login')
         }
       } else if (event === 'USER_UPDATED') {
         fetchUserProfile()

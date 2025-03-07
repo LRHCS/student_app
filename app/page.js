@@ -18,14 +18,20 @@ export const metadata = {
 import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
 import LandingPage from './components/Landing/LandingPage';
+import { redirect } from 'next/navigation';
 
 export default async function Page() {
-    const supabase = createServerComponentClient({ cookies });
+    const cookieStore = cookies();
+    const supabase = createServerComponentClient({ cookies: () => cookieStore });
     
-    // Check session on server
-    const { data: { session } } = await supabase.auth.getSession();
+    // Check user authentication more thoroughly
+    const { data: { user }, error } = await supabase.auth.getUser();
     
-    // User authentication status will be passed to the landing page
-    // to conditionally render auth buttons
-    return <LandingPage isAuthenticated={!!session} />;
+    // If user is already authenticated, redirect to dashboard
+    if (user && !error) {
+        redirect('/dashboard');
+    }
+
+    // Only show landing page to non-authenticated users
+    return <LandingPage />;
 }
