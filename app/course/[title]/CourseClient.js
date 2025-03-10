@@ -9,6 +9,7 @@ import { supabase } from "../../utils/supabase/client";
 import Header from "../../components/Header";
 import { useUser } from "../../contexts/UserContext";
 import { MdNoteAdd } from "react-icons/md";
+import toast from "react-hot-toast";
 
 // Helper function for status text
 const getStatusText = (status) => {
@@ -242,11 +243,13 @@ export default function CourseClient({ initialData }) {
 
         if (!currentUser?.id) {
             console.error("No user logged in. User state:", currentUser.id);
+            toast.error('You need to be logged in to add a topic.');
             return;
         }
 
         if (!newTopicTitle || !courseId) {
             console.error("Missing required fields");
+            toast.error('Please provide a topic title.');
             return;
         }
 
@@ -262,15 +265,18 @@ export default function CourseClient({ initialData }) {
 
             if (error) {
                 console.error("Error adding topic:", error);
+                toast.error('Failed to create topic. Please try again.');
                 return;
             }
 
             if (data && data[0]) {
                 setTopics([...topics, data[0]]);
                 setNewTopicTitle("");
+                toast.success('Topic created successfully!');
             }
         } catch (error) {
             console.error("Error adding topic:", error);
+            toast.error('An unexpected error occurred. Please try again.');
         }
     };
 
@@ -283,6 +289,7 @@ export default function CourseClient({ initialData }) {
 
             if (error) {
                 console.error("Error updating topic:", error);
+                toast.error('Failed to update topic. Please try again.');
                 return;
             }
 
@@ -291,6 +298,7 @@ export default function CourseClient({ initialData }) {
                     topic.id === currentTopic.id ? { ...topic, title: newTopicTitle } : topic
                 )
             );
+            toast.success('Topic updated successfully!');
         }
     };
 
@@ -303,103 +311,144 @@ export default function CourseClient({ initialData }) {
 
             if (error) {
                 console.error("Error deleting topic:", error);
+                toast.error('Failed to delete topic. Please try again.');
                 return;
             }
 
             setTopics(topics.filter((topic) => topic.id !== currentTopic.id));
+            toast.success('Topic deleted successfully!');
         }
     };
 
     const addExam = async () => {
-        if (newExamData.title && newExamData.date && newExamData.topic_ids.length > 0) {
-            try {
-                // First, create the exam
-                const { data: examData, error: examError } = await supabase
-                    .from("exams")
-                    .insert([{
-                        title: newExamData.title,
-                        date: newExamData.date,
-                        uid: currentUser.id,
-                    }])
-                    .select();
+        if (!newExamData.title || !newExamData.date || newExamData.topic_ids.length === 0) {
+            toast.error('Please provide exam title, date, and select topics.');
+            return;
+        }
 
-                if (examError) {
-                    console.error("Error adding exam:", examError);
-                    return;
-                }
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            toast.error('You need to be logged in to add an exam.');
+            return;
+        }
 
-                const exam = examData[0];
+        try {
+            // Create exam entry
+            const { data: examData, error: examError } = await supabase
+                .from("exams")
+                .insert([{
+                    title: newExamData.title,
+                    date: newExamData.date,
+                    uid: user.id,
+                    status: 0,
+                }])
+                .select();
 
-                // Then, create the topic associations
+            if (examError) {
+                console.error("Error creating exam:", examError);
+                toast.error('Failed to create exam. Please try again.');
+                return;
+            }
+
+            if (examData && examData[0]) {
+                // Create exam-topic relationships
                 const examTopicsPromises = newExamData.topic_ids.map(topic_id => 
                     supabase
                         .from("exam_topics")
                         .insert([{
-                            exam_id: exam.id,
-                            topic_id: topic_id
+                            exam_id: examData[0].id,
+                            topic_id: topic_id,
+                            created_at: new Date().toISOString()
                         }])
                 );
 
                 await Promise.all(examTopicsPromises);
 
-                // Update the UI with the new exam
-                setExams([...exams, exam]);
+                // Add exam to state and update relationships
+                setExams([...exams, examData[0]]);
                 setNewExamData({ title: '', date: '', topic_ids: [] });
-            } catch (error) {
-                console.error("Error in exam creation process:", error);
+                fetchUpdatedData();
+                toast.success('Exam created successfully!');
             }
+        } catch (error) {
+            console.error("Error in exam creation:", error);
+            toast.error('An unexpected error occurred. Please try again.');
         }
     };
 
     const addAssignment = async () => {
-        if (newAssignmentData.title && newAssignmentData.date && newAssignmentData.topic_id) {
-            const { data, error } = await supabase
-                .from("assignments")
-                .insert([{
-                    title: newAssignmentData.title,
-                    date: newAssignmentData.date,
-                    topic_id: newAssignmentData.topic_id,
-                    uid: currentUser.id,
-                    status: 0
-                }])
-                .select();
+        if (!newAssignmentData.title || !newAssignmentData.date || !newAssignmentData.topic_id) {
+            toast.error('Please provide assignment title, date, and select a topic.');
+            return;
+        }
 
-            if (error) {
-                console.error("Error adding assignment:", error);
-                return;
-            }
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            toast.error('You need to be logged in to add an assignment.');
+            return;
+        }
 
+        const { data, error } = await supabase
+            .from("assignments")
+            .insert([{
+                title: newAssignmentData.title,
+                date: newAssignmentData.date,
+                topic_id: newAssignmentData.topic_id,
+                uid: user.id,
+                status: 0
+            }])
+            .select();
+
+        if (error) {
+            console.error("Error creating assignment:", error);
+            toast.error('Failed to create assignment. Please try again.');
+            return;
+        }
+
+        if (data && data[0]) {
             setAssignments([...assignments, data[0]]);
             setNewAssignmentData({ title: '', date: '', topic_id: '' });
+            toast.success('Assignment created successfully!');
         }
     };
 
     const updateAssignmentStatus = async (assignmentId, newStatus) => {
         const { error } = await supabase
             .from("assignments")
-            .update({ status: newStatus })
+            .update({ 
+                status: newStatus,
+                updated_at: new Date().toISOString() 
+            })
             .eq("id", assignmentId);
 
         if (error) {
             console.error("Error updating assignment status:", error);
+            toast.error('Failed to update assignment status.');
             return;
         }
 
-        setAssignments(assignments.map(assignment => 
-            assignment.id === assignmentId 
-                ? { ...assignment, status: newStatus }
-                : assignment
-        ));
+        setAssignments(
+            assignments.map((assignment) =>
+                assignment.id === assignmentId 
+                    ? { ...assignment, status: newStatus, updated_at: new Date().toISOString() } 
+                    : assignment
+            )
+        );
+        toast.success('Assignment status updated!');
     };
 
     const updateLessonStatus = async (lessonId, newStatus) => {
         const { error } = await supabase
             .from("lessons")
-            .update({ status: newStatus })
+            .update({ 
+                status: newStatus,
+                updated_at: new Date().toISOString() 
+            })
             .eq("id", lessonId);
 
         if (error) {
             console.error("Error updating lesson status:", error);
+            toast.error('Failed to update lesson status.');
             return;
         }
 
@@ -407,33 +456,36 @@ export default function CourseClient({ initialData }) {
             const newLessons = { ...prevLessons };
             Object.keys(newLessons).forEach(examId => {
                 newLessons[examId] = newLessons[examId].map(lesson =>
-                    lesson.id === lessonId ? { ...lesson, status: newStatus } : lesson
+                    lesson.id === lessonId ? { ...lesson, status: newStatus, updated_at: new Date().toISOString() } : lesson
                 );
             });
             return newLessons;
         });
+        toast.success('Lesson status updated!');
     };
 
     const deleteLesson = async (lessonId) => {
-        if (!window.confirm("Are you sure you want to delete this note?")) return;
+        if (window.confirm("Are you sure you want to delete this lesson?")) {
+            const { error } = await supabase
+                .from("lessons")
+                .delete()
+                .eq("id", lessonId);
 
-        const { error } = await supabase
-            .from("lessons")
-            .delete()
-            .eq("id", lessonId);
+            if (error) {
+                console.error("Error deleting lesson:", error);
+                toast.error('Failed to delete lesson. Please try again.');
+                return;
+            }
 
-        if (error) {
-            console.error("Error deleting lesson:", error);
-            return;
-        }
-
-        setExamLessons(prevLessons => {
-            const newLessons = { ...prevLessons };
-            Object.keys(newLessons).forEach(examId => {
-                newLessons[examId] = newLessons[examId].filter(lesson => lesson.id !== lessonId);
+            setExamLessons(prevLessons => {
+                const newLessons = { ...prevLessons };
+                Object.keys(newLessons).forEach(examId => {
+                    newLessons[examId] = newLessons[examId].filter(lesson => lesson.id !== lessonId);
+                });
+                return newLessons;
             });
-            return newLessons;
-        });
+            toast.success('Lesson deleted successfully!');
+        }
     };
 
     const updateExamDate = async (examId, newDate) => {
@@ -462,14 +514,95 @@ export default function CourseClient({ initialData }) {
 
         if (error) {
             console.error("Error updating assignment date:", error);
+            toast.error('Failed to update assignment date. Please try again.');
             return;
         }
 
-        setAssignments(
-            assignments.map((assignment) =>
-                assignment.id === assignmentId ? { ...assignment, date: newDate } : assignment
-            )
-        );
+        setAssignments(prevAssignments => prevAssignments.map(assignment => 
+            assignment.id === assignmentId ? { ...assignment, date: newDate } : assignment
+        ));
+        toast.success('Assignment date updated successfully!');
+    };
+
+    const deleteExam = async (examId) => {
+            try {
+                // First delete all related exam_topics entries
+                const { error: examTopicsError } = await supabase
+                    .from("exam_topics")
+                    .delete()
+                    .eq("exam_id", examId);
+                
+                if (examTopicsError) {
+                    console.error("Error deleting related exam topics:", examTopicsError);
+                    toast.error('Failed to delete exam. Please try again.');
+                    return;
+                }
+                
+                // Then delete all related lessons/notes
+                if (examLessons[examId] && examLessons[examId].length > 0) {
+                    const lessonIds = examLessons[examId].map(lesson => lesson.id);
+                    const { error: lessonsError } = await supabase
+                        .from("lessons")
+                        .delete()
+                        .in("id", lessonIds);
+                    
+                    if (lessonsError) {
+                        console.error("Error deleting related lessons:", lessonsError);
+                        toast.error('Failed to delete related notes. Please try again.');
+                        return;
+                    }
+                }
+
+                // Finally delete the exam
+                const { error } = await supabase
+                    .from("exams")
+                    .delete()
+                    .eq("id", examId);
+
+                if (error) {
+                    console.error("Error deleting exam:", error);
+                    toast.error('Failed to delete exam. Please try again.');
+                    return;
+                }
+
+                // Update the state to remove the deleted exam
+                setExams(prevExams => prevExams.filter(exam => exam.id !== examId));
+                
+                // Clean up examLessons state if needed
+                setExamLessons(prevLessons => {
+                    const newLessons = { ...prevLessons };
+                    delete newLessons[examId];
+                    return newLessons;
+                });
+                
+                toast.success('Exam deleted successfully!');
+            } catch (error) {
+                console.error("Error in delete exam process:", error);
+                toast.error('An error occurred while deleting the exam.');
+            }
+        
+    };
+
+    const deleteAssignment = async (assignmentId) => {
+            try {
+                const { error } = await supabase
+                    .from("assignments")
+                    .delete()
+                    .eq("id", assignmentId);
+
+                if (error) {
+                    console.error("Error deleting assignment:", error);
+                    toast.error('Failed to delete assignment. Please try again.');
+                    return;
+                }
+
+                // Update the state to remove the deleted assignment
+                setAssignments(prevAssignments => prevAssignments.filter(assignment => assignment.id !== assignmentId));
+                toast.success('Assignment deleted successfully!');
+            } catch (error) {
+                console.error("Error in delete assignment process:", error);
+                toast.error('An error occurred while deleting the assignment.');
+            }
     };
 
     const handleAddNoteSubmit = async () => {
@@ -507,8 +640,10 @@ export default function CourseClient({ initialData }) {
 
             setModalMode(null);
             setNewNoteData({ title: '', topic_id: ''});
+            toast.success('Note added successfully!');
         } catch (error) {
             console.error("Error adding note:", error);
+            toast.error('Failed to add note. Please try again.');
         }
     };
 
@@ -705,6 +840,15 @@ export default function CourseClient({ initialData }) {
                                                 </button>
                                             </div>
                                         </div>
+                                        <div className="flex items-center">
+                                            <button
+                                                onClick={() => deleteExam(exam.id)}
+                                                className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
+                                                aria-label="Delete exam"
+                                            >
+                                                <RiDeleteBin5Line className="w-4 h-4" />
+                                            </button>
+                                        </div>
                                     </div>
                                     
                                     {/* Exam Notes listing */}
@@ -757,7 +901,7 @@ export default function CourseClient({ initialData }) {
                                                                                 className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
                                                                                 aria-label="Delete note"
                                                                             >
-                                                                                <RiDeleteBin5Line className="w-4 h-4" />
+                                                                                <RiDeleteBin5Line className="w-2 h-2" />
                                                                             </button>
                                                                         </div>
                                                                     </div>
@@ -827,6 +971,14 @@ export default function CourseClient({ initialData }) {
                                             <p className="text-sm text-gray-600">
                                                 {formatDaysUntil(getDaysUntil(assignment.date))}
                                             </p>
+                                            
+                                            <button
+                                                onClick={() => deleteAssignment(assignment.id)}
+                                                className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
+                                                aria-label="Delete assignment"
+                                            >
+                                                <RiDeleteBin5Line className="w-4 h-4" />
+                                            </button>
                                         </div>
                                     </div>
                                 </div>

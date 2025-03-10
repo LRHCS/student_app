@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { supabase } from '../../../../../../../utils/supabase/client';
+import { RiAiGenerate } from "react-icons/ri";
+import { toast } from "react-hot-toast";
 
 const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubleClick, onConnectionStart, onConnectionEnd, isConnecting, panOffset, onDelete, style }) => {
     const nodeRef = useRef(null);
@@ -323,6 +325,7 @@ const MindMap = ({ lessonId, title }, ref) => {
     const [centerPosition, setCenterPosition] = useState({ x: 0, y: 0 });
     const [scale, setScale] = useState(1);
     const [isAnimating, setIsAnimating] = useState(false);
+    const [isGenerating, setIsGenerating] = useState(false);
 
     useEffect(() => {
         loadMindMap();
@@ -405,6 +408,52 @@ const MindMap = ({ lessonId, title }, ref) => {
 
         if (error) {
             console.error('Error saving mindmap:', error);
+        }
+    };
+
+    const generateMindMap = async () => {
+        if (!lessonId) return;
+        
+        try {
+            setIsGenerating(true);
+            
+            const response = await fetch("/api/generateMindMap", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ lessonId }),
+            });
+            
+            const contentType = response.headers.get("content-type");
+            if (!contentType || !contentType.includes("application/json")) {
+                throw new Error("Server error: Received non-JSON response");
+            }
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+                throw new Error(data.error || `Error: ${response.status}`);
+            }
+            
+            if (data.nodes && data.connections) {
+                // Update the mindmap with the generated data
+                setIsAnimating(true);
+                setNodes(data.nodes);
+                setConnections(data.connections);
+                
+                // Save the generated mindmap
+                setTimeout(() => {
+                    setIsAnimating(false);
+                    saveMindMap(data.nodes, data.connections);
+                    toast.success("Mind map generated successfully!");
+                }, ANIMATION_DURATION);
+            } else {
+                throw new Error("Generated mind map data is incomplete");
+            }
+        } catch (error) {
+            console.error("Error generating mind map:", error);
+            toast.error(error.message || "Failed to generate mind map. Please try again.");
+        } finally {
+            setIsGenerating(false);
         }
     };
 
@@ -699,6 +748,21 @@ const MindMap = ({ lessonId, title }, ref) => {
         }
     };
 
+    // Add the centerMindMap function
+    const centerMindMap = () => {
+        const centerNode = nodes.find(n => n.isCenter);
+
+        
+        // Calculate the offset needed to center the root node
+        const newPanOffset = {
+            x: centerNode.position.x,
+            y: centerNode.position.y
+        };
+        
+        setPanOffset(newPanOffset);
+        setScale(1);
+    };
+
     const toggleNodeCollapse = (nodeId) => {
         setCollapsedNodes(prev => {
             const newCollapsed = new Set(prev);
@@ -785,7 +849,7 @@ const MindMap = ({ lessonId, title }, ref) => {
     return (
         <div 
             ref={containerRef} 
-            className="relative w-full h-full bg-gray-50 overflow-hidden"
+            className="relative w-[100vw] h-full bg-gray-50 overflow-hidden"
             onClick={handleContainerClick}
             onMouseDown={(e) => {
                 // Change to left mouse button (button 0)
@@ -896,6 +960,47 @@ const MindMap = ({ lessonId, title }, ref) => {
                 })}
             </div>
             
+            {/* Controls */}
+            <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
+                <button
+                    className="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 w-10 h-10 flex items-center justify-center"
+                    onClick={() => setScale(prev => Math.min(prev + 0.1, 2))}
+                >
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 4V20M4 12H20" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                    </svg>
+                </button>
+                <button
+                    className="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 w-10 h-10 flex items-center justify-center"
+                    onClick={() => setScale(prev => Math.max(prev - 0.1, 0.5))}
+                >
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M4 12H20" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                    </svg>
+                </button>
+                <button
+                    className="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 w-10 h-10 flex items-center justify-center"
+                    onClick={() => {
+                        centerMindMap();
+                    }}
+                >
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 4L12 20M4 12L20 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/>
+                    </svg>
+                </button>
+                <button
+                    className="bg-violet-500 text-white p-2 rounded-lg hover:bg-violet-600 flex items-center justify-center gap-1"
+                    onClick={generateMindMap}
+                    disabled={isGenerating || isAnimating}
+                >
+                    {isGenerating ? (
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    ) : (
+                        <RiAiGenerate size={18} />
+                    )}
+                </button>
+            </div>
         </div>
     );
 };

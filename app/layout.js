@@ -7,6 +7,8 @@ import { CollaborationProvider } from './contexts/CollaborationContext'
 import CollaborationIndicators from './components/CollaborationIndicators'
 import TimerContainer from "./TimerContainer";
 import JsonLD from './components/JsonLD';
+import AchievementService from './components/AchievementService';
+import { Toaster } from 'react-hot-toast';
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -104,11 +106,20 @@ export default function RootLayout({ children }) {
           <DarkModeProvider>
             <TimerProvider>
               <CollaborationProvider>
-                <main className="">
-                  {children}
-                </main>
-                <CollaborationIndicators />
-                <TimerContainer />
+                <AchievementService>
+                  <main className="">
+                    {children}
+                  </main>
+                  <CollaborationIndicators />
+                  <TimerContainer />
+                  <Toaster 
+                    position="bottom-right"
+                    toastOptions={{
+                      duration: 2000,
+                      
+                    }}
+                  />
+                </AchievementService>
               </CollaborationProvider>
             </TimerProvider>
           </DarkModeProvider>

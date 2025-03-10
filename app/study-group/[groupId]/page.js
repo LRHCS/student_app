@@ -35,7 +35,7 @@ async function getGroupData(supabase, groupId) {
     const userIds = members.map(member => member.uid);
     const { data: profiles } = await supabase
       .from("profiles")
-      .select("id, avatar, display_name")
+      .select("id, avatar, display_name, xp")
       .in("id", userIds);
 
     members = members.map(member => {
@@ -43,7 +43,8 @@ async function getGroupData(supabase, groupId) {
       return { 
         ...member,
         display_name: profile?.display_name || member.display_name,
-        avatar: profile?.avatar || "/default-avatar.png" 
+        avatar: profile?.avatar || "/default-avatar.png",
+        xp: profile?.xp || 0
       };
     });
   }

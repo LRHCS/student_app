@@ -5,7 +5,7 @@ import { supabase } from "../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
 import Link from "next/link";
 
-export default function PracticeQuestionsList({ examId }) {
+export default function PracticeQuestionsList({ examId, alwaysExpanded = false, onCountUpdate = null }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [questions, setQuestions] = useState([]);
     const [expandedAnswers, setExpandedAnswers] = useState({});
@@ -22,6 +22,13 @@ export default function PracticeQuestionsList({ examId }) {
             setDueCardsCount(0);
         }
     }, [examId]);
+    
+    // Report count to parent component if needed
+    useEffect(() => {
+        if (onCountUpdate && !loading) {
+            onCountUpdate(questions.length);
+        }
+    }, [questions.length, loading, onCountUpdate]);
 
     const fetchQuestions = async () => {
         setLoading(true);
@@ -83,53 +90,85 @@ export default function PracticeQuestionsList({ examId }) {
     };
 
     return (
-        <div className="mb-6 bg-white rounded-lg shadow-md">
-            <div 
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-3 sm:px-4 py-3 bg-gray-100 rounded-t-lg gap-2"
-            >
+        <div className={`${!alwaysExpanded ? "mb-6 bg-white rounded-lg shadow-md" : ""}`}>
+            {!alwaysExpanded && (
                 <div 
-                    className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded w-full sm:w-auto"
-                    onClick={() => setIsExpanded(!isExpanded)}
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-3 sm:px-4 py-3 bg-gray-100 rounded-t-lg gap-2"
                 >
-                    {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
-                    <span className="font-medium">Practice Questions</span>
-                    <span className="text-gray-500 text-sm ml-2">
-                        {loading ? ("Loading...") : 
-                         `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
-                    </span>
-                </div>
-                {examId && (
-                    <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=normal`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                        >
-                            Flashcards
-                        </Link>
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=learning`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
-                        >
-                            Learning Mode
-                            <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                {dueCardsCount}
-                            </span>
-                        </Link>
-                        <Link
-                            href={`/flashcards?topic_id=${examId}&mode=test`}
-                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                        >
-                            Test Mode
-                        </Link>
+                    <div 
+                        className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded w-full sm:w-auto"
+                        onClick={() => setIsExpanded(!isExpanded)}
+                    >
+                        {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
+                        <span className="font-medium">Practice Questions</span>
+                        <span className="text-gray-500 text-sm ml-2">
+                            {loading ? ("Loading...") : 
+                            `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
+                        </span>
                     </div>
-                )}
-            </div>
+                    {examId && (
+                        <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=normal`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                            >
+                                Flashcards
+                            </Link>
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=learning`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
+                            >
+                                Learning Mode
+                                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                    {dueCardsCount}
+                                </span>
+                            </Link>
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=test`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                            >
+                                Test Mode
+                            </Link>
+                        </div>
+                    )}
+                </div>
+            )}
 
-            {isExpanded && (
+            {(isExpanded || alwaysExpanded) && (
                 <div className="p-3 sm:p-4 space-y-4 max-h-[70vh] sm:max-h-[60vh] md:max-h-[40vh] overflow-y-auto">
+                    {/* Add links for study modes when in alwaysExpanded mode */}
+                    {alwaysExpanded && examId && (
+                        <div className="flex flex-wrap gap-2 mb-4">
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=normal`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                            >
+                                Flashcards
+                            </Link>
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=learning`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
+                            >
+                                Learning Mode
+                                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                    {dueCardsCount}
+                                </span>
+                            </Link>
+                            <Link
+                                href={`/flashcards?topic_id=${examId}&mode=test`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
+                            >
+                                Test Mode
+                            </Link>
+                        </div>
+                    )}
+
                     {loading ? (
                         <div className="text-gray-500 text-center py-4">
                             Loading questions...

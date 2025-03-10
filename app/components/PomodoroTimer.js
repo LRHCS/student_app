@@ -6,6 +6,15 @@ import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
 import PomodoroStreak from "./PomodoroStreak";
 import StreakCelebration from "./StreakCelebration";
+import { trackPomodoroAchievements, trackDailyStudyStreak } from "../utils/achievementTracker";
+import { useAchievement } from './AchievementService';
+import { addXP, XP_ACTIONS, isFirstStudySessionOfDay } from '../utils/xpTracker';
+import toast from "react-hot-toast";
+
+// Add a ref to track notifications outside the component state
+const notificationSentRef = {
+    lastNotificationTime: 0
+};
 
 const PomodoroTimer = ({ 
   initiallyMinimized = true, 
@@ -25,6 +34,7 @@ const PomodoroTimer = ({
     const [streak, setStreak] = useState(0);
     const [showCelebration, setShowCelebration] = useState(false);
     const [previousStreak, setPreviousStreak] = useState(0);
+    const { refreshAchievements } = useAchievement();
 
     useEffect(() => {
         const getUser = async () => {
@@ -109,10 +119,21 @@ const PomodoroTimer = ({
                 recordPomodoroSession();
             }
             
-            // Play sound or show notification when timer ends
-            new Audio('/notification.mp3').play().catch(e => console.log('Audio failed to play:', e));
-            if (Notification.permission === 'granted') {
-                new Notification(isWorkSession ? 'Break Time!' : 'Back to Work!');
+            // Replace browser notification with toast
+            const now = Date.now();
+            if (now - notificationSentRef.lastNotificationTime > 2000) {
+                if (isWorkSession) {
+                    toast.success('Break Time!', {
+                        icon: '⏱️',
+                        duration: 4000,
+                    });
+                } else {
+                    toast('Back to Work!', {
+                        icon: '💪',
+                        duration: 4000,
+                    });
+                }
+                notificationSentRef.lastNotificationTime = now;
             }
         }
     }, [timeLeft, isWorkSession, workTime, breakTime, isRunning]);
@@ -132,10 +153,9 @@ const PomodoroTimer = ({
         }
     }, [isRunning, inline, transitionState]);
 
+    // Replace browser notification permission request with toast
     useEffect(() => {
-        if (Notification.permission === 'default') {
-            Notification.requestPermission();
-        }
+        // No need to request notification permissions anymore
     }, []);
 
     useEffect(() => {
@@ -180,11 +200,6 @@ const PomodoroTimer = ({
             } else {
                 break;
             }
-        }
-
-        // Show celebration only when streak increases
-        if (currentStreak > previousStreak) {
-            setShowCelebration(true);
         }
         
         setPreviousStreak(currentStreak);
@@ -271,52 +286,169 @@ const PomodoroTimer = ({
         // Record completed work session if skipping from work to break
         if (isWorkSession) {
             recordPomodoroSession();
+            
+            // Replace browser notification with toast in the skip function
+            const now = Date.now();
+            if (now - notificationSentRef.lastNotificationTime > 2000) {
+                toast.success('Break Time!', {
+                    icon: '⏱️',
+                    duration: 4000,
+                });
+                notificationSentRef.lastNotificationTime = now;
+            }
         }
     };
 
     const recordPomodoroSession = async () => {
-        if (!user) {
-            console.log('No user logged in, skipping pomodoro session recording');
+        if (!user?.id) {
+            console.log('No user ID available, cannot record session');
             return;
         }
-
+        
         try {
-            const today = new Date().toISOString().split('T')[0];
-            // Fetch current pomodoro_sessions from profiles
-            const { data: profileData, error } = await supabase
+            const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+            const now = new Date();
+            const hour = now.getHours();
+            
+            // Determine time of day for achievements
+            let timeOfDay = 'afternoon';
+            if (hour < 12) timeOfDay = 'morning';
+            if (hour >= 18) timeOfDay = 'evening';
+            
+            // Get current sessions or initialize
+            const { data, error } = await supabase
                 .from('profiles')
                 .select('pomodoro_sessions')
                 .eq('id', user.id)
                 .single();
-            if (error) throw error;
-            let sessions = profileData?.pomodoro_sessions || {};
+                
+            if (error) {
+                console.error('Error fetching pomodoro sessions:', error);
+                throw error;
+            }
             
-            // Calculate time spent in minutes for this session
-            const sessionTimeInMinutes = workTime / 60;
+            // Initialize the sessions object if it doesn't exist
+            const sessions = data?.pomodoro_sessions || {};
             
-            // If there's no entry for today, create one with both count and time
+            // Ensure the sessions object has the correct structure
             if (!sessions[today]) {
                 sessions[today] = {
-                    count: 1,
-                    timeSpent: sessionTimeInMinutes
-                };
-            } else {
-                // If entry exists, increment both count and time
-                sessions[today] = {
-                    count: (sessions[today].count || 1) + 1,
-                    timeSpent: (sessions[today].timeSpent || 0) + sessionTimeInMinutes
+                    count: 0,
+                    minutes: 0,
+                    periods: []
                 };
             }
             
-            // Update the pomodoro_sessions column in profiles
+            // Ensure the periods array exists
+            if (!Array.isArray(sessions[today].periods)) {
+                sessions[today].periods = [];
+            }
+            
+            // Convert workTime (which is in seconds) to minutes
+            const sessionTimeInMinutes = Math.floor(workTime / 60);
+            
+            // Update session data
+            sessions[today].count = (sessions[today].count || 0) + 1;
+            sessions[today].minutes = (sessions[today].minutes || 0) + sessionTimeInMinutes;
+            
+            // Create the new period entry
+            const newPeriod = {
+                time: now.toISOString(),
+                minutes: sessionTimeInMinutes,
+                completed: true,
+                completedWithoutPause: true
+            };
+            
+            // Add the new period
+            sessions[today].periods.push(newPeriod);
+            
+            console.log(`Recording pomodoro session for user ${user.id}:`, {
+                sessionNumber: sessions[today].count,
+                minutes: sessionTimeInMinutes,
+                totalMinutes: sessions[today].minutes,
+                periodsCount: sessions[today].periods.length
+            });
+            
+            // Update in database
             const { error: updateError } = await supabase
                 .from('profiles')
                 .update({ pomodoro_sessions: sessions })
                 .eq('id', user.id);
-            if (updateError) throw updateError;
+                
+            if (updateError) {
+                console.error('Error updating pomodoro sessions:', updateError);
+                throw updateError;
+            }
             
-            // Update local state
-            setPomodoroSessions(sessions);
+            console.log("Pomodoro session recorded successfully");
+            
+            // Get today's session count
+            const todaySessionCount = sessions[today].count;
+            
+            // Track pomodoro-related achievements
+            await trackPomodoroAchievements(
+                user.id,
+                todaySessionCount,
+                sessionTimeInMinutes,
+                true,
+                timeOfDay
+            );
+            
+            console.log("About to award XP for session completion");
+            
+            // Award XP for completing a study session
+            const isFirstSession = todaySessionCount === 1;
+            let xpResult;
+            
+            try {
+                if (isFirstSession) {
+                    console.log("Awarding XP for first study session of the day");
+                    xpResult = await addXP(user.id, 'FIRST_STUDY_SESSION', {
+                        sessionCount: todaySessionCount,
+                        minutes: sessionTimeInMinutes,
+                        timeOfDay
+                    });
+                } else {
+                    console.log("Awarding XP for additional study session");
+                    xpResult = await addXP(user.id, 'ADDITIONAL_STUDY_SESSION', {
+                        sessionCount: todaySessionCount,
+                        minutes: sessionTimeInMinutes,
+                        timeOfDay
+                    });
+                }
+                
+                if (xpResult) {
+                    console.log('Successfully awarded XP:', {
+                        newXP: xpResult.xp,
+                        gained: xpResult.xpGained,
+                        historyLength: xpResult.xpHistory?.length
+                    });
+                    
+                    // Verify the XP was recorded
+                    const { data: verifyData, error: verifyError } = await supabase
+                        .from('profiles')
+                        .select('xp, xp_history')
+                        .eq('id', user.id)
+                        .single();
+                        
+                    if (verifyError) {
+                        console.error('Error verifying XP update:', verifyError);
+                    } else {
+                        console.log('Verified XP data:', {
+                            currentXP: verifyData.xp,
+                            historyLength: verifyData.xp_history?.length
+                        });
+                    }
+                } else {
+                    console.error('Failed to award XP for session completion');
+                }
+            } catch (xpError) {
+                console.error('Error awarding XP:', xpError);
+            }
+            
+            // Refresh achievements after tracking
+            await refreshAchievements();
+            
         } catch (error) {
             console.error('Error recording pomodoro session:', error);
         }

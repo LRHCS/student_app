@@ -11,6 +11,8 @@ import PracticeQuestionsList from "./PracticeQuestionsList";
 import { useDrag, useDrop } from "react-dnd";
 import { CiEdit } from "react-icons/ci";
 import ShareExamDialog from "../../components/ShareExamDialog";
+import FlashcardList from "./FlashcardList";
+import StudyMaterialsSection from "./StudyMaterialsSection";
 
 const STATUS_LABELS = {
     0: "Not Started",
@@ -106,6 +108,7 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
     );
     const [selectedTopicId, setSelectedTopicId] = useState(null);
     const [error, setError] = useState("");
+    const [showTopicSelector, setShowTopicSelector] = useState(false);
 
     // Group lessons by topic
     const lessonsByTopic = useMemo(() => {
@@ -133,6 +136,7 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
         setNewLessonTitle("");
         setIsAddingLesson(false);
         setSelectedTopicId(null);
+        setShowTopicSelector(false);
     };
 
     const toggleTopic = (topicId) => {
@@ -146,6 +150,22 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
         setError("");
         setSelectedTopicId(topicId);
         setIsAddingLesson(true);
+        setShowTopicSelector(false);
+    };
+
+    const handleColumnAddClick = () => {
+        setError("");
+        setIsAddingLesson(true);
+        setShowTopicSelector(true);
+        setSelectedTopicId(null);
+    };
+
+    const cancelAddLesson = () => {
+        setIsAddingLesson(false);
+        setNewLessonTitle("");
+        setSelectedTopicId(null);
+        setShowTopicSelector(false);
+        setError("");
     };
 
     return (
@@ -156,41 +176,90 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
         >
             <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold">{STATUS_LABELS[status]}</h2>
-            </div>
+                <button 
+                    onClick={handleColumnAddClick}
+                    className="p-1 text-gray-600 hover:text-gray-800 bg-white rounded-full shadow-sm hover:shadow-md transition-all"
+                    title="Add Lesson"
+                >
+                    <AiOutlinePlus className="text-xl" />
+                </button>
+            </div>  
+
+            {/* Add Lesson Form at Column Level */}
+            {isAddingLesson && showTopicSelector && (
+                <div className="mb-4 p-3 bg-white rounded-md shadow-md border border-gray-200 ">
+                    <h3 className="font-medium text-gray-700 mb-2">Add Lesson to {STATUS_LABELS[status]}</h3>
+                    
+                    <div className="mb-3">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Select Topic</label>
+                        <select 
+                            className="w-full p-2 border rounded mb-2 bg-white"
+                            value={selectedTopicId || ""}
+                            onChange={(e) => setSelectedTopicId(e.target.value)}
+                        >
+                            <option value="">-- Select a topic --</option>
+                            {exam.topics.map(topic => (
+                                <option key={topic.id} value={topic.id}>
+                                    {topic.title}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    
+                    <div className="mb-3">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Lesson Title</label>
+                        <input
+                            type="text"
+                            value={newLessonTitle}
+                            onChange={(e) => setNewLessonTitle(e.target.value)}
+                            placeholder="Enter lesson title..."
+                            className="w-full p-2 border rounded mb-2"
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    handleAddLesson();
+                                } else if (e.key === 'Escape') {
+                                    cancelAddLesson();
+                                }
+                            }}
+                        />
+                    </div>
+                    
+                    {error && (
+                        <div className="text-red-500 text-sm mb-2">
+                            {error}
+                        </div>
+                    )}
+                    
+                    <div className="flex justify-end gap-2">
+                        <button
+                            onClick={cancelAddLesson}
+                            className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleAddLesson}
+                            className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                            disabled={!newLessonTitle.trim() || !selectedTopicId}
+                        >
+                            Add
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="space-y-3">
-                {exam.topics
-                    .filter(topic => (lessonsByTopic[topic.id] || []).length > 0) // Only show topics with lessons
-                    .map((topic) => {
+                {exam.topics.map((topic) => {
                     const topicLessons = lessonsByTopic[topic.id] || [];
+                    const hasLessons = topicLessons.length > 0;
+
+                    // Skip topics with no lessons unless they're expanded
+                    if (!hasLessons && !expandedTopics[topic.id]) {
+                        return null;
+                    }
 
                     return (
                         <div key={topic.id} className="bg-white rounded-lg overflow-hidden shadow-sm">
-                            <div
-                                className="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 transition-colors duration-200 group"
-                            >
-                                <button
-                                    onClick={() => toggleTopic(topic.id)}
-                                    className="flex-1 flex items-center justify-between"
-                                >
-                                    <span className="font-medium text-gray-700">
-                                        {topic.title}
-                                        <span className="ml-2 text-gray-500 text-sm">
-                                            ({topicLessons.length})
-                                        </span>
-                                    </span>
-                                    <span className="transform transition-transform duration-200">
-                                        {expandedTopics[topic.id] ? '▼' : '▶'}
-                                    </span>
-                                </button>
-                                <button 
-                                    onClick={() => handleTopicAdd(topic.id)}
-                                    className="ml-2 p-1 text-gray-500 hover:text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                                    title="Add Note"
-                                >
-                                    <AiOutlinePlus className="text-xl" />
-                                </button>
-                            </div>
                             {expandedTopics[topic.id] && (
                                 <div className="p-2 space-y-2">
                                     {topicLessons.map((lesson) => (
@@ -207,53 +276,7 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
                                             No notes yet
                                         </div>
                                     )}
-                                    {isAddingLesson && selectedTopicId === topic.id && (
-                                        <div className="mt-2 p-2 bg-white rounded-md shadow-sm border border-gray-200">
-                                            <input
-                                                type="text"
-                                                value={newLessonTitle}
-                                                onChange={(e) => setNewLessonTitle(e.target.value)}
-                                                placeholder="Enter lesson title..."
-                                                className="w-full p-2 border rounded mb-2"
-                                                autoFocus
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') {
-                                                        handleAddLesson();
-                                                    } else if (e.key === 'Escape') {
-                                                        setIsAddingLesson(false);
-                                                        setNewLessonTitle("");
-                                                        setSelectedTopicId(null);
-                                                        setError("");
-                                                    }
-                                                }}
-                                            />
-                                            {error && (
-                                                <div className="text-red-500 text-sm mb-2">
-                                                    {error}
-                                                </div>
-                                            )}
-                                            <div className="flex justify-end gap-2">
-                                                <button
-                                                    onClick={() => {
-                                                        setIsAddingLesson(false);
-                                                        setNewLessonTitle("");
-                                                        setSelectedTopicId(null);
-                                                        setError("");
-                                                    }}
-                                                    className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800"
-                                                >
-                                                    Cancel
-                                                </button>
-                                                <button
-                                                    onClick={handleAddLesson}
-                                                    className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
-                                                    disabled={!newLessonTitle.trim()}
-                                                >
-                                                    Add
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
+                                    
                                 </div>
                             )}
                         </div>
@@ -516,7 +539,16 @@ export default function ExamClient({ initialData }) {
                 <ProfileLink />
                 <div className="mb-6">
                     <div className="flex items-center justify-between">
-                        <h1 className="text-2xl font-bold mb-2">{exam.title}</h1>
+                        <div>
+                            <h1 className="text-2xl font-bold mb-2">
+                                {exam.title}
+                                {exam.flashcards?.questions?.length > 0 && (
+                                    <span className="ml-2 text-sm bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
+                                        {exam.flashcards.questions.length} flashcards
+                                    </span>
+                                )}
+                            </h1>
+                        </div>
                         <button
                             onClick={handleShareClick}
                             className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
@@ -578,7 +610,8 @@ export default function ExamClient({ initialData }) {
                     {exam.topic && <div className="text-gray-700">Topic: {exam.topic.title}</div>}
                 </div>
 
-                <PracticeQuestionsList examId={exam.topic ? exam.topic.id : null} />
+                {/* Study Materials Section (combines Flashcards and Practice Questions) */}
+                <StudyMaterialsSection topicId={topicId} examId={exam?.id} />
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { v4 as uuidv4 } from 'uuid';
 import dynamic from 'next/dynamic';
 import { supabase } from "../../../../../../utils/supabase/client";
+import { addXP, XP_ACTIONS } from "../../../../../../utils/xpTracker";
 import { 
     MdTitle, 
     MdFormatListBulleted, 
@@ -25,7 +26,12 @@ import {
     MdPictureAsPdf,
     MdImage as MdImageIcon,
     MdCode as MdMarkdown,
-    MdArticle
+    MdArticle,
+    MdFunctions,
+    MdArrowDropDown,
+    MdOutlineFileUpload,
+    MdMoreVert,
+    MdContentCopy
 } from 'react-icons/md';
 import BlockRenderer from './BlockRenderer';
 import DrawingLayer from './components/DrawingLayer';
@@ -42,6 +48,7 @@ import { useUser } from '../../../../../../contexts/UserContext';
 import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { toast } from 'react-hot-toast';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -63,7 +70,8 @@ const BLOCK_TYPES = {
     CALLOUT: 'callout',
     DIVIDER: 'divider',
     TOGGLE: 'toggle',
-    EMBED: 'embed'
+    EMBED: 'embed',
+    MATH: 'math'
 };
 
 const BLOCK_OPTIONS = [
@@ -82,11 +90,22 @@ const BLOCK_OPTIONS = [
     { type: 'divider', icon: MdHorizontalRule, label: 'Divider' },
     { type: 'image', icon: MdImage, label: 'Image' },
     { type: 'embed', icon: MdVideoLibrary, label: 'Embed' },
-    { type: 'link', icon: MdLink, label: 'Link' },
+    { type: 'math', icon: MdFunctions, label: 'Math' },
 ];
 
 export default function NotesClient({ initialData }) {
-    const [blocks, setBlocks] = useState(initialData.content);
+    const [blocks, setBlocks] = useState(() => {
+        // Ensure content is properly parsed if it's a string
+        if (typeof initialData.content === 'string') {
+            try {
+                return JSON.parse(initialData.content);
+            } catch (e) {
+                console.error('Error parsing content in NotesClient:', e);
+                return [];
+            }
+        }
+        return initialData.content;
+    });
     const [showBlockMenu, setShowBlockMenu] = useState(false);
     const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
     const [title, setTitle] = useState(initialData.title);
@@ -94,15 +113,35 @@ export default function NotesClient({ initialData }) {
     const [pendingImageUrl, setPendingImageUrl] = useState(null);
     const [pasteIndex, setPasteIndex] = useState(null);
     const [isNoteLoaded, setIsNoteLoaded] = useState(true);
-    const { draggedBlock, setDropTarget, setDropPosition, dropTarget } = useDrag();
+    const { 
+        draggedBlock, 
+        setDropTarget, 
+        setDropPosition, 
+        dropTarget,
+        selectedBlocks,
+        setSelectedBlocks,
+        isSelectionMode,
+        setIsSelectionMode,
+        selectionStart,
+        setSelectionStart,
+        selectionBox,
+        setSelectionBox
+    } = useDrag();
     const [showMindMap, setShowMindMap] = useState(true);
     const [isSmallScreen, setIsSmallScreen] = useState(false);
     const mindMapRef = useRef(null);
     const [showShareDialog, setShowShareDialog] = useState(false);
     const [shareUrl, setShareUrl] = useState('');
     const [isSharing, setIsSharing] = useState(false);
-    const { trackBlockFocus, isCollaborationEnabled, trackContentChange, blockContents, canEdit: collaborationCanEdit } = useCollaboration();
+    const { 
+        trackBlockFocus, 
+        isCollaborationEnabled, 
+        trackContentChange, 
+        blockContents, 
+        canEdit: collaborationCanEdit 
+    } = useCollaboration();
     const titleInputRef = useRef(null);
+    const noteContainerRef = useRef(null);
     const { user } = useUser();
     const [permissions, setPermissions] = useState(null);
     const [canEdit, setCanEdit] = useState(true);
@@ -112,6 +151,7 @@ export default function NotesClient({ initialData }) {
     const exportContainerRef = useRef(null);
     const [exportPreviewData, setExportPreviewData] = useState(null);
     const [showExportPreview, setShowExportPreview] = useState(false);
+    const mouseDownPosRef = useRef(null);
 
     // Fetch permissions when component mounts
     useEffect(() => {
@@ -148,15 +188,81 @@ export default function NotesClient({ initialData }) {
     });
 
     const saveNote = async (updatedBlocks) => {
-        if (!initialData.lessonId || !canEdit) return;
+        if (!initialData || !initialData.id) {
+            console.error("Cannot save note: initialData or initialData.id is missing", initialData);
+            return;
+        }
 
-        const { error } = await supabase
-            .from('lessons')
-            .update({ content: JSON.stringify(updatedBlocks) })
-            .eq('id', initialData.lessonId);
+        try {
+            console.log("Saving note with ID:", initialData.id);
+            
+            // Update the note in the lessons table
+            const { error: notesError } = await supabase
+                .from('lessons')
+                .update({ 
+                    content: JSON.stringify(updatedBlocks || blocks),
+                    updated_at: new Date().toISOString()
+                })
+                .eq('id', initialData.id);
 
-        if (error) {
-            console.error('Error saving note:', error.message);
+            if (notesError) {
+                console.error("Error saving note:", notesError);
+                throw notesError;
+            } else {
+                console.log("Note saved successfully");
+            }
+            
+            // If this note is associated with a parent lesson (different from the note itself)
+            if (initialData.lessonId && initialData.lessonId !== initialData.id) {
+                const { error: lessonError } = await supabase
+                    .from('lessons')
+                    .update({ 
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', initialData.lessonId);
+                    
+                if (lessonError) {
+                    console.error("Error updating lesson with note info:", lessonError);
+                }
+            }
+            
+            // If this is a new note (created in this session), award XP
+            // Check for isNew flag or if the blocks are very few (indicating a new note)
+            const isNewNote = initialData.isNew || 
+                              (updatedBlocks?.length <= 2 && !initialData.xpAwarded);
+            
+            console.log('Saving note:', { 
+                noteId: initialData.id, 
+                isNew: initialData.isNew, 
+                xpAwarded: initialData.xpAwarded,
+                isNewNote
+            });
+            
+            if (isNewNote && (!initialData.xpAwarded)) {
+                console.log('This appears to be a new note, awarding XP');
+                
+                // Get the user ID
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user?.id) {
+                    console.log(`Awarding XP to user ${user.id} for creating note ${initialData.id}`);
+                    
+                    try {
+                        await addXP(user.id, 'CREATE_NOTE', { noteId: initialData.id });
+                        console.log('XP awarded successfully for new note');
+                        
+                        // Mark this note as having awarded XP to prevent duplicate awards
+                        initialData.xpAwarded = true;
+                    } catch (xpError) {
+                        console.error('Error awarding XP for note creation:', xpError);
+                    }
+                } else {
+                    console.log('No user ID available, cannot award XP');
+                }
+            } else {
+                console.log('Not a new note or XP already awarded, skipping XP award');
+            }
+        } catch (err) {
+            console.error("Error saving note:", err);
         }
     };
 
@@ -417,9 +523,197 @@ export default function NotesClient({ initialData }) {
         }, 0);
     };
 
+    // Selection mouse events
+    const handleMouseDown = (e) => {
+        // Only handle if clicking the container directly (not on a specific element)
+        // This allows clicks in the area outside the max-w-3xl container
+        if (e.target !== noteContainerRef.current && 
+            !e.target.classList?.contains('note-bottom-area') &&
+            // Allow selection from the full width
+            e.target.className.indexOf('flex-1 overflow-y-auto p-4 relative') === -1) {
+            return;
+        }
+        
+        // Ignore if right-click
+        if (e.button !== 0) return;
+        
+        // Keep track of where the mouse down event started
+        const mouseDownPos = {
+            x: e.clientX,
+            y: e.clientY,
+            time: Date.now()
+        };
+        // Store this in a ref so it can be accessed by click handler
+        mouseDownPosRef.current = mouseDownPos;
+        
+        // Start selection box - DON'T clear existing selection if modifier keys are pressed
+        if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+            // We'll delay clearing the selection until we know if this is a click or drag
+            // Don't clear immediately: setSelectedBlocks([]);
+        }
+        
+        const containerRect = noteContainerRef.current.getBoundingClientRect();
+        const startX = e.clientX - containerRect.left;
+        const startY = e.clientY - containerRect.top;
+        
+        setSelectionStart({ x: startX, y: startY });
+        setSelectionBox({ 
+            left: startX, 
+            top: startY, 
+            width: 0, 
+            height: 0 
+        });
+        setIsSelectionMode(true);
+    };
+
+    const handleMouseMove = (e) => {
+        if (!isSelectionMode || !selectionStart) return;
+        
+        const containerRect = noteContainerRef.current.getBoundingClientRect();
+        const currentX = e.clientX - containerRect.left;
+        const currentY = e.clientY - containerRect.top;
+        
+        // Calculate the selection box dimensions
+        const left = Math.min(selectionStart.x, currentX);
+        const top = Math.min(selectionStart.y, currentY);
+        const width = Math.abs(currentX - selectionStart.x);
+        const height = Math.abs(currentY - selectionStart.y);
+        
+        // If the mouse has moved enough to consider it a drag (not just a click)
+        const isDragging = width > 5 || height > 5;
+        
+        if (isDragging) {
+            // Only clear previous selection if we're not using modifier keys
+            // and this is the first significant mouse movement (real drag operation)
+            if (!e.shiftKey && !e.ctrlKey && !e.metaKey && width <= 10 && height <= 10) {
+                setSelectedBlocks([]);
+            }
+        }
+        
+        setSelectionBox({ left, top, width, height });
+        
+        // Find blocks that intersect with the selection box
+        const blockElements = noteContainerRef.current.querySelectorAll('[data-block-index]');
+        const newSelectedBlocks = [];
+        
+        blockElements.forEach(blockEl => {
+            const blockRect = blockEl.getBoundingClientRect();
+            const blockIndex = parseInt(blockEl.getAttribute('data-block-index'), 10);
+            
+            // Check if block intersects with selection box
+            const blockLeft = blockRect.left - containerRect.left;
+            const blockTop = blockRect.top - containerRect.top;
+            const blockRight = blockLeft + blockRect.width;
+            const blockBottom = blockTop + blockRect.height;
+            
+            // Check intersection
+            if (
+                blockRight >= left && 
+                blockLeft <= left + width && 
+                blockBottom >= top && 
+                blockTop <= top + height
+            ) {
+                // Add block to selection if not already selected
+                if (!newSelectedBlocks.includes(blockIndex)) {
+                    newSelectedBlocks.push(blockIndex);
+                }
+            }
+        });
+        
+        // Update selection based on modifier keys
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+            // Add to existing selection with modifier keys
+            setSelectedBlocks(prev => {
+                const combined = [...prev, ...newSelectedBlocks];
+                return [...new Set(combined)]; // Remove duplicates
+            });
+        } else {
+            // Replace selection otherwise
+            setSelectedBlocks(newSelectedBlocks);
+        }
+    };
+
+    const handleMouseUp = () => {
+        // Only end the selection box drawing mode but keep blocks selected
+        setIsSelectionMode(false);
+        setSelectionStart(null);
+        // Do NOT clear selectedBlocks here - they should remain selected
+    };
+
+    // Handle Shift and Ctrl selection
+    const handleBlockClick = (e, index) => {
+        // Don't handle selection if we're in other interactive elements
+        if (e.target.tagName === 'INPUT' || 
+            e.target.tagName === 'TEXTAREA' ||
+            e.target.tagName === 'BUTTON' ||
+            e.target.closest('.input-container')) {
+            return;
+        }
+      
+        // Prevent default to stop any text selection
+        e.preventDefault();
+        
+        if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+            setSelectedBlocks([index]);
+            return;
+        }
+        
+        if (e.ctrlKey || e.metaKey) {
+            // Toggle selection of clicked block
+            if (selectedBlocks.includes(index)) {
+                setSelectedBlocks(selectedBlocks.filter(i => i !== index));
+            } else {
+                setSelectedBlocks([...selectedBlocks, index]);
+            }
+        } else if (e.shiftKey && selectedBlocks.length > 0) {
+            // Select range from last selected block to current block
+            const lastSelected = selectedBlocks[selectedBlocks.length - 1];
+            const start = Math.min(lastSelected, index);
+            const end = Math.max(lastSelected, index);
+            const rangeSelection = Array.from(
+                { length: end - start + 1 },
+                (_, i) => start + i
+            );
+            
+            // Append to existing selection if ctrl is also pressed, otherwise replace
+            if (e.ctrlKey || e.metaKey) {
+                setSelectedBlocks([...new Set([...selectedBlocks, ...rangeSelection])]);
+            } else {
+                setSelectedBlocks([...new Set(rangeSelection)]);
+            }
+        }
+    };
+
+    // Handle container click - update to not clear selection when clicking on selected blocks
     const handleContainerClick = (e) => {
-        if (e.target === e.currentTarget || 
+        // If we're in selection mode, don't handle as a regular click
+        if (isSelectionMode) return;
+        
+        // Check if this was a drag (by comparing with mousedown position)
+        const mouseDownPos = mouseDownPosRef.current;
+        if (mouseDownPos) {
+            const deltaX = Math.abs(e.clientX - mouseDownPos.x);
+            const deltaY = Math.abs(e.clientY - mouseDownPos.y);
+            const deltaTime = Date.now() - mouseDownPos.time;
+            
+            // If this was a drag or too much time passed, don't treat as a clear-selection click
+            if (deltaX > 5 || deltaY > 5 || deltaTime > 300) {
+                // Reset the ref
+                mouseDownPosRef.current = null;
+                return;
+            }
+        }
+
+        // If it's a direct click on the container (not a child element) or on the note-bottom-area
+        // This ensures we only clear selection when clicking on the empty areas
+        if (e.target === noteContainerRef.current || 
+            e.target.classList?.contains('flex-1') || 
             (e.target.classList && e.target.classList.contains('note-bottom-area'))) {
+            
+            // Clear selection if click on empty area (unless modifier keys pressed)
+            if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+                setSelectedBlocks([]);
+            }
             
             if (blocks.length === 0) {
                 const newBlock = createDefaultBlock();
@@ -598,7 +892,10 @@ export default function NotesClient({ initialData }) {
         
         const { error } = await supabase
             .from('lessons')
-            .update({ title: newTitle })
+            .update({ 
+                title: newTitle,
+                updated_at: new Date().toISOString()
+            })
             .eq('id', initialData.lessonId);
             
         if (error) {
@@ -1066,6 +1363,121 @@ export default function NotesClient({ initialData }) {
         }
     };
 
+    // Handle multi-selection operations
+    const handleMultipleBlocksOperation = (operation) => {
+        if (selectedBlocks.length === 0) return;
+        
+        let updatedBlocks = [...blocks];
+        
+        switch (operation) {
+            case 'delete':
+                updatedBlocks = blocks.filter((_, index) => !selectedBlocks.includes(index));
+                if (updatedBlocks.length === 0) {
+                    updatedBlocks = [createDefaultBlock()];
+                }
+                break;
+            // Add more operations as needed - copy, paste, transform, etc.
+            default:
+                break;
+        }
+        
+        setBlocks(updatedBlocks);
+        saveNote(updatedBlocks);
+        setSelectedBlocks([]);
+    };
+
+    // Handle keyboard shortcuts
+    const handleKeyDown = (e) => {
+        // Delete selected blocks
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlocks.length > 0) {
+            // Only handle if we're not in an input field
+            if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                e.preventDefault();
+                handleMultipleBlocksOperation('delete');
+            }
+        }
+        
+        // Select all blocks with Ctrl+A
+        if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
+            // If not focused in input field
+            if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                e.preventDefault();
+                setSelectedBlocks(blocks.map((_, index) => index));
+            }
+        }
+        
+        // Copy selected blocks with Ctrl+C
+        if (e.key === 'c' && (e.ctrlKey || e.metaKey) && selectedBlocks.length > 0) {
+            // If not focused in an input field or there are multiple blocks selected
+            if ((e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') || selectedBlocks.length > 1) {
+                e.preventDefault();
+                copySelectedBlocks();
+            }
+        }
+
+        // Add support for Escape key to clear selection
+        if (e.key === 'Escape') {
+            setSelectedBlocks([]);
+            setIsSelectionMode(false);
+        }
+    };
+
+    // Copy selected blocks to clipboard
+    const copySelectedBlocks = () => {
+        // Get content from selected blocks
+        const selectedContent = selectedBlocks
+            .sort((a, b) => a - b) // Ensure blocks are in order
+            .map(index => {
+                const block = blocks[index];
+                
+                // Format content based on block type
+                switch(block.type) {
+                    case 'heading':
+                        const level = block.properties?.level || 'h1';
+                        const hashes = level === 'h1' ? '# ' : level === 'h2' ? '## ' : '### ';
+                        return `${hashes}${block.content}`;
+                    
+                    case 'bullet-list':
+                        const indentation = '  '.repeat(block.properties?.indent || 0);
+                        return `${indentation}- ${block.content}`;
+                        
+                    case 'numbered-list':
+                        const numIndentation = '  '.repeat(block.properties?.indent || 0);
+                        return `${numIndentation}1. ${block.content}`;
+                        
+                    case 'checklist':
+                        const checkIndentation = '  '.repeat(block.properties?.indent || 0);
+                        return `${checkIndentation}- [ ] ${block.content}`;
+                        
+                    case 'quote':
+                        return `> ${block.content}`;
+                        
+                    case 'code':
+                        return `\`\`\`\n${block.content}\n\`\`\``;
+                        
+                    case 'divider':
+                        return '---';
+                        
+                    default:
+                        return block.content;
+                }
+            })
+            .join('\n\n');
+            
+        // Copy to clipboard
+        if (selectedContent) {
+            navigator.clipboard.writeText(selectedContent)
+                .then(() => {
+                    // Show a temporary toast message (optional)
+                    toast.success('Content copied to clipboard');
+                })
+                .catch(err => {
+                    console.error('Failed to copy content: ', err);
+                    toast.error('Failed to copy content');
+                });
+        }
+    };
+
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
@@ -1161,46 +1573,116 @@ export default function NotesClient({ initialData }) {
                 >
                     <div className="note-content-container flex-1 overflow-y-auto">
                         {/* Drawing Layer */}
-                        <div style={{ visibility: isDrawingMode ? 'visible' : 'hidden' }}>
+                        <div 
+                            className="absolute top-0 left-0 right-0 bottom-0 w-full h-full"
+                            style={{ 
+                                pointerEvents: isDrawingMode ? 'auto' : 'none',
+                                opacity: isDrawingMode ? 1 : 0,
+                                transition: 'opacity 0.2s ease-in-out',
+                                minHeight: 'calc(200vh)'
+                            }}
+                        >
                             <DrawingLayer isActive={isDrawingMode} lessonId={initialData.lessonId} />
                         </div>
                         
                         {/* Note Content */}
                         {isNoteLoaded ? (
-                            <div 
-                                className="flex-grow p-4 max-w-4xl mx-auto w-full"
-                                onClick={handleContainerClick}
-                                onPaste={handleContainerPaste}
-                            >
-                                <div className="min-h-full relative">
-                                    {blocks.map((block, index) => (
-                                        <BlockRenderer
-                                            key={`block-${block.id || uuidv4()}`}
-                                            block={block}
-                                            index={index}
-                                            onChange={(content, properties) => 
-                                                handleBlockChange(block.id, content, properties)
-                                            }
-                                            onRemove={() => removeBlock(index)}
-                                            onEnterPress={handleEnterPress}
-                                            onBackspacePress={handleBackspacePress}
-                                            onSlashCommand={handleSlashCommand}
-                                            onTransformBlock={transformBlock}
-                                            isLastBlock={index === blocks.length - 1}
-                                            onFocusNext={focusNextBlock}
-                                            onFocusPrevious={focusPreviousBlock}
-                                            listNumber={block.type === 'numbered-list' ? computeListNumber(block, index, blocks) : undefined}
-                                            allowDelete={blocks.length > 1}
-                                            isNoteLoaded={isNoteLoaded}
-                                            onMoveBlock={handleMoveBlock}
-                                            canEdit={canEdit}
+                            <div className="flex-1 overflow-y-auto p-4 relative">
+                                {/* Selection Actions Floating Menu */}
+                                {selectedBlocks.length > 0 && (
+                                    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 z-50 bg-white shadow-lg rounded-full px-4 py-2 flex items-center space-x-2 border border-gray-200">
+                                        <div className="text-sm text-gray-500">
+                                            {selectedBlocks.length} selected
+                                        </div>
+                                        <button
+                                            className="p-2 hover:bg-gray-100 rounded-full flex items-center text-gray-700 transition-colors"
+                                            onClick={copySelectedBlocks}
+                                            title="Copy selected blocks (Ctrl+C)"
+                                        >
+                                            <MdContentCopy className="w-5 h-5" />
+                                        </button>
+                                    </div>
+                                )}
+                                
+                                <div 
+                                    ref={noteContainerRef}
+                                    className="flex-1 overflow-y-auto p-4 relative"
+                                    onMouseDown={handleMouseDown}
+                                    onMouseMove={handleMouseMove}
+                                    onMouseUp={handleMouseUp}
+                                    onMouseLeave={handleMouseUp}
+                                    onClick={handleContainerClick}
+                                    onPaste={handleContainerPaste}
+                                >
+                                    {/* Selection Actions Floating Menu */}
+                                    {selectedBlocks.length > 0 && (
+                                        <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 z-50 bg-white shadow-lg rounded-full px-4 py-2 flex items-center space-x-2 border border-gray-200">
+                                            <div className="text-sm text-gray-500">
+                                                {selectedBlocks.length} selected
+                                            </div>
+                                            <button
+                                                className="p-2 hover:bg-gray-100 rounded-full flex items-center text-gray-700 transition-colors"
+                                                onClick={copySelectedBlocks}
+                                                title="Copy selected blocks (Ctrl+C)"
+                                            >
+                                                <MdContentCopy className="w-5 h-5" />
+                                            </button>
+                                        </div>
+                                    )}
+                                    
+                                    <div className="max-w-3xl mx-auto relative"
+                                        /* Ensure there's always plenty of area to select */
+                                    >
+                                        {blocks.map((block, index) => (
+                                            <div
+                                                key={`block-wrapper-${block.id || uuidv4()}`}
+                                                className={`relative ${selectedBlocks.includes(index) 
+                                                    ? 'bg-blue-50 rounded-md ring-2 ring-blue-300' 
+                                                    : ''}`}
+                                                onClick={(e) => handleBlockClick(e, index)}
+                                            >
+                                                <BlockRenderer
+                                                    key={`block-${block.id || uuidv4()}`}
+                                                    block={block}
+                                                    index={index}
+                                                    onChange={(content, properties) => 
+                                                        handleBlockChange(block.id, content, properties)
+                                                    }
+                                                    onRemove={() => removeBlock(index)}
+                                                    onEnterPress={handleEnterPress}
+                                                    onBackspacePress={handleBackspacePress}
+                                                    onSlashCommand={handleSlashCommand}
+                                                    onTransformBlock={transformBlock}
+                                                    isLastBlock={index === blocks.length - 1}
+                                                    onFocusNext={focusNextBlock}
+                                                    onFocusPrevious={focusPreviousBlock}
+                                                    listNumber={block.type === 'numbered-list' ? computeListNumber(block, index, blocks) : undefined}
+                                                    allowDelete={blocks.length > 1}
+                                                    isNoteLoaded={isNoteLoaded}
+                                                    onMoveBlock={handleMoveBlock}
+                                                    canEdit={canEdit}
+                                                />
+                                            </div>
+                                        ))}
+                                        {/* Clickable area below last block */}
+                                        <div 
+                                            className="note-bottom-area min-h-[50vh] w-full cursor-text"
+                                            onClick={handleContainerClick}
                                         />
-                                    ))}
-                                    {/* Clickable area below last block */}
-                                    <div 
-                                        className="note-bottom-area min-h-[50vh] w-full cursor-text"
-                                        onClick={handleContainerClick}
-                                    />
+                                    </div>
+                                    
+                                    {/* Selection Box */}
+                                    {isSelectionMode && selectionBox && (
+                                        <div
+                                            className="absolute border-2 border-blue-500 bg-blue-100 bg-opacity-20 pointer-events-none z-10"
+                                            style={{
+                                                left: `${selectionBox.left}px`,
+                                                top: `${selectionBox.top}px`,
+                                                width: `${selectionBox.width}px`,
+                                                height: `${selectionBox.height}px`,
+                                            }}
+                                        />
+                                    )}
                                 </div>
                             </div>
                         ) : (

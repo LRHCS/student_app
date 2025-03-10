@@ -5,6 +5,10 @@ import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from "react-icons/md";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { FaArrowLeftLong, FaShuffle } from "react-icons/fa6";
+import { trackFlashcardAchievements } from "../utils/achievementTracker";
+import { useAchievement } from "../components/AchievementService";
+import { updateFlashcardUsage } from "../utils/trackFlashcardUsage";
+import { useUser } from "../contexts/UserContext";
 
 // Add new utility functions for spaced repetition
 const calculateNextReview = (rating, lastInterval = 0, learningSettings) => {
@@ -34,44 +38,64 @@ const calculateNextReview = (rating, lastInterval = 0, learningSettings) => {
 // Add these utility functions at the top
 const CONFIDENCE_LEVELS = ['Not Good', 'Good', 'Confident', 'Very Confident'];
 
-const checkAnswer = (userAnswer, correctAnswer, settings) => {
-  if (!userAnswer || !correctAnswer) return { match: "none", similarity: 0 };
+const checkAnswerSimilarity = (userAnswer, correctAnswer) => {
+  if (!userAnswer || !correctAnswer) return false;
   
-  let processedUser = userAnswer;
-  let processedCorrect = correctAnswer;
+  // Normalize both strings for comparison
+  const normalizeString = (str) => {
+    return str
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, '');
+  };
   
-  if (!settings.caseSensitive) {
-    processedUser = processedUser.toLowerCase();
-    processedCorrect = processedCorrect.toLowerCase();
-  }
-
-  // Exact match
-  if (processedUser === processedCorrect) {
-    return { match: "exact", similarity: 1 };
-  }
-
-  // Remove punctuation and extra spaces if not strict
-  if (!settings.strictMode) {
-    const cleanString = (str) => str.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "")
-                                   .replace(/\s+/g, " ").trim();
-    processedUser = cleanString(processedUser);
-    processedCorrect = cleanString(processedCorrect);
+  const normalized1 = normalizeString(userAnswer);
+  const normalized2 = normalizeString(correctAnswer);
+  
+  // Check if the strings are similar enough
+  if (normalized1 === normalized2) return true;
+  
+  // Calculate similarity for fuzzy matching
+  const calculateSimilarity = (a, b) => {
+    if (a.length === 0) return b.length;
+    if (b.length === 0) return a.length;
     
-    if (processedUser === processedCorrect) {
-      return { match: "exact", similarity: 1 };
+    const matrix = [];
+    
+    // Initialize matrix
+    for (let i = 0; i <= b.length; i++) {
+      matrix[i] = [i];
     }
-  }
-
-  // Calculate word similarity
-  const userWords = processedUser.split(/\s+/);
-  const correctWords = processedCorrect.split(/\s+/);
-  const commonWords = userWords.filter(word => correctWords.includes(word));
+    
+    for (let i = 0; i <= a.length; i++) {
+      matrix[0][i] = i;
+    }
+    
+    // Fill matrix
+    for (let i = 1; i <= b.length; i++) {
+      for (let j = 1; j <= a.length; j++) {
+        if (b.charAt(i-1) === a.charAt(j-1)) {
+          matrix[i][j] = matrix[i-1][j-1];
+        } else {
+          matrix[i][j] = Math.min(
+            matrix[i-1][j-1] + 1, // substitution
+            matrix[i][j-1] + 1,   // insertion
+            matrix[i-1][j] + 1    // deletion
+          );
+        }
+      }
+    }
+    
+    // Calculate similarity as a percentage
+    const maxLength = Math.max(a.length, b.length);
+    return 1 - (matrix[b.length][a.length] / maxLength);
+  };
   
-  const similarity = commonWords.length / Math.max(userWords.length, correctWords.length);
+  const similarity = calculateSimilarity(normalized1, normalized2);
   
-  if (similarity >= 0.8) return { match: "close", similarity };
-  if (similarity >= 0.5) return { match: "partial", similarity };
-  return { match: "none", similarity };
+  // Consider it correct if similarity is greater than 80%
+  return similarity > 0.8;
 };
 
 const adjustConfidence = (currentLevel, isCorrect) => {
@@ -100,6 +124,7 @@ function FlashcardContent() {
   const [currentInterval, setCurrentInterval] = useState(0);
   const [cardResults, setCardResults] = useState([]);
   const [normalModeStats, setNormalModeStats] = useState({ correct: 0, incorrect: 0 });
+  const { user } = useUser();
   const [testSettings, setTestSettings] = useState({
     caseSensitive: false,
     strictMode: false,
@@ -121,8 +146,10 @@ function FlashcardContent() {
   });
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
+  const { refreshAchievements } = useAchievement();
 
   const topic_id = searchParams.get("topic_id");
+  const exam_id = searchParams.get("exam_id");
 
   // Function to shuffle the flashcards
   const shuffleFlashcards = useCallback(() => {
@@ -163,6 +190,25 @@ function FlashcardContent() {
       newResults[currentIndex] = isCorrect ? 'correct' : 'incorrect';
       return newResults;
     });
+
+    // Track achievement progress after answering a card
+    if (user) {
+      const currentCard = flashcards[currentIndex];
+      const correctAnswers = isCorrect ? normalModeStats.correct + 1 : normalModeStats.correct;
+      const totalCards = correctAnswers + (isCorrect ? normalModeStats.incorrect : normalModeStats.incorrect + 1);
+      
+      // Use 0 as previous success rate for test mode since we're focusing on current performance
+      trackFlashcardAchievements(
+        user.id,
+        correctAnswers,
+        totalCards,
+        0,
+        currentCard.lessonId
+      );
+      
+      // Refresh achievements after tracking
+      refreshAchievements();
+    }
 
     handleNext();
   };
@@ -239,11 +285,69 @@ function FlashcardContent() {
     }
   }, [currentIndex, mode, isTransitioning]);
 
-  // Fetch lessons that have practice questions and extract individual flashcards.
-  // If topic_id is provided in the URL, filter lessons by topic_id.
+  // Fetch flashcards from either lessons or exams
   const fetchFlashcards = async () => {
     setLoading(true);
     setIsShuffled(false);
+    
+    // If exam_id is provided, fetch flashcards from the exams table
+    if (exam_id) {
+      try {
+        const { data: examData, error: examError } = await supabase
+          .from("exams")
+          .select("id, title, flashcards")
+          .eq("id", exam_id)
+          .single();
+
+        if (examError) throw examError;
+
+        if (examData && examData.flashcards && examData.flashcards.questions) {
+          const now = new Date();
+          const cards = examData.flashcards.questions.map(card => ({
+            ...card,
+            examTitle: examData.title,
+            examId: examData.id,
+            nextReview: card.nextReview ? new Date(card.nextReview) : now,
+            interval: card.interval || 0
+          }));
+
+          // Load user ratings
+          const ratings = {};
+          cards.forEach(card => {
+            if (card.rating) {
+              ratings[`${examData.id}_${card.question}`] = card.rating;
+            }
+          });
+
+          setFlashcards(cards);
+          setUserRatings(ratings);
+          
+          // Set due cards for learning mode
+          if (mode === 'learning') {
+            const dueCards = cards.filter(card => {
+              const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+              return reviewDate && reviewDate <= now;
+            });
+            setDueCards(dueCards);
+          }
+          
+          // Initialize card results array
+          setCardResults(new Array(cards.length).fill(null));
+        } else {
+          setFlashcards([]);
+          setDueCards([]);
+          setCardResults([]);
+        }
+        setLoading(false);
+        return;
+      } catch (err) {
+        console.error("Error fetching exam flashcards:", err);
+        setLoading(false);
+        return;
+      }
+    }
+    
+    // Otherwise, fetch flashcards from lessons as before
     let query = supabase.from("lessons").select("id, title, practice_question");
     if (topic_id) {
       query = query.eq("topic_id", topic_id);
@@ -254,6 +358,18 @@ function FlashcardContent() {
       console.error("Error fetching lessons:", error);
       setLoading(false);
       return;
+    }
+
+    // Track flashcard usage when a user starts a flashcard session
+    if (user && user.id && lessonsData && lessonsData.some(lesson => lesson.practice_question?.questions?.length > 0)) {
+      // Only update if there are actual flashcards
+      // Get the first lesson with flashcards to update its timestamp
+      const lessonWithFlashcards = lessonsData.find(lesson => lesson.practice_question?.questions?.length > 0);
+      if (lessonWithFlashcards) {
+        await updateFlashcardUsage(user.id, lessonWithFlashcards.id);
+      } else {
+        await updateFlashcardUsage(user.id);
+      }
     }
 
     const cards = [];
@@ -281,27 +397,20 @@ function FlashcardContent() {
 
     setFlashcards(cards);
     setUserRatings(ratings);
-
-    // For learning mode, filter cards due for review
+    
+    // Set due cards for learning mode
     if (mode === 'learning') {
       const dueCards = cards.filter(card => {
-        const reviewDate = new Date(card.nextReview);
-        return reviewDate <= now;
+        const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+        return reviewDate && reviewDate <= now;
       });
       setDueCards(dueCards);
-      setCurrentIndex(0);
-      setShowAnswer(false); // Ensure we start with the front of the card
     }
-
+    
+    // Initialize card results array
+    setCardResults(new Array(cards.length).fill(null));
     setLoading(false);
   };
-
-  // Initialize cardResults when flashcards are loaded
-  useEffect(() => {
-    if (flashcards.length > 0) {
-      setCardResults(new Array(flashcards.length).fill(null));
-    }
-  }, [flashcards.length]);
 
   const renderProgressBar = () => {
     const segmentWidth = 100 / flashcards.length;
@@ -331,42 +440,116 @@ function FlashcardContent() {
     const { nextReview, interval } = calculateNextReview(rating, currentCard.interval, learningSettings);
     
     try {
-      const { data: lessonData, error: fetchError } = await supabase
-        .from('lessons')
-        .select('practice_question')
-        .eq('id', currentCard.lessonId)
-        .single();
+      // If card is from an exam
+      if (currentCard.examId) {
+        const { data: examData, error: fetchError } = await supabase
+          .from('exams')
+          .select('flashcards')
+          .eq('id', currentCard.examId)
+          .single();
 
-      if (fetchError) throw fetchError;
+        if (fetchError) throw fetchError;
 
-      const updatedQuestions = lessonData.practice_question.questions.map((q) => {
-        if (q.question === currentCard.question && q.answer === currentCard.answer) {
-          return {
-            ...q,
-            rating: rating,
-            lastRated: timestamp,
-            nextReview: nextReview.toISOString(),
-            interval: interval
-          };
-        }
-        return q;
-      });
-
-      await supabase
-        .from('lessons')
-        .update({
-          practice_question: {
-            ...lessonData.practice_question,
-            questions: updatedQuestions
+        const updatedQuestions = examData.flashcards.questions.map((q) => {
+          if (q.question === currentCard.question && q.answer === currentCard.answer) {
+            return {
+              ...q,
+              rating: rating,
+              lastRated: timestamp,
+              nextReview: nextReview.toISOString(),
+              interval: interval
+            };
           }
-        })
-        .eq('id', currentCard.lessonId);
+          return q;
+        });
 
-      // Update local state
-      setUserRatings(prev => ({
-        ...prev,
-        [`${currentCard.lessonId}_${currentCard.question}`]: rating
-      }));
+        // Update the exam with the updated flashcards and timestamp
+        await supabase
+          .from('exams')
+          .update({
+            flashcards: {
+              ...examData.flashcards,
+              questions: updatedQuestions
+            },
+            updated_at: timestamp
+          })
+          .eq('id', currentCard.examId);
+
+        // Update local state
+        setUserRatings(prev => ({
+          ...prev,
+          [`${currentCard.examId}_${currentCard.question}`]: rating
+        }));
+      } 
+      // If card is from a lesson
+      else if (currentCard.lessonId) {
+        const { data: lessonData, error: fetchError } = await supabase
+          .from('lessons')
+          .select('practice_question')
+          .eq('id', currentCard.lessonId)
+          .single();
+
+        if (fetchError) throw fetchError;
+
+        const updatedQuestions = lessonData.practice_question.questions.map((q) => {
+          if (q.question === currentCard.question && q.answer === currentCard.answer) {
+            return {
+              ...q,
+              rating: rating,
+              lastRated: timestamp,
+              nextReview: nextReview.toISOString(),
+              interval: interval
+            };
+          }
+          return q;
+        });
+
+        // Update the lesson with the updated practice questions and timestamp
+        await supabase
+          .from('lessons')
+          .update({
+            practice_question: {
+              ...lessonData.practice_question,
+              questions: updatedQuestions
+            },
+            updated_at: timestamp
+          })
+          .eq('id', currentCard.lessonId);
+
+        // Update local state
+        setUserRatings(prev => ({
+          ...prev,
+          [`${currentCard.lessonId}_${currentCard.question}`]: rating
+        }));
+      }
+      
+      // Track achievement progress after rating a card
+      if (user) {
+        // Get today's flashcard stats
+        const correctAnswers = normalModeStats.correct || 0;
+        const totalCards = correctAnswers + normalModeStats.incorrect || 0;
+        
+        // Calculate previous success rate (from before this session)
+        let previousSuccessRate = 0;
+        if (currentCard.lastRated) {
+          // If the card was rated before, use the previous rating to estimate success rate
+          previousSuccessRate = currentCard.rating === 'Easy' ? 100 : 
+                               currentCard.rating === 'Normal' ? 75 : 
+                               currentCard.rating === 'Difficult' ? 50 : 0;
+        }
+        
+        // Track flashcard achievements using the appropriate ID (lesson or exam)
+        await trackFlashcardAchievements(
+          user.id,
+          correctAnswers,
+          totalCards,
+          previousSuccessRate,
+          currentCard.lessonId || currentCard.examId
+        );
+        
+        // Refresh achievements after tracking
+        await refreshAchievements();
+      }
       
       if (mode === 'learning') {
         // Set transitioning flag to prevent auto-flip
@@ -406,10 +589,30 @@ function FlashcardContent() {
           }
           return card;
         }));
+      } else {
+        // Set the rating in the UI for normal mode
+        setFlashcards(prev => prev.map((card, idx) => {
+          if (idx === currentIndex) {
+            return {
+              ...card,
+              rating: rating,
+              lastRated: timestamp,
+              nextReview: nextReview.toISOString(),
+              interval: interval
+            };
+          }
+          return card;
+        }));
+        
+        // Go to the next card after rating
+        setTimeout(() => {
+          setShowAnswer(false);
+          setShowRatingButtons(false);
+          handleNext();
+        }, 300);
       }
-
-    } catch (error) {
-      console.error('Error saving rating:', error);
+    } catch (err) {
+      console.error("Error updating card rating:", err);
     }
   };
 
@@ -422,88 +625,61 @@ function FlashcardContent() {
     return colors[rating] || 'bg-gray-500';
   };
 
-  // Function to check answer similarity
-  const checkAnswerSimilarity = (userAnswer, correctAnswer) => {
-    const userWords = userAnswer.toLowerCase().split(/\s+/);
-    const correctWords = correctAnswer.toLowerCase().split(/\s+/);
-    const commonWords = userWords.filter(word => correctWords.includes(word));
-    
-    if (userAnswer.toLowerCase() === correctAnswer.toLowerCase()) {
-      return "exact";
-    } else if (commonWords.length > 0) {
-      return "partial";
-    }
-    return "none";
-  };
-
   // Handle test mode answer submission
   const handleTestAnswer = () => {
+    if (!userAnswer.trim()) return;
+    
     const currentCard = flashcards[currentIndex];
-    const { match, similarity } = checkAnswer(userAnswer, currentCard.answer, testSettings);
+    const correct = checkAnswerSimilarity(userAnswer, currentCard.answer);
     
-    let feedback;
-    let confidenceAdjustment;
+    setAnswerFeedback(correct);
+    setShowAnswer(true);
+    setTestResults(prev => ({
+      ...prev,
+      correct: prev.correct + (correct ? 1 : 0),
+      total: prev.total + 1
+    }));
     
-    switch (match) {
-      case "exact":
-        feedback = { type: "exact", message: "Perfect match!" };
-        confidenceAdjustment = true;
-        setSessionStats(prev => ({
-          ...prev,
-          correct: prev.correct + 1,
-          total: prev.total + 1
-        }));
-        break;
-      case "close":
-        feedback = { 
-          type: "close", 
-          message: "Very close! Would you like to mark this as correct?" 
-        };
-        setSessionStats(prev => ({
-          ...prev,
-          partialMatches: prev.partialMatches + 1,
-          total: prev.total + 1
-        }));
-        break;
-      case "partial":
-        feedback = { 
-          type: "partial", 
-          message: `Partial match (${Math.round(similarity * 100)}% similar). Is this correct?` 
-        };
-        setSessionStats(prev => ({
-          ...prev,
-          partialMatches: prev.partialMatches + 1,
-          total: prev.total + 1
-        }));
-        break;
-      default:
-        feedback = { 
-          type: "wrong", 
-          message: "Incorrect. Try again or view the correct answer." 
-        };
-        confidenceAdjustment = false;
-        setSessionStats(prev => ({
-          ...prev,
-          incorrect: prev.incorrect + 1,
-          total: prev.total + 1
-        }));
+    // Update card result
+    setCardResults(prev => {
+      const newResults = [...prev];
+      newResults[currentIndex] = correct ? 'correct' : 'incorrect';
+      return newResults;
+    });
+    
+    // Update session stats
+    setSessionStats(prev => ({
+      ...prev,
+      total: prev.total + 1,
+      correct: prev.correct + (correct ? 1 : 0),
+      incorrect: prev.incorrect + (!correct ? 1 : 0)
+    }));
+    
+    // Track usage and achievements after answering
+    if (user && user.id) {
+      const lessonId = currentCard.lessonId;
+      const examId = currentCard.examId;
+      
+      if (lessonId || examId) {
+        trackFlashcardAchievements(
+          user.id, 
+          sessionStats.correct + (correct ? 1 : 0),
+          sessionStats.total + 1,
+          0,
+          lessonId || examId
+        );
+        
+        // Refresh achievements
+        refreshAchievements();
+      }
     }
-
-    setAnswerFeedback(feedback);
-
-    if (confidenceAdjustment !== undefined) {
-      const newConfidence = adjustConfidence(
-        userRatings[`${currentCard.lessonId}_${currentCard.question}`],
-        confidenceAdjustment
-      );
-      handleRating(newConfidence);
-    }
-
-    if (testSettings.autoAdvance && (match === "exact" || match === "none")) {
+    
+    // Auto-advance to next card after delay if setting is enabled
+    if (testSettings.autoAdvance) {
       setTimeout(() => {
-        setUserAnswer("");
-        setAnswerFeedback(null);
         handleNext();
+        setUserAnswer('');
+        setAnswerFeedback(null);
       }, 1500);
     }
   };
@@ -525,8 +701,8 @@ function FlashcardContent() {
     switch (mode) {
       case "normal":
         return (
-          <div className="flex items-center justify-center min-h-screen w-full">
-            <div className="w-full max-w-2xl">
+          <div className="flex items-center justify-center w-full">
+            <div className="w-full max-w-5xl">
               {/* Progress Bar */}
               <div className="mb-6 px-4">
                 {renderProgressBar()}
@@ -551,8 +727,7 @@ function FlashcardContent() {
               {/* Flashcard */}
               <div className="mb-6 flex justify-center items-center">
                 <div
-                  onClick={() => !showAnswer && setShowAnswer(true)}
-                  className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
+                  className="relative w-[70vw] h-[80vh] cursor-pointer transition-transform duration-700 shadow-xl"
                   style={{ 
                     transformStyle: "preserve-3d",
                     transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
@@ -564,6 +739,11 @@ function FlashcardContent() {
                     style={{ 
                       backfaceVisibility: "hidden",
                       WebkitBackfaceVisibility: "hidden"
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowAnswer(true);
+                      setShowRatingButtons(true);
                     }}
                   >
                     <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
@@ -578,20 +758,30 @@ function FlashcardContent() {
                       backfaceVisibility: "hidden",
                       WebkitBackfaceVisibility: "hidden",
                       transform: "rotateY(180deg)"
-                    }}
+                    }}                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowAnswer(false);
+                      }}
                   >
                     <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
                       {flashcards[currentIndex].answer}
                     </span>
-                    <div className="flex gap-4 mt-4">
+
+                    <div className="flex gap-4 mt-2">
                       <button
-                        onClick={() => handleAnswer(false)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAnswer(false);
+                        }}
                         className="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
                       >
                         I Was Wrong
                       </button>
                       <button
-                        onClick={() => handleAnswer(true)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAnswer(true);
+                        }}
                         className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
                       >
                         I Got It!
@@ -649,12 +839,6 @@ function FlashcardContent() {
                     return (
                       <div className="mb-6 flex justify-center items-center">
                         <div
-                          onClick={() => {
-                            if (!showAnswer) {
-                              setShowAnswer(true);
-                              setShowRatingButtons(true);
-                            }
-                          }}
                           className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
                           style={{ 
                             transformStyle: "preserve-3d",
@@ -668,6 +852,11 @@ function FlashcardContent() {
                               backfaceVisibility: "hidden",
                               WebkitBackfaceVisibility: "hidden"
                             }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShowAnswer(true);
+                              setShowRatingButtons(true);
+                            }}
                           >
                             <span className="text-2xl font-semibold p-4">
                               {card.question}
@@ -675,16 +864,25 @@ function FlashcardContent() {
                           </div>
                           {/* Back Side (Answer) */}
                           <div
-                            className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                            className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
                             style={{ 
                               backfaceVisibility: "hidden",
                               WebkitBackfaceVisibility: "hidden",
                               transform: "rotateY(180deg)"
                             }}
                           >
-                            <span className="text-2xl font-semibold p-4">
+                            <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
                               {card.answer}
                             </span>
+                            <div 
+                              className="text-gray-400 text-sm mb-2 cursor-pointer hover:text-blue-500" 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowAnswer(false);
+                              }}
+                            >
+                              ← Back to question
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -764,163 +962,66 @@ function FlashcardContent() {
                   </button>
                 </div>
               ) : (
-                <>
-                  <div className="bg-white rounded-lg shadow-xl p-6 mb-6">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="text-xl font-semibold">
-                        {flashcards[currentIndex].question}
-                      </h3>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={shuffleFlashcards}
-                          className={`text-gray-500 hover:text-gray-700 ${isShuffled ? 'text-emerald-600 hover:text-emerald-700' : ''}`}
-                          title={isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
-                        >
-                          <FaShuffle className="w-5 h-5" />
-                        </button>
-                        <button
-                          onClick={() => setShowSettings(!showSettings)}
-                          className="text-gray-500 hover:text-gray-700"
-                        >
-                          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-
-                    {showSettings && (
-                      <div className="mb-4 p-4 bg-gray-50 rounded-lg">
-                        <h4 className="font-medium mb-2">Test Settings</h4>
-                        <div className="space-y-2">
-                          <label className="flex items-center">
-                            <input
-                              type="checkbox"
-                              checked={testSettings.caseSensitive}
-                              onChange={(e) => setTestSettings(prev => ({
-                                ...prev,
-                                caseSensitive: e.target.checked
-                              }))}
-                              className="mr-2"
-                            />
-                            Case Sensitive
-                          </label>
-                          <label className="flex items-center">
-                            <input
-                              type="checkbox"
-                              checked={testSettings.strictMode}
-                              onChange={(e) => setTestSettings(prev => ({
-                                ...prev,
-                                strictMode: e.target.checked
-                              }))}
-                              className="mr-2"
-                            />
-                            Strict Mode (exact match required)
-                          </label>
-                          <label className="flex items-center">
-                            <input
-                              type="checkbox"
-                              checked={testSettings.showHints}
-                              onChange={(e) => setTestSettings(prev => ({
-                                ...prev,
-                                showHints: e.target.checked
-                              }))}
-                              className="mr-2"
-                            />
-                            Show Hints
-                          </label>
-                          <label className="flex items-center">
-                            <input
-                              type="checkbox"
-                              checked={testSettings.autoAdvance}
-                              onChange={(e) => setTestSettings(prev => ({
-                                ...prev,
-                                autoAdvance: e.target.checked
-                              }))}
-                              className="mr-2"
-                            />
-                            Auto Advance
-                          </label>
-                        </div>
-                      </div>
-                    )}
-
+                <div className="bg-white p-6 rounded-lg shadow-md">
+                  <div className="mb-6">
+                    <h3 className="text-xl font-semibold">{flashcards[currentIndex].question}</h3>
+                  </div>
+                  
+                  <div className="mb-4">
                     <textarea
+                      className={`w-full p-3 border rounded-lg ${
+                        answerFeedback !== null 
+                          ? answerFeedback ? "border-green-500" : "border-red-500" 
+                          : "border-gray-300"
+                      }`}
+                      placeholder="Type your answer here..."
                       value={userAnswer}
                       onChange={(e) => setUserAnswer(e.target.value)}
-                      className="w-full p-3 border rounded-lg mb-4 min-h-[100px]"
-                      placeholder="Type your answer here..."
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && e.ctrlKey) {
-                          e.preventDefault();
-                          handleTestAnswer();
-                        }
-                      }}
+                      rows={3}
+                      disabled={showAnswer}
                     />
-
-                    {testSettings.showHints && !answerFeedback && (
-                      <div className="text-sm text-gray-500 mb-4">
-                        Hint: {flashcards[currentIndex].answer.length} characters
-                      </div>
-                    )}
-
-                    {answerFeedback && (
-                      <div className={
-                        "p-4 rounded-lg mb-4 " +
-                        (answerFeedback.type === "exact"
-                          ? "bg-green-100 text-green-700"
-                          : answerFeedback.type === "close"
-                          ? "bg-blue-100 text-blue-700"
-                          : answerFeedback.type === "partial"
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-red-100 text-red-700")
-                      }>
-                        <p className="font-medium">{answerFeedback.message}</p>
-                        <p className="text-sm mt-1">
-                          Correct answer: {flashcards[currentIndex].answer}
-                        </p>
-                        {(answerFeedback.type === "close" || answerFeedback.type === "partial") && (
-                          <div className="flex gap-2 mt-2">
-                            <button
-                              onClick={() => handlePartialMatchDecision(true)}
-                              className="px-3 py-1 bg-green-500 text-white rounded"
-                            >
-                              Mark Correct
-                            </button>
-                            <button
-                              onClick={() => handlePartialMatchDecision(false)}
-                              className="px-3 py-1 bg-red-500 text-white rounded"
-                            >
-                              Mark Incorrect
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
-
-                  <div className="flex gap-2">
+                  
+                  <div className={`mb-4 transition-all duration-300 overflow-hidden ${showAnswer ? "h-auto opacity-100" : "h-0 opacity-0"}`}>
+                    <div className={`p-3 rounded-lg ${answerFeedback ? "bg-green-100 border border-green-300" : "bg-red-100 border border-red-300"}`}>
+                      <p className="font-semibold mb-1">
+                        {answerFeedback ? "Correct!" : "Incorrect"}
+                      </p>
+                      <p className="text-sm">Correct answer: <span className="font-medium">{flashcards[currentIndex].answer}</span></p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex justify-between items-center">
                     <button
-                      onClick={handleTestAnswer}
-                      className="flex-1 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+                      className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+                      onClick={handlePrev}
                     >
-                      Check Answer (Ctrl + Enter)
+                      Previous
                     </button>
-                    {answerFeedback && !testSettings.autoAdvance && (
+                    
+                    {showAnswer ? (
                       <button
+                        className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
                         onClick={() => {
+                          setShowAnswer(false);
                           setUserAnswer("");
                           setAnswerFeedback(null);
                           handleNext();
                         }}
-                        className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
                       >
-                        Next
+                        Next Card
+                      </button>
+                    ) : (
+                      <button
+                        className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                        onClick={handleTestAnswer}
+                        disabled={!userAnswer.trim()}
+                      >
+                        Check Answer
                       </button>
                     )}
                   </div>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -935,14 +1036,30 @@ function FlashcardContent() {
   }, [dueCards, currentIndex, mode]);
 
   return (
-    <div className="bg-neutral-900 min-h-screen">
-      <div className="top-4 left-4 absolute">
-        <a onClick={() => history.back()} className="hover:underline font-bold text-white flex items-center gap-2">
-          <FaArrowLeftLong className="text-xl" /> Back
-        </a>
+    <div className="flex flex-col min-h-screen bg-gray-50 p-4">
+      {/* Breadcrumb / Back Navigation */}
+      <div className="mb-4">
+        {exam_id ? (
+          <Link 
+            href={`/exam/${exam_id}`}
+            className="flex items-center text-blue-600 hover:text-blue-800 mb-2"
+          >
+            <FaArrowLeftLong className="mr-2" />
+            Back to Exam
+          </Link>
+        ) : (
+          <Link 
+            href="/dashboard"
+            className="flex items-center text-blue-600 hover:text-blue-800 mb-2"
+          >
+            <FaArrowLeftLong className="mr-2" />
+            Back to Dashboard
+          </Link>
+        )}
       </div>
       
-      <div className="p-4 flex flex-col items-center justify-center">
+      {/* Rest of the UI */}
+      <div className="w-full max-w-4xl mx-auto bg-white rounded-xl overflow-hidden">
         {loading ? (
           <div className="text-gray-600">Loading flashcards...</div>
         ) : flashcards.length === 0 ? (

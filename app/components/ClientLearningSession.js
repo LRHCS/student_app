@@ -190,7 +190,7 @@ const ClientLearningSession = ({ initialData }) => {
                     onClick={() => setActiveTab("lessons")}
                 >
                     <FaBook />
-                    <span>This Week's Lessons</span>
+                    <span>This Week's Lessons ({todayLessons.length})</span>
                 </button>
                 <button
                     className={`px-4 py-2 flex items-center space-x-2 ${
@@ -221,7 +221,7 @@ const ClientLearningSession = ({ initialData }) => {
                 {/* This Week's Lessons Tab */}
                 {activeTab === "lessons" && (
                     <div>
-                        <h2 className="text-xl font-semibold mb-4">This Week's Lessons</h2>
+                        <h2 className="text-xl font-semibold mb-4">This Week's Lessons (Complete your lessons notes)</h2>
                         {isLoading ? (
                             <div className="flex justify-center py-8">
                                 <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>

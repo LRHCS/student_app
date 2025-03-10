@@ -74,13 +74,14 @@ export default async function NotePage({ params }) {
         }
 
         const initialData = {
+            id: note,            
             lessonId: note,
             courseTitle: decodeURIComponent(title),
             topicTitle: decodeURIComponent(topic),
             content: parsedContent,
             title: lesson.title || ''
         };
-
+        
     return (
         <DragProvider>
                 <NotesClient initialData={initialData} />

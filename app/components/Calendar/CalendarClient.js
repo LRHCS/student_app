@@ -9,6 +9,7 @@ import { MdOutlineAssignment } from "react-icons/md";
 import { AiOutlineEdit, AiOutlineDelete } from "react-icons/ai";
 import LoadingCard from "../LoadingCard";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 const getStatusText = (status) => {
     switch (status) {
@@ -91,32 +92,16 @@ const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentSt
                                     <MdOutlineAssignment className="text-xl" />
                                     <span>{item.title}</span>
                                 </div>
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={() => updateAssignmentStatus(item.id, 0)}
-                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                            ${item.status === 0 ? 'bg-gray-200 border-gray-400' : 'border-gray-200'}`}
-                                        title="Not Started"
-                                    >
-                                        🔴
-                                    </button>
-                                    <button
-                                        onClick={() => updateAssignmentStatus(item.id, 1)}
-                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                            ${item.status === 1 ? 'bg-yellow-200 border-yellow-400' : 'border-gray-200'}`}
-                                        title="In Progress"
-                                    >
-                                        🟡
-                                    </button>
-                                    <button
-                                        onClick={() => updateAssignmentStatus(item.id, 2)}
-                                        className={`w-8 h-8 rounded-full flex items-center justify-center border-2 
-                                            ${item.status === 2 ? 'bg-green-200 border-green-400' : 'border-gray-200'}`}
-                                        title="Completed"
-                                    >   
-                                        ✅
-                                    </button>
-                                </div>
+                                                                                <select
+                                                    value={item.status || 0}
+                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
+                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
+                                                    title="Status"
+                                                >
+                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
+                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
+                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                                </select>
                             </div>
                         ))}
                     </div>
@@ -473,8 +458,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 fetchRelationships();
                 
                 resetModals();
+                toast.success('Exam updated successfully!');
             } else {
                 console.error("Error updating exam:", error);
+                toast.error('Failed to update exam. Please try again.');
             }
         } else {
             // Create new exam
@@ -511,8 +498,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 fetchRelationships();
                 
                 resetModals();
+                toast.success('Exam created successfully!');
             } else {
                 console.error("Error creating exam:", error);
+                toast.error('Failed to create exam. Please try again.');
             }
         }
     };
@@ -540,8 +529,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                     assignment.id === newAssignment.id ? { ...data, status: assignment.status } : assignment
                 ));
                 resetModals();
+                toast.success('Assignment updated successfully!');
             } else {
                 console.error("Error updating assignment:", error);
+                toast.error('Failed to update assignment. Please try again.');
             }
         } else {
             // Create new assignment
@@ -554,8 +545,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             if (!error && data) {
                 setAssignments([...assignments, data]);
                 resetModals();
+                toast.success('Assignment created successfully!');
             } else {
                 console.error("Error creating assignment:", error);
+                toast.error('Failed to create assignment. Please try again.');
             }
         }
     };
@@ -563,20 +556,25 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     const updateAssignmentStatus = async (assignmentId, newStatus) => {
         const { error } = await supabase
             .from("assignments")
-            .update({ status: newStatus })
+            .update({ 
+                status: newStatus,
+                updated_at: new Date().toISOString() 
+            })
             .eq("id", assignmentId)
             .eq("uid", userId);
 
         if (error) {
             console.error("Error updating assignment status:", error);
+            toast.error('Failed to update assignment status.');
             return;
         }
 
         setAssignments(assignments.map(assignment => 
             assignment.id === assignmentId 
-                ? { ...assignment, status: newStatus }
+                ? { ...assignment, status: newStatus, updated_at: new Date().toISOString() }
                 : assignment
         ));
+        toast.success('Assignment status updated!');
     };
 
     const updateExamStatus = async (examId, newStatus) => {
@@ -591,8 +589,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             setExams((prev) =>
                 prev.map((exam) => (exam.id === examId ? { ...exam, status: newStatus } : exam))
             );
+            toast.success('Exam status updated!');
         } else {
             console.error("Error updating exam status:", error);
+            toast.error('Failed to update exam status.');
         }
     };
 
@@ -623,8 +623,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             if (!error) {
                 setExams(exams.filter(exam => exam.id !== examId));
+                toast.success('Exam deleted successfully!');
             } else {
                 console.error("Error deleting exam:", error);
+                toast.error('Failed to delete exam. Please try again.');
             }
         }
     };
@@ -639,8 +641,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             if (!error) {
                 setAssignments(assignments.filter(assignment => assignment.id !== assignmentId));
+                toast.success('Assignment deleted successfully!');
             } else {
                 console.error("Error deleting assignment:", error);
+                toast.error('Failed to delete assignment. Please try again.');
             }
         }
     };
@@ -848,16 +852,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                                     </div>
                                                 )}
                                                                                             <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
+
                                             </div>
                                             </Link>
                                             {/* Hover Actions - Only show when this specific item is hovered */}
@@ -1045,16 +1040,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                                     </div>
                                                 )}
                                                 <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
+
                                                 </div>
                                             </Link>
                                             {/* Hover Actions - Only show when this specific item is hovered */}
@@ -1234,16 +1220,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                                     </div>
                                                 )}
                                                 <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
+
                                                 </div>
                                             </Link>
                                             {/* Hover Actions */}

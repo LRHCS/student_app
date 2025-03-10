@@ -18,6 +18,8 @@ import { useUser } from '../contexts/UserContext';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import CalendarWrapper from "../components/Calendar/CalendarWrapper";
 import { MdOutlineGroupAdd } from '../config/icons'
+import { FaTrophy } from 'react-icons/fa';
+
 const formatDate = (dateString) => {
     const date = new Date(dateString);
     return date.toLocaleDateString('en-GB', {
@@ -606,8 +608,6 @@ export default function DashboardClient({ initialData, calendarData }) {
                         <AiOutlinePlus className="text-xl text-gray-500 bold hover:text-gray-700" />
                     </button>
                 </div>
-
-
             </div>
 
             {/* Courses */}

@@ -1,0 +1,156 @@
+import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
+import { cookies } from 'next/headers';
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from 'next/server';
+
+// Debug info for environment variables (without exposing values)
+console.log('API Environment check:', {
+  supabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
+  supabaseKey: !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  anthropicKey: !!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY
+});
+
+export async function POST(request) {
+  try {
+    const cookieStore = cookies();
+    const supabase = createRouteHandlerClient({ cookies: () => cookieStore });
+    
+    // Check if user is authenticated
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Check for Anthropic API key
+    if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
+      return NextResponse.json(
+        { error: "AI service configuration error. Please check server configuration." },
+        { status: 500 }
+      );
+    }
+    
+    // Parse request body
+    const { lessonId } = await request.json();
+    
+    if (!lessonId) {
+      return NextResponse.json({ error: 'Lesson ID is required' }, { status: 400 });
+    }
+
+    // Fetch lesson content from Supabase
+    const { data, error } = await supabase
+      .from("lessons")
+      .select("content")
+      .eq("id", lessonId)
+      .single();
+    
+    if (error) {
+      return NextResponse.json(
+        { error: "Database error: " + error.message },
+        { status: 500 }
+      );
+    }
+
+    const content = data?.content;
+    if (!content) {
+      return NextResponse.json(
+        { error: "No content found for this lesson" },
+        { status: 404 }
+      );
+    }
+
+    // Initialize Claude API client
+    let anthropic;
+    try {
+      anthropic = new Anthropic({
+        apiKey: process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: "Failed to initialize AI service: " + err.message },
+        { status: 500 }
+      );
+    }
+    
+    // Generate questions using Claude API
+    let generatedQuestions;
+    try {
+      const msg = await anthropic.messages.create({
+        model: "claude-3-haiku-20240307",
+        max_tokens: 1000,
+        temperature: 0.7,
+        messages: [
+          { 
+            role: "user", 
+            content: `You are tasked with creating 5 high-quality practice questions based on a student's note. Each question should test understanding of the key concepts in the note and have a clear, concise answer.
+
+Here is the student's note:
+
+<student_note>
+${content}
+</student_note>
+
+Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete.
+
+Format your response as valid JSON array of objects with ONLY question and answer fields. For example:
+[
+  {
+    "question": "What is the capital of France?",
+    "answer": "Paris"
+  },
+  {
+    "question": "Who wrote Hamlet?",
+    "answer": "William Shakespeare"
+  }
+]
+
+Make sure your response contains only the JSON array and nothing else.`
+          }
+        ]
+      });
+      
+      // Extract the content text and find the JSON part
+      const responseText = msg.content[0].text.trim();
+      
+      // Try to extract JSON if it's not already properly formatted
+      let jsonText = responseText;
+      if (!jsonText.startsWith('[')) {
+        // Try to find JSON between brackets
+        const startIdx = responseText.indexOf('[');
+        const endIdx = responseText.lastIndexOf(']');
+        
+        if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+          jsonText = responseText.substring(startIdx, endIdx + 1);
+        } else {
+          throw new Error("Could not parse AI response as JSON");
+        }
+      }
+      
+      // Parse the JSON and add timestamp IDs
+      const parsedQuestions = JSON.parse(jsonText);
+      
+      // Map and create proper questions array
+      generatedQuestions = parsedQuestions.map(q => ({
+        id: Date.now() + Math.floor(Math.random() * 10000).toString(),
+        question: q.question,
+        answer: q.answer
+      }));
+      
+    } catch (err) {
+      console.error("AI question generation error:", err);
+      return NextResponse.json(
+        { error: "AI question generation failed: " + err.message },
+        { status: 500 }
+      );
+    }
+
+    // Return the generated questions
+    return NextResponse.json({ questions: generatedQuestions });
+    
+  } catch (error) {
+    console.error("Unhandled error in generateQuestions API:", error);
+    return NextResponse.json(
+      { error: "Server error: " + (error.message || "Unknown error") },
+      { status: 500 }
+    );
+  }
+} 

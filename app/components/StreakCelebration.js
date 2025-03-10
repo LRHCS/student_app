@@ -1,6 +1,7 @@
 "use client"
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
+import { FaFire } from 'react-icons/fa';
 
 const StreakCelebration = ({ streak, show, onAnimationComplete }) => {
     if (typeof window === 'undefined') return null;
@@ -14,111 +15,111 @@ const StreakCelebration = ({ streak, show, onAnimationComplete }) => {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.5 }}
                     onAnimationComplete={() => {
-                        setTimeout(onAnimationComplete, 1000);
+                        setTimeout(onAnimationComplete, 2000);
                     }}
                     className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
                 >
                     <div className="relative w-96">
-                        {/* River background */}
+                        {/* Fire background */}
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="absolute inset-0 bg-gradient-to-b from-blue-300 to-blue-600 rounded-3xl"
+                            className="absolute inset-0 bg-gradient-to-b from-orange-400 to-red-600 rounded-3xl"
                         />
                         
-                        {/* Water ripples */}
+                        {/* Particle effects */}
                         <motion.div
                             className="absolute inset-0 overflow-hidden rounded-3xl"
                             style={{
-                                background: "repeating-linear-gradient(45deg, rgba(255,255,255,0.1) 0px, rgba(255,255,255,0.1) 20px, transparent 20px, transparent 40px)"
+                                background: "radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%)"
                             }}
-                            animate={{
-                                backgroundPosition: ["0px 0px", "-40px -40px"]
-                            }}
-                            transition={{
-                                duration: 2,
-                                repeat: Infinity,
-                                ease: "linear"
-                            }}
-                        />
+                        >
+                            {Array.from({ length: 20 }).map((_, i) => (
+                                <motion.div
+                                    key={i}
+                                    className="absolute w-2 h-2 rounded-full bg-yellow-300"
+                                    style={{
+                                        left: `${Math.random() * 100}%`,
+                                        top: `${70 + Math.random() * 30}%`
+                                    }}
+                                    initial={{ opacity: 0, y: 0 }}
+                                    animate={{
+                                        opacity: [0, 1, 0],
+                                        y: [-20, -60 - (Math.random() * 40)],
+                                        x: [(Math.random() - 0.5) * 20, (Math.random() - 0.5) * 40]
+                                    }}
+                                    transition={{
+                                        duration: 1 + Math.random(),
+                                        repeat: Infinity,
+                                        delay: Math.random() * 2
+                                    }}
+                                />
+                            ))}
+                        </motion.div>
 
                         {/* Main celebration content */}
                         <motion.div
-                            className="relative px-8 py-6 flex flex-col items-center"
+                            className="relative px-8 py-10 flex flex-col items-center"
                             initial={{ y: 50 }}
                             animate={{ y: 0 }}
                             transition={{ type: "spring", bounce: 0.5 }}
                         >
-                            {/* Beaver and log animation container */}
+                            {/* Fire animation container */}
                             <motion.div 
-                                className="relative h-32 w-full mb-4"
-                                initial={{ x: -200 }}
-                                animate={{ x: 0 }}
-                                transition={{ type: "spring", bounce: 0.5 }}
+                                className="relative h-32 w-full mb-4 flex justify-center items-center"
                             >
-                                {/* Beaver */}
-                                <motion.span
-                                    className="absolute text-5xl"
-                                    style={{ top: "40%", left: "30%" }}
+                                <motion.div
+                                    className="relative"
                                     animate={{
-                                        rotate: [-5, 5],
-                                        y: [-2, 2]
+                                        scale: [1, 1.1, 1],
                                     }}
                                     transition={{
-                                        duration: 0.5,
+                                        duration: 0.8,
                                         repeat: Infinity,
-                                        repeatType: "reverse"
                                     }}
                                 >
-                                    🦫
-                                </motion.span>
-
-                                {/* Log being dragged */}
-                                <motion.span
-                                    className="absolute text-5xl"
-                                    style={{ top: "45%", left: "50%" }}
-                                    animate={{
-                                        rotate: [-3, 3],
-                                        y: [-1, 1]
-                                    }}
-                                    transition={{
-                                        duration: 0.5,
-                                        repeat: Infinity,
-                                        repeatType: "reverse"
-                                    }}
-                                >
-                                    🪵
-                                </motion.span>
-
-                                {/* Water splashes */}
-                                <motion.span
-                                    className="absolute text-3xl"
-                                    style={{ top: "60%", left: "40%" }}
-                                    animate={{ opacity: [0, 1, 0], y: [-10, 0] }}
-                                    transition={{
-                                        duration: 1,
-                                        repeat: Infinity
-                                    }}
-                                >
-                                    💦
-                                </motion.span>
+                                    <motion.div 
+                                        className="text-7xl text-yellow-500"
+                                        animate={{
+                                            rotate: [-2, 2],
+                                            y: [-3, 3]
+                                        }}
+                                        transition={{
+                                            duration: 0.3,
+                                            repeat: Infinity,
+                                            repeatType: "reverse"
+                                        }}
+                                    >
+                                        <FaFire />
+                                    </motion.div>
+                                    
+                                    {/* Streak counter */}
+                                    <motion.div
+                                        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-full w-10 h-10 flex items-center justify-center"
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        transition={{ delay: 0.5, type: "spring", bounce: 0.5 }}
+                                    >
+                                        <span className="text-orange-600 font-bold">{streak}</span>
+                                    </motion.div>
+                                </motion.div>
                             </motion.div>
 
                             <motion.h2 
-                                className="text-4xl font-bold mb-2 text-white"
+                                className="text-3xl font-bold mb-2 text-white"
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: 0.2 }}
                             >
-                                {streak} Logs Collected!
+                                {streak} Day Streak!
                             </motion.h2>
                             <motion.p
-                                className="text-lg text-blue-50 text-center"
+                                className="text-lg text-yellow-100 text-center"
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 transition={{ delay: 0.4 }}
                             >
-                                Your beaver friend is building quite the dam! 🌊
+                                Your focus is on fire! Keep up the great work! 🔥
                             </motion.p>
                         </motion.div>
                     </div>

@@ -6,6 +6,9 @@ import { useUser } from '../contexts/UserContext';
 import { useState, useEffect, useRef } from 'react';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import SharedItemsMenu from './SharedItemsMenu';
+import { FaTasks } from "react-icons/fa";
+import { calculateLevel, getXPProgress } from '../utils/xpTracker';
+import toast from 'react-hot-toast';
 
 const Header = () => {
   const { user } = useUser();
@@ -15,6 +18,10 @@ const Header = () => {
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef(null);
   const supabase = createClientComponentClient();
+  
+  // Update state to only track unclaimed tasks
+  const [unclaimedTasks, setUnclaimedTasks] = useState(0);
+  const [unclaimedXP, setUnclaimedXP] = useState(0);
   
   // Search state
   const [showSearch, setShowSearch] = useState(false);
@@ -27,6 +34,18 @@ const Header = () => {
   });
   const [isSearching, setIsSearching] = useState(false);
   const searchRef = useRef(null);
+
+  const [userXP, setUserXP] = useState(0);
+  const [userLevel, setUserLevel] = useState(1);
+  const [xpProgress, setXpProgress] = useState({ level: 1, currentLevelXP: 0, levelProgress: 0 });
+  const [allTasksCompleted, setAllTasksCompleted] = useState(false);
+
+  // Add state to track previously completed tasks
+  const [previousTaskState, setPreviousTaskState] = useState({
+    noteCount: 0,
+    assignmentCount: 0,
+    flashcardUsage: 0
+  });
 
   const SunIcon = () => (
     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
@@ -109,6 +128,297 @@ const Header = () => {
     
     fetchSharingUsers();
   }, [user?.id, showDropdown, supabase]);
+
+  // Fetch user XP when dropdown is opened
+  useEffect(() => {
+    const fetchUserXP = async () => {
+      if (!user?.id || !showDropdown) return;
+      
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('xp, claimed_tasks')
+          .eq('id', user.id)
+          .single();
+        
+        if (error) throw error;
+        
+        const xp = data?.xp || 0;
+        setUserXP(xp);
+        
+        const level = calculateLevel(xp);
+        setUserLevel(level);
+        
+        // Calculate XP progress
+        const progress = getXPProgress(xp);
+        setXpProgress(progress);
+
+        // Check if all tasks are completed
+        const claimedTasks = data?.claimed_tasks || [];
+        // Basic tasks without the meta task
+        const BASIC_TASK_COUNT = 8;
+        setAllTasksCompleted(claimedTasks.length >= BASIC_TASK_COUNT);
+      } catch (error) {
+        console.error('Error fetching user XP:', error);
+      }
+    };
+    
+    fetchUserXP();
+  }, [user?.id, showDropdown, supabase]);
+
+  // Set up Supabase real-time subscription for profile updates
+  useEffect(() => {
+    if (!user?.id) return;
+
+    // Subscribe to changes in the profiles table for the current user
+    const subscription = supabase
+      .channel('profile-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${user.id}`
+        },
+        (payload) => {
+          // Check if flashcard usage or learning time increased
+          const today = new Date().toISOString().split('T')[0];
+          const oldFlashcardUsage = payload.old_record?.daily_activity?.[today]?.flashcard_usage || 0;
+          const newFlashcardUsage = payload.new_record?.daily_activity?.[today]?.flashcard_usage || 0;
+          const oldLearningTime = payload.old_record?.daily_activity?.[today]?.learning_time || 0;
+          const newLearningTime = payload.new_record?.daily_activity?.[today]?.learning_time || 0;
+          
+          // Only show notification if either activity increased and task isn't claimed
+          const dailyClaimedTasks = (payload.new_record?.daily_claimed_tasks || {})[today] || [];
+          if (!dailyClaimedTasks.includes('use_flashcards')) {
+            if (newFlashcardUsage > oldFlashcardUsage) {
+              toast.success('Learning activity completed! +20 XP available to claim', {
+                duration: 4000,
+                icon: '🎯',
+                position: 'bottom-right'
+              });
+            } else if (newLearningTime > oldLearningTime) {
+              toast.success('Study session completed! +20 XP available to claim', {
+                duration: 4000,
+                icon: '📚',
+                position: 'bottom-right'
+              });
+            }
+          }
+          fetchTasksData();
+        }
+      )
+      .subscribe();
+
+    // Subscribe to changes in lessons table for the current user
+    const lessonsSubscription = supabase
+      .channel('lessons-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'lessons',
+          filter: `uid=eq.${user.id}`
+        },
+        async () => {
+          // Check if task is already claimed before showing notification
+          const today = new Date().toISOString().split('T')[0];
+          const { data } = await supabase
+            .from('profiles')
+            .select('daily_claimed_tasks')
+            .eq('id', user.id)
+            .single();
+          
+          const dailyClaimedTasks = (data?.daily_claimed_tasks || {})[today] || [];
+          if (!dailyClaimedTasks.includes('create_note')) {
+            toast.success('New note created! +15 XP available to claim', {
+              duration: 4000,
+              icon: '📝',
+              position: 'bottom-right'
+            });
+          }
+          fetchTasksData();
+        }
+      )
+      .subscribe();
+
+    // Subscribe to changes in assignments table for the current user
+    const assignmentsSubscription = supabase
+      .channel('assignments-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'assignments',
+          filter: `uid=eq.${user.id} AND status=eq.2`
+        },
+        async () => {
+          // Check if task is already claimed before showing notification
+          const today = new Date().toISOString().split('T')[0];
+          const { data } = await supabase
+            .from('profiles')
+            .select('daily_claimed_tasks')
+            .eq('id', user.id)
+            .single();
+          
+          const dailyClaimedTasks = (data?.daily_claimed_tasks || {})[today] || [];
+          if (!dailyClaimedTasks.includes('finish_assignment')) {
+            toast.success('Assignment completed! +25 XP available to claim', {
+              duration: 4000,
+              icon: '✅',
+              position: 'bottom-right'
+            });
+          }
+          fetchTasksData();
+        }
+      )
+      .subscribe();
+
+    // Initial fetch
+    fetchTasksData();
+
+    // Cleanup subscriptions
+    return () => {
+      subscription.unsubscribe();
+      lessonsSubscription.unsubscribe();
+      assignmentsSubscription.unsubscribe();
+    };
+  }, [user?.id]);
+
+  // Add fetchTasksData function outside useEffect so it can be called from multiple places
+  const fetchTasksData = async () => {
+    if (!user?.id) return;
+    
+    try {
+      // Get today's date in ISO format (YYYY-MM-DD)
+      const today = new Date().toISOString().split('T')[0];
+      
+      // Get user's daily claimed tasks and activity
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('daily_claimed_tasks, daily_activity')
+        .eq('id', user.id)
+        .single();
+      
+      if (error) throw error;
+      
+      const dailyClaimedTasks = (data?.daily_claimed_tasks || {})[today] || [];
+      let unclaimedTasksCount = 0;
+      let totalUnclaimedXP = 0;
+      
+      // Check for notes created today
+      const { count: noteCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', user.id)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+
+      if (noteCount > 0 && !dailyClaimedTasks.includes('create_note')) {
+        unclaimedTasksCount++;
+        totalUnclaimedXP += 15;
+      }
+
+      // Check for assignments completed today
+      const { count: assignmentCount } = await supabase
+        .from('assignments')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', user.id)
+        .eq('status', 2)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+
+      if (assignmentCount > 0 && !dailyClaimedTasks.includes('finish_assignment')) {
+        unclaimedTasksCount++;
+        totalUnclaimedXP += 25;
+      }
+
+      // Check for learning activities
+      // Track if learning activity has been found for today
+      let learningActivityFound = false;
+      
+      // We already have daily_claimed_tasks from the previous query
+      // Check if learning_activity task has already been claimed today
+      const alreadyClaimed = dailyClaimedTasks.includes('use_flashcards');
+
+      if (!alreadyClaimed) {
+        // 1. Check for flashcard usage in profile's daily_activity
+        if (data?.daily_activity) {
+          const dailyActivity = data.daily_activity || {};
+          if (dailyActivity[today]?.flashcard_usage > 0) {
+            learningActivityFound = true;
+            unclaimedTasksCount++;
+            totalUnclaimedXP += 20;
+          }
+        }
+  
+        // 2. Only check for flashcard usage in exams table if no activity found yet
+        if (!learningActivityFound) {
+          const { data: examsData, error: examsError } = await supabase
+            .from('exams')
+            .select('flashcards')
+            .eq('uid', user.id)
+            .gte('updated_at', `${today}T00:00:00`)
+            .lt('updated_at', `${today}T23:59:59`);
+            
+          if (!examsError && examsData && examsData.length > 0) {
+            // Check if any exam has flashcards that were modified today
+            const hasFlashcardActivity = examsData.some(exam => 
+              exam.flashcards && 
+              exam.flashcards.questions && 
+              exam.flashcards.questions.some(q => 
+                q.lastRated && 
+                q.lastRated.startsWith(today)
+              )
+            );
+            
+            if (hasFlashcardActivity) {
+              learningActivityFound = true;
+              unclaimedTasksCount++;
+              totalUnclaimedXP += 20;
+            }
+          }
+        }
+        
+        // 3. Only check for practice questions usage in lessons if no activity found yet
+        if (!learningActivityFound) {
+          const { data: lessonsData, error: lessonsError } = await supabase
+            .from('lessons')
+            .select('practice_question')
+            .eq('uid', user.id)
+            .gte('updated_at', `${today}T00:00:00`)
+            .lt('updated_at', `${today}T23:59:59`);
+            
+          if (!lessonsError && lessonsData && lessonsData.length > 0) {
+            // Check if any lesson has practice questions that were modified today
+            const hasPracticeActivity = lessonsData.some(lesson => 
+              lesson.practice_question && 
+              lesson.practice_question.questions && 
+              lesson.practice_question.questions.some(q => 
+                q.lastRated && 
+                q.lastRated.startsWith(today)
+              )
+            );
+            
+            if (hasPracticeActivity) {
+              learningActivityFound = true;
+              unclaimedTasksCount++;
+              totalUnclaimedXP += 20;
+            }
+          }
+        }
+      }
+      
+      setUnclaimedTasks(unclaimedTasksCount);
+      setUnclaimedXP(totalUnclaimedXP);
+    } catch (error) {
+      console.error('Error fetching tasks data:', error);
+      toast.error('Failed to update task status');
+    }
+  };
 
   const toggleDropdown = () => {
     setShowDropdown(!showDropdown);
@@ -221,240 +531,318 @@ const Header = () => {
   };
 
   return (
-    <header className="absolute right-4 top-4 z-50 p-4 bg-transparent">
-      <div className="flex items-center gap-3   rounded-lg px-3 py-2 ">
-        {/* Search Button */}
-        <button
-          onClick={toggleSearch}
-          className="p-2 rounded-full hover:bg-gray-100  transition-colors duration-200"
-          aria-label="Search"
-        >
-          <RiSearchLine className="w-5 h-5" />
-        </button>
+    <>
+      <header className="absolute right-4 top-4 z-50 p-4 bg-transparent">
+        <div className="flex items-center gap-3   rounded-lg px-3 py-2 ">
+          {/* Search Button */}
+          <button
+            onClick={toggleSearch}
+            className="p-2 rounded-full hover:bg-gray-100  transition-colors duration-200"
+            aria-label="Search"
+          >
+            <RiSearchLine className="w-5 h-5" />
+          </button>
+          
+          <button
+            onClick={toggleDarkMode}
+            className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200"
+            aria-label="Toggle dark mode"
+          >
+            {isDarkMode ? <SunIcon /> : <MoonIcon />}
+          </button>
+
+          <Link 
+            href="/lsession" 
+            className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200"
+            aria-label="Focus session"
+          >
+            <RiFocus2Line className="w-5 h-5" />
+          </Link>
+
+            <Link 
+              href="/tasks" 
+              className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200 relative"
+              aria-label="Learning Tasks"
+            >
+              <FaTasks className="w-5 h-5" />
+              {unclaimedTasks > 0 && (
+                <div className="absolute -top-1 -right-1 flex items-center">
+                  <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 flex items-center gap-1">
+                    {unclaimedTasks}
+                  </span>
+                </div>
+              )}
+            </Link>
+      
+          {user && (
+            <div className="flex items-center space-x-4" ref={dropdownRef}>
+              <span className="hidden md:inline ">{user.display_name}</span>
+              <div className="flex items-center relative">
+                <Link href="/user">
+                  <div className="relative h-8 w-8">
+                    <Image 
+                      src={user.avatar} 
+                      alt="Profile" 
+                      className="h-8 w-8 rounded-full object-cover"
+                      fill={true}
+                    />
+                  </div>
+                </Link>
+                
+                {/* Dropdown arrow */}
+                <button 
+                  onClick={toggleDropdown}
+                  className="mt-1 ml-2 transition-colors"
+                  aria-label="Show shared items"
+                >
+                  <svg 
+                    className={`w-4 h-4 transform transition-transform duration-200 ${showDropdown ? 'rotate-180' : ''}`} 
+                    fill="none" 
+                    stroke="currentColor" 
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                
+                {/* Dropdown menu */}
+                {showDropdown && (
+                  <div className="absolute top-full mt-2 right-0 w-64 bg-white  shadow-lg rounded-lg z-50 py-2 border border-gray-200 ">
+                    {/* User section */}
+                    <div className="px-4 py-3 border-b border-gray-200 ">
+                      <div className="flex items-center">
+                        <div className="relative h-10 w-10 mr-3">
+                          <Image 
+                            src={user.avatar} 
+                            alt="Profile" 
+                            className="h-10 w-10 rounded-full object-cover"
+                            fill={true}
+                          />
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-900 ">{user.display_name}</p>
+                          <p className="text-xs text-gray-500  truncate">{user.email}</p>
+                        </div>
+                      </div>
+                      
+                      {/* XP Display */}
+                      <div className="mt-3 mb-3 p-2 bg-blue-50 rounded-lg">
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-sm font-medium text-gray-700">Level {xpProgress.level}</span>
+                          <span className="text-xs text-blue-600 font-semibold">{userXP} XP</span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full" 
+                            style={{ width: `${xpProgress.levelProgress}%` }}
+                          ></div>
+                        </div>
+                        <div className="mt-1 text-xs text-gray-500 text-right">
+                          {xpProgress.currentLevelXP}/100 to next level
+                        </div>
+                      </div>
+                      
+                      <div className="mt-3 space-y-2">
+                        <Link 
+                          href="/user" 
+                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100  transition-colors"
+                          onClick={() => setShowDropdown(false)}
+                        >
+                          Your Profile
+                        </Link>
+                        
+                        <Link 
+                          href="/tasks" 
+                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                          onClick={() => setShowDropdown(false)}
+                        >
+                          Learning Tasks
+                        </Link>
+                        
+                        <Link 
+                          href="/achievements" 
+                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                          onClick={() => setShowDropdown(false)}
+                        >
+                          Achievements
+                        </Link>
+                      </div>
+                    </div>
+                    
+                    <div className="px-4 py-2 border-b border-gray-200 ">
+                      <h3 className="font-medium text-gray-900 ">Shared with you</h3>
+                    </div>
+                    
+                    {loading ? (
+                      <div className="p-4 text-center">
+                        <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
+                      </div>
+                    ) : sharingUsers.length > 0 ? (
+                      <SharedItemsMenu users={sharingUsers} currentUserId={user.id} onClose={() => setShowDropdown(false)} />
+                    ) : (
+                      <div className="p-4 text-center text-gray-500 ">
+                        No shared items found
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
         
-        <button
-          onClick={toggleDarkMode}
-          className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200"
-          aria-label="Toggle dark mode"
-        >
-          {isDarkMode ? <SunIcon /> : <MoonIcon />}
-        </button>
-
-        <Link 
-          href="/lsession" 
-          className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200"
-          aria-label="Focus session"
-        >
-          <RiFocus2Line className="w-5 h-5" />
-        </Link>
-
-        {user && (
-          <div className="flex items-center space-x-4" ref={dropdownRef}>
-            <span className="hidden md:inline ">{user.display_name}</span>
-            <div className="flex items-center relative">
-              <Link href="/user">
-                <div className="relative h-8 w-8">
-                  <Image 
-                    src={user.avatar} 
-                    alt="Profile" 
-                    className="h-8 w-8 rounded-full object-cover"
-                    fill={true}
+        {/* Search Modal */}
+        {showSearch && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowSearch(false)}>
+            <div 
+              className="w-[600px] max-w-[90vw] max-h-[80vh] border-2 border-black  rounded-lg backdrop-blur-md bg-transparent overflow-hidden"
+              ref={searchRef}
+              onClick={(e) => e.stopPropagation()} // Prevent modal from closing when clicking inside
+            >
+              <div className="p-3 border-b border-black ">
+                <div className="relative flex items-center">
+                  <RiSearchLine className="absolute left-3 top-1/2 transform -translate-y-1/2   " />
+                  <input
+                    type="text"
+                    placeholder="Search lessons, courses, topics, exams..."
+                    className="w-full pl-10 pr-4 py-3 rounded-lg border border-black   bg-opacity-20  text-gray-900  focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    value={searchQuery}
+                    onChange={handleSearchChange}
+                    autoFocus
                   />
                 </div>
-              </Link>
+              </div>
               
-              {/* Dropdown arrow */}
-              <button 
-                onClick={toggleDropdown}
-                className="mt-1 ml-2 transition-colors"
-                aria-label="Show shared items"
-              >
-                <svg 
-                  className={`w-4 h-4 transform transition-transform duration-200 ${showDropdown ? 'rotate-180' : ''}`} 
-                  fill="none" 
-                  stroke="currentColor" 
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              
-              {/* Dropdown menu */}
-              {showDropdown && (
-                <div className="absolute top-full mt-2 right-0 w-64 bg-white  shadow-lg rounded-lg z-50 py-2 border border-gray-200 dark:border-gray-700">
-                  <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-700">
-                    <h3 className="font-medium ">Shared with you</h3>
+              <div className="max-h-[60vh] overflow-y-auto ">
+                {isSearching ? (
+                  <div className="p-6 text-center">
+                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
+                    <p className="mt-2    ">Searching...</p>
                   </div>
-                  
-                  {loading ? (
-                    <div className="p-4 text-center">
-                      <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
-                    </div>
-                  ) : sharingUsers.length > 0 ? (
-                    <SharedItemsMenu users={sharingUsers} currentUserId={user.id} onClose={() => setShowDropdown(false)} />
-                  ) : (
-                    <div className="p-4 text-center text-gray-500 dark:text-gray-400">
-                      No shared items found
-                    </div>
-                  )}
+                ) : searchQuery.trim().length < 2 ? (
+                  <div className="p-6 text-center    ">
+                    Type at least 2 characters to search
+                  </div>
+                ) : !hasResults() ? (
+                  <div className="p-6 text-center    ">
+                    No results found for &quot;{searchQuery}&quot;
+                  </div>
+                ) : (
+                  <div className="divide-y divide-black dark:divide-white">
+                    {/* Lessons Results */}
+                    {searchResults.lessons.length > 0 && (
+                      <div className="p-3">
+                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Lessons</h3>
+                        <ul className="space-y-1">
+                          {searchResults.lessons.map(lesson => (
+                            <li key={`lesson-${lesson.id}`}>
+                              <Link href={`/lessons/${lesson.id}`}>
+                                <div 
+                                  className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
+                                  onClick={() => {
+                                    setShowSearch(false); 
+                                    setSearchQuery('');
+                                  }}
+                                >
+                                  <p className="font-medium     truncate">{lesson.title}</p>
+                                  {lesson.summary && (
+                                    <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{lesson.summary}</p>
+                                  )}
+                                </div>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    
+                    {/* Courses Results */}
+                    {searchResults.courses.length > 0 && (
+                      <div className="p-3">
+                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Courses</h3>
+                        <ul className="space-y-1">
+                          {searchResults.courses.map(course => (
+                            <li key={`course-${course.id}`}>
+                              <Link href={`/course/${course.title}`}>
+                                <div 
+                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                  onClick={() => {
+                                    setShowSearch(false); 
+                                    setSearchQuery('');
+                                  }}
+                                >
+                                  <p className="font-medium">{course.title}</p>
+                                </div>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    
+                    {/* Topics Results */}
+                    {searchResults.topics.length > 0 && (
+                      <div className="p-3">
+                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Topics</h3>
+                        <ul className="space-y-1">
+                          {searchResults.topics.map(topic => (
+                            <li key={`topic-${topic.id}`}>
+                              <Link href={`/course/${topic.course_title}/topic/${topic.title}`}>
+                                <div 
+                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                  onClick={() => {
+                                    setShowSearch(false); 
+                                    setSearchQuery('');
+                                  }}
+                                >
+                                  <p className="font-medium    ">{topic.title}</p>
+                                </div>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    
+                    {/* Exams Results */}
+                    {searchResults.exams.length > 0 && (
+                      <div className="p-3">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider mb-2">Exams</h3>
+                        <ul className="space-y-1">
+                          {searchResults.exams.map(exam => (
+                            <li key={`exam-${exam.id}`}>
+                              <Link href={`/exam/${exam.id}`}>
+                                <div 
+                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                  onClick={() => {
+                                    setShowSearch(false); 
+                                    setSearchQuery('');
+                                  }}
+                                >
+                                  <p className="font-medium    ">{exam.title}</p>
+                                </div>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              
+              {hasResults() && (
+                <div className="px-3 py-2 border-t border-black dark:border-white bg-white bg-opacity-20 dark:bg-black dark:bg-opacity-20">
+                  <p className="text-xs     text-center">
+                    Click on a result to view details
+                  </p>
                 </div>
               )}
             </div>
           </div>
         )}
-      </div>
-      
-      {/* Search Modal */}
-      {showSearch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowSearch(false)}>
-          <div 
-            className="w-[600px] max-w-[90vw] max-h-[80vh] border-2 border-black  rounded-lg backdrop-blur-md bg-transparent overflow-hidden"
-            ref={searchRef}
-            onClick={(e) => e.stopPropagation()} // Prevent modal from closing when clicking inside
-          >
-            <div className="p-3 border-b border-black ">
-              <div className="relative flex items-center">
-                <RiSearchLine className="absolute left-3 top-1/2 transform -translate-y-1/2   " />
-                <input
-                  type="text"
-                  placeholder="Search lessons, courses, topics, exams..."
-                  className="w-full pl-10 pr-4 py-3 rounded-lg border border-black   bg-opacity-20  text-gray-900  focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  value={searchQuery}
-                  onChange={handleSearchChange}
-                  autoFocus
-                />
-              </div>
-            </div>
-            
-            <div className="max-h-[60vh] overflow-y-auto ">
-              {isSearching ? (
-                <div className="p-6 text-center">
-                  <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
-                  <p className="mt-2    ">Searching...</p>
-                </div>
-              ) : searchQuery.trim().length < 2 ? (
-                <div className="p-6 text-center    ">
-                  Type at least 2 characters to search
-                </div>
-              ) : !hasResults() ? (
-                <div className="p-6 text-center    ">
-                  No results found for &quot;{searchQuery}&quot;
-                </div>
-              ) : (
-                <div className="divide-y divide-black dark:divide-white">
-                  {/* Lessons Results */}
-                  {searchResults.lessons.length > 0 && (
-                    <div className="p-3">
-                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Lessons</h3>
-                      <ul className="space-y-1">
-                        {searchResults.lessons.map(lesson => (
-                          <li key={`lesson-${lesson.id}`}>
-                            <Link href={`/lessons/${lesson.id}`}>
-                              <div 
-                                className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
-                                onClick={() => {
-                                  setShowSearch(false); 
-                                  setSearchQuery('');
-                                }}
-                              >
-                                <p className="font-medium     truncate">{lesson.title}</p>
-                                {lesson.summary && (
-                                  <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{lesson.summary}</p>
-                                )}
-                              </div>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  {/* Courses Results */}
-                  {searchResults.courses.length > 0 && (
-                    <div className="p-3">
-                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Courses</h3>
-                      <ul className="space-y-1">
-                        {searchResults.courses.map(course => (
-                          <li key={`course-${course.id}`}>
-                            <Link href={`/course/${course.title}`}>
-                              <div 
-                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                onClick={() => {
-                                  setShowSearch(false); 
-                                  setSearchQuery('');
-                                }}
-                              >
-                                <p className="font-medium">{course.title}</p>
-                              </div>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  {/* Topics Results */}
-                  {searchResults.topics.length > 0 && (
-                    <div className="p-3">
-                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Topics</h3>
-                      <ul className="space-y-1">
-                        {searchResults.topics.map(topic => (
-                          <li key={`topic-${topic.id}`}>
-                            <Link href={`/course/${topic.course_title}/topic/${topic.title}`}>
-                              <div 
-                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                onClick={() => {
-                                  setShowSearch(false); 
-                                  setSearchQuery('');
-                                }}
-                              >
-                                <p className="font-medium    ">{topic.title}</p>
-                              </div>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  {/* Exams Results */}
-                  {searchResults.exams.length > 0 && (
-                    <div className="p-3">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider mb-2">Exams</h3>
-                      <ul className="space-y-1">
-                        {searchResults.exams.map(exam => (
-                          <li key={`exam-${exam.id}`}>
-                            <Link href={`/exam/${exam.id}`}>
-                              <div 
-                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                onClick={() => {
-                                  setShowSearch(false); 
-                                  setSearchQuery('');
-                                }}
-                              >
-                                <p className="font-medium    ">{exam.title}</p>
-                              </div>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            
-            {hasResults() && (
-              <div className="px-3 py-2 border-t border-black dark:border-white bg-white bg-opacity-20 dark:bg-black dark:bg-opacity-20">
-                <p className="text-xs     text-center">
-                  Click on a result to view details
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </header>
+      </header>
+    </>
   );
 };
 

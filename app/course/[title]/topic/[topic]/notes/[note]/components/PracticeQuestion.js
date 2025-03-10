@@ -4,6 +4,8 @@ import React, { useState, useEffect, forwardRef, useRef } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdEdit, MdDelete } from 'react-icons/md';
 import Link from 'next/link';
+import { RiAiGenerate } from "react-icons/ri";
+import { toast } from "react-hot-toast";
 
 function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [questions, setQuestions] = useState([]);
@@ -14,6 +16,12 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newQuestion, setNewQuestion] = useState({ question: "", answer: "" });
   const questionInputRef = useRef(null);
+  
+  // New states for AI generation and animation
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [animatingQuestions, setAnimatingQuestions] = useState([]);
+  const [currentAnimationIndex, setCurrentAnimationIndex] = useState(0);
+  const [isAnimating, setIsAnimating] = useState(false);
 
   // New states for review modes
   const [mode, setMode] = useState("normal"); // 'normal', 'learning', or 'test'
@@ -21,6 +29,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [showAnswer, setShowAnswer] = useState(false);
   const [userAnswer, setUserAnswer] = useState("");
   const [answerFeedback, setAnswerFeedback] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
   // For simplicity, using cardResults as a placeholder for progress
   const [cardResults, setCardResults] = useState([]);
   const [testSettings, setTestSettings] = useState({
@@ -33,6 +42,29 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   useEffect(() => {
     fetchQuestions();
   }, [lessonId]);
+
+  // Animation effect for sequential card reveals
+  useEffect(() => {
+    if (!isAnimating || animatingQuestions.length === 0) return;
+
+    if (currentAnimationIndex < animatingQuestions.length) {
+      const timer = setTimeout(() => {
+        // Expand the answer for the current card
+        setExpandedAnswers(prev => ({ 
+          ...prev, 
+          [animatingQuestions[currentAnimationIndex].id]: true 
+        }));
+        setCurrentAnimationIndex(prev => prev + 1);
+      }, 800); // Delay between card reveals
+      
+      return () => clearTimeout(timer);
+    } else {
+      // Animation complete
+      setIsAnimating(false);
+      setCurrentAnimationIndex(0);
+      setAnimatingQuestions([]);
+    }
+  }, [isAnimating, currentAnimationIndex, animatingQuestions]);
 
   const fetchQuestions = async () => {
     if (!lessonId) return;
@@ -66,10 +98,14 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
         : q
     );
 
+    // Generate current timestamp
+    const now = new Date().toISOString();
+
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: { questions: updatedQuestions }
+        practice_question: { questions: updatedQuestions },
+        updated_at: now
       })
       .eq("id", lessonId);
 
@@ -78,6 +114,75 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
     } else {
       setQuestions(updatedQuestions);
       setEditingStates(prev => ({ ...prev, [questionId]: false }));
+    }
+  };
+
+  // Generate questions with AI
+  const handleGenerateQuestions = async () => {
+    try {
+      setIsGenerating(true);
+      
+      // Check if the lesson ID exists
+      if (!lessonId) {
+        toast.error("Missing lesson information. Please try again later.");
+        return;
+      }
+      
+      const response = await fetch("/api/generateQuestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lessonId }),
+      });
+      
+      // Handle non-JSON responses
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("Server error: Received non-JSON response");
+      }
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || `Error: ${response.status}`);
+      }
+      
+      if (data.questions && data.questions.length > 0) {
+        // Add the new questions to existing ones
+        const updatedQuestions = [...questions, ...data.questions];
+        
+        // Generate current timestamp
+        const now = new Date().toISOString();
+        
+        // Save to database
+        const { error } = await supabase
+          .from("lessons")
+          .update({
+            practice_question: { questions: updatedQuestions },
+            updated_at: now
+          })
+          .eq("id", lessonId);
+          
+        if (error) {
+          console.error("Error saving generated questions:", error);
+          toast.warning("Questions generated but couldn't be saved to database.");
+        } else {
+          setQuestions(updatedQuestions);
+          setCardResults(new Array(updatedQuestions.length).fill(null));
+          toast.success(`${data.questions.length} questions generated successfully!`);
+          
+          // Start sequential reveal animation for the new questions
+          setAnimatingQuestions(data.questions);
+          setCurrentAnimationIndex(0);
+          setIsAnimating(true);
+        }
+      } else {
+        throw new Error("No questions were generated");
+      }
+    } catch (error) {
+      console.error("Error generating questions:", error);
+      toast.error(error.message || "Failed to generate questions. Please try again.");
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -90,10 +195,14 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
 
     const updatedQuestions = [...questions, questionToAdd];
     
+    // Generate current timestamp
+    const now = new Date().toISOString();
+    
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: { questions: updatedQuestions }
+        practice_question: { questions: updatedQuestions },
+        updated_at: now
       })
       .eq("id", lessonId);
 
@@ -103,6 +212,11 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       setQuestions(updatedQuestions);
       setCardResults(new Array(updatedQuestions.length).fill(null));
       setNewQuestion({ question: "", answer: "" });
+      setShowAddModal(false);
+      
+      // Auto-reveal the new question
+      setExpandedAnswers(prev => ({ ...prev, [questionToAdd.id]: true }));
+      
       setTimeout(() => {
         if (questionInputRef.current) {
           questionInputRef.current.focus();
@@ -114,10 +228,14 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const deleteQuestion = async (questionId) => {
     const updatedQuestions = questions.filter(q => q.id !== questionId);
     
+    // Generate current timestamp
+    const now = new Date().toISOString();
+    
     const { error } = await supabase
       .from("lessons")
       .update({
-        practice_question: { questions: updatedQuestions }
+        practice_question: { questions: updatedQuestions },
+        updated_at: now
       })
       .eq("id", lessonId);
 
@@ -271,12 +389,8 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
               </div>
             </div>
             <div className="flex justify-center gap-4">
-              <button onClick={handlePrev} className="text-blue-500 hover:text-blue-700">
-                &larr;
-              </button>
-              <button onClick={handleNext} className="text-blue-500 hover:text-blue-700">
-                &rarr;
-              </button>
+              <button onClick={handlePrev} className="text-blue-500 hover:text-blue-700">&larr;</button>
+              <button onClick={handleNext} className="text-blue-500 hover:text-blue-700">&rarr;</button>
             </div>
           </div>
         );
@@ -286,7 +400,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
         const now = new Date();
         const dueCards = flashcards.filter(card => card.nextReview <= now);
         if(dueCards.length === 0) {
-          return <div className="text-center text-white p-4">All caught up!</div>;
+          return <div className="text-center text-gray-700 p-4">All caught up!</div>;
         }
         const currentCard = dueCards[currentIndex % dueCards.length];
         return (
@@ -466,7 +580,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       >
         <div className="flex items-center gap-2">
           {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
-          <span className="font-medium">Flashcards</span>
+          <span className="font-medium">Practice Questions</span>
         </div>
         <span className="text-gray-500 text-sm">
           {questions.length} question{questions.length !== 1 ? 's' : ''}
@@ -474,11 +588,11 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       </div>
 
       {isExpanded && (
-        <div className="relative p-4 text-white">
+        <div className="relative p-4">
           {/* Mode Selector Links */}
           <div className="flex space-x-4 mb-4">
-          {canEdit && (
-            <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
+            {canEdit && (
+              <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
                 Flashcards
               </Link>
             )}
@@ -492,6 +606,29 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                 </Link>
               </>
             )}
+            {canEdit && (
+              <button
+                onClick={handleGenerateQuestions}
+                className="flex items-center gap-1 bg-violet-500 text-white px-3 py-2 rounded-lg text-sm hover:bg-violet-600 ml-auto"
+                disabled={isGenerating || isAnimating}
+              >
+                {isGenerating ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Generating...</span>
+                  </>
+                ) : isAnimating ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Revealing...</span>
+                  </>
+                ) : (
+                  <>
+                    <RiAiGenerate size={16} /> AI-Generate Questions
+                  </>
+                )}
+              </button>
+            )}
           </div>
           
           {/* Review Content rendered fullscreen will be managed on /flashcards page, so here we can optionally have a link to full review if needed. */}
@@ -504,90 +641,111 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
             </div>
           ) : (
             <div className="space-y-4">
-              {questions.map((q) => (
-                <div key={q.id} className="border rounded-lg p-4 bg-white text-gray-900">
-                  {editingStates[q.id] ? (
-                    <div className="space-y-2">
-                      <textarea
-                        value={q.question}
-                        onChange={(e) => {
-                          const updatedQuestions = questions.map(quest => 
-                            quest.id === q.id ? { ...quest, question: e.target.value } : quest
-                          );
-                          setQuestions(updatedQuestions);
-                        }}
-                        placeholder="Write your question here..."
-                        className="w-full border rounded p-2"
-                        rows="2"
-                      />
-                      <textarea
-                        value={q.answer}
-                        onChange={(e) => {
-                          const updatedQuestions = questions.map(quest => 
-                            quest.id === q.id ? { ...quest, answer: e.target.value } : quest
-                          );
-                          setQuestions(updatedQuestions);
-                        }}
-                        placeholder="Write your answer here..."
-                        className="w-full border rounded p-2"
-                        rows="3"
-                      />
-                      <div className="flex gap-2">
-                        {canEdit && (
-                          <button
-                            onClick={() => handleSave(q.id, q.question, q.answer)}
-                            className="bg-green-500 text-white px-2 py-1 rounded text-sm hover:bg-green-600"
-                          >
-                            Save
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: false }))}
-                            className="bg-gray-300 text-black px-2 py-1 rounded text-sm hover:bg-gray-400 ml-1"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            onClick={() => deleteQuestion(q.id)}
-                            className="text-red-500 hover:text-red-600 p-1"
-                          >
-                            <MdDelete size={18} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex justify-between items-start">
-                        <p className="font-medium">{q.question || "No question set"}</p>
-                        {canEdit && (
-                          <button
-                            onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: true }))}
-                            className="text-blue-500 hover:text-blue-600 p-1"
-                          >
-                            <MdEdit size={18} />
-                          </button>
-                        )}
-                      </div>
-                      <div 
-                        className="mt-2 cursor-pointer text-gray-600 hover:text-gray-900"
-                        onClick={() => setExpandedAnswers(prev => ({ ...prev, [q.id]: !prev[q.id] }))}
-                      >
-                        <div className="flex items-center gap-1">
-                          {expandedAnswers[q.id] ? <MdKeyboardArrowDown size={16} /> : <MdKeyboardArrowUp size={16} />}
-                          <span className="text-sm">Answer</span>
+              {questions.map((q, index) => {
+                const isAnimatingThis = isAnimating && 
+                  animatingQuestions.findIndex(aq => aq.id === q.id) !== -1 && 
+                  animatingQuestions.findIndex(aq => aq.id === q.id) < currentAnimationIndex;
+                
+                return (
+                  <div 
+                    key={q.id} 
+                    className={`border rounded-lg p-4 bg-white text-gray-900 transition-all duration-500 ${
+                      isAnimatingThis ? 'opacity-100 translate-y-0' : 
+                      isAnimating && animatingQuestions.some(aq => aq.id === q.id) ? 'opacity-0 translate-y-4' : 
+                      'opacity-100'
+                    }`}
+                  >
+                    {editingStates[q.id] ? (
+                      <div className="space-y-2">
+                        <textarea
+                          value={q.question}
+                          onChange={(e) => {
+                            const updatedQuestions = questions.map(quest => 
+                              quest.id === q.id ? { ...quest, question: e.target.value } : quest
+                            );
+                            setQuestions(updatedQuestions);
+                          }}
+                          placeholder="Write your question here..."
+                          className="w-full border rounded p-2"
+                          rows="2"
+                        />
+                        <textarea
+                          value={q.answer}
+                          onChange={(e) => {
+                            const updatedQuestions = questions.map(quest => 
+                              quest.id === q.id ? { ...quest, answer: e.target.value } : quest
+                            );
+                            setQuestions(updatedQuestions);
+                          }}
+                          placeholder="Write your answer here..."
+                          className="w-full border rounded p-2"
+                          rows="3"
+                        />
+                        <div className="flex gap-2">
+                          {canEdit && (
+                            <button
+                              onClick={() => handleSave(q.id, q.question, q.answer)}
+                              className="bg-green-500 text-white px-2 py-1 rounded text-sm hover:bg-green-600"
+                            >
+                              Save
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: false }))}
+                              className="bg-gray-300 text-black px-2 py-1 rounded text-sm hover:bg-gray-400 ml-1"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              onClick={() => deleteQuestion(q.id)}
+                              className="text-red-500 hover:text-red-600 p-1"
+                            >
+                              <MdDelete size={18} />
+                            </button>
+                          )}
                         </div>
-                        {expandedAnswers[q.id] && (
-                          <p className="mt-1 pl-5 text-gray-700">{q.answer || "No answer provided"}</p>
-                        )}
                       </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    ) : (
+                      <div>
+                        <div className="flex justify-between items-start">
+                          <p className="font-medium">
+                            {q.question || "No question set"}
+                          </p>
+                          {canEdit && !isAnimating && (
+                            <button
+                              onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: true }))}
+                              className="text-blue-500 hover:text-blue-600 p-1"
+                            >
+                              <MdEdit size={18} />
+                            </button>
+                          )}
+                        </div>
+                        <div 
+                          className="mt-2 cursor-pointer text-gray-600 hover:text-gray-900"
+                          onClick={() => {
+                            if (!isAnimating || !animatingQuestions.some(aq => aq.id === q.id)) {
+                              setExpandedAnswers(prev => ({ ...prev, [q.id]: !prev[q.id] }));
+                            }
+                          }}
+                        >
+                          <div className="flex items-center gap-1">
+                            {expandedAnswers[q.id] ? <MdKeyboardArrowDown size={16} /> : <MdKeyboardArrowUp size={16} />}
+                            <span className="text-sm">Answer</span>
+                          </div>
+                          {expandedAnswers[q.id] && (
+                            <p className="mt-1 pl-5 text-gray-700">
+                              {q.answer || "No answer provided"}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
               {canEdit && (
                 <button
                   onClick={() => setShowAddModal(true)}

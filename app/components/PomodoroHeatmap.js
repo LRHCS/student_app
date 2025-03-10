@@ -79,61 +79,83 @@ const PomodoroHeatmap = ({ userId }) => {
     yearAgo.setFullYear(today.getFullYear() - 1);
     
     const months = [];
-    const monthNames = [ 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan' ];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    
     let currentDate = new Date(yearAgo);
+    currentDate.setDate(1); // Start from the 1st of the month
     
     while (currentDate <= today) {
         months.push(monthNames[currentDate.getMonth()]);
         currentDate.setMonth(currentDate.getMonth() + 1);
     }
 
+    // Convert day number to name
+    const getDayName = (dayNumber) => {
+        switch(dayNumber) {
+            case 0: return 'Sun';
+            case 1: return 'Mon';
+            case 2: return 'Tue';
+            case 3: return 'Wed';
+            case 4: return 'Thu';
+            case 5: return 'Fri';
+            case 6: return 'Sat';
+            default: return '';
+        }
+    };
+
     return (
-        <div className="w-[50vw] p-4 bg-white rounded-lg shadow-sm h-fit">
+        <div className="w-full p-4 rounded-lg">
             <h3 className="text-lg font-semibold mb-4">Pomodoro Sessions</h3>
+            
             <div className="overflow-x-auto">
-                <div className="min-w-[800px] flex flex-col">
-                    <div className="flex items-center mb-2 w-full">
-                        <div className="w-8"></div>
+                <div className="min-w-full md:min-w-0 flex flex-col">
+                    {/* Month labels */}
+                    <div className="flex mb-2">
+                        <div className="w-12"></div>
                         {months.map((month, i) => (
-                            <div key={`${month}-${i}`} className="flex-1 text-xs text-gray-500">
+                            <div key={`${month}-${i}`} className="flex-1 text-xs text-gray-500 text-center">
                                 {month}
                             </div>
                         ))}
                     </div>
-                    <div className="">
+                    
+                    {/* Heatmap grid */}
+                    <div className="flex flex-col gap-1">
                         {[0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => (
-                            <div key={dayOfWeek} className="flex">
-                                <div className="w-8 text-xs text-gray-500 h-4 flex items-center">
-                                    {dayOfWeek === 1 ? 'Mon' : 
-                                     dayOfWeek === 3 ? 'Wed' : 
-                                     dayOfWeek === 5 ? 'Fri' : ''}
+                            <div key={dayOfWeek} className="flex items-center">
+                                <div className="w-12 text-xs text-gray-500 flex items-center">
+                                    {getDayName(dayOfWeek)}
                                 </div>
-                                {yearData
-                                    .filter(day => day.date.getDay() === dayOfWeek)
-                                    .map((day, i) => (
-                                        <div
-                                            key={day.date.toISOString()}
-                                            className={`w-4 h-4 m-0.5 rounded-sm transition-colors
-                                                ${day.level === 0 ? 'bg-gray-100' :
-                                                  day.level === 1 ? 'bg-green-200' :
-                                                  day.level === 2 ? 'bg-green-300' :
-                                                  day.level === 3 ? 'bg-green-400' :
-                                                                  'bg-green-500'}
-                                            `}
-                                            title={`${day.date.toDateString()}: ${Math.round(day.timeSpent)} minutes (${day.count} sessions)`}
-                                        />
-                                    ))}
+                                <div className="flex-1 flex flex-wrap">
+                                    {yearData
+                                        .filter(day => day.date.getDay() === dayOfWeek)
+                                        .map((day) => (
+                                            <div
+                                                key={day.date.toISOString()}
+                                                className={`w-3 h-3 m-[1px] rounded-sm ${
+                                                    day.level === 0 ? 'bg-gray-100' :
+                                                    day.level === 1 ? 'bg-green-200' :
+                                                    day.level === 2 ? 'bg-green-300' :
+                                                    day.level === 3 ? 'bg-green-400' :
+                                                    'bg-green-500'
+                                                }`}
+                                                title={`${day.date.toDateString()}: ${Math.round(day.timeSpent)} minutes (${day.count} sessions)`}
+                                            />
+                                        ))}
+                                </div>
                             </div>
                         ))}
                     </div>
-                    <div className="flex items-center justify-end mt-2 text-xs text-gray-500 gap-2">
+                    
+                    {/* Legend */}
+                    <div className="flex items-center justify-end mt-4 text-xs text-gray-500 gap-2">
                         <span>Less</span>
                         <div className="flex gap-1">
-                            <div className="w-4 h-4 bg-gray-100 rounded-sm" title="0 minutes"></div>
-                            <div className="w-4 h-4 bg-green-200 rounded-sm" title="Up to 1 hour"></div>
-                            <div className="w-4 h-4 bg-green-300 rounded-sm" title="Up to 2 hours"></div>
-                            <div className="w-4 h-4 bg-green-400 rounded-sm" title="Up to 3 hours"></div>
-                            <div className="w-4 h-4 bg-green-500 rounded-sm" title="More than 3 hours"></div>
+                            <div className="w-3 h-3 bg-gray-100 rounded-sm" title="0 minutes"></div>
+                            <div className="w-3 h-3 bg-green-200 rounded-sm" title="Up to 1 hour"></div>
+                            <div className="w-3 h-3 bg-green-300 rounded-sm" title="Up to 2 hours"></div>
+                            <div className="w-3 h-3 bg-green-400 rounded-sm" title="Up to 3 hours"></div>
+                            <div className="w-3 h-3 bg-green-500 rounded-sm" title="More than 3 hours"></div>
                         </div>
                         <span>More</span>
                     </div>

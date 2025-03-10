@@ -20,13 +20,17 @@ import {
     MdAttachFile,
     MdFileDownload,
     MdEdit,
-    MdDelete
+    MdDelete,
+    MdClose
 } from 'react-icons/md';
 import { supabase } from '../../../../../../utils/supabase/client';
 import { v4 as uuidv4 } from 'uuid';
 import { useDrag } from '../../../../../../contexts/DragContext';
 import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
 import { Button } from '../../../../../../components/ui/Button';
+import MathBlock from './components/MathBlock';
+import { BiMath } from "react-icons/bi";
+
 
 const BLOCK_OPTIONS = [
     { type: 'text', icon: MdTextFields, label: 'Text' },
@@ -46,6 +50,7 @@ const BLOCK_OPTIONS = [
     { type: 'embed', icon: MdVideoLibrary, label: 'Embed' },
     { type: 'link', icon: MdLink, label: 'Link' },
     { type: 'toggle', icon: MdKeyboardArrowRight, label: 'Toggle List' },
+    { type: 'math', icon: BiMath, label: 'Math' },
 ];
 
 const calculateAspectRatio = (width, height) => {
@@ -95,10 +100,19 @@ const BlockRenderer = ({
     const { trackBlockFocus, isCollaborationEnabled, trackContentChange, blockContents } = useCollaboration();
     const [isToggleOpen, setIsToggleOpen] = useState(false);
     const [localContent, setLocalContent] = useState(block.content);
+    const [isMathEditing, setIsMathEditing] = useState(false);
+    const textareaRef = useRef(null);
 
     const filteredOptions = BLOCK_OPTIONS.filter(option =>
         option.label.toLowerCase().includes(commandQuery.toLowerCase())
     );
+
+    // Prevent event propagation to parent when interacting with block content
+    const handleContentClick = (e) => {
+        // Stop propagation to prevent triggering the parent's onClick handler
+        // when interacting with the actual block content
+        e.stopPropagation();
+    };
 
     useEffect(() => {
         getProfile();
@@ -692,6 +706,7 @@ const BlockRenderer = ({
                 adjustTextareaHeight(e.target);
             },
             onKeyDown: handleKeyDown,
+            onClick: handleContentClick,
             onPaste: handlePaste,
             className: `w-full p-2 border-none focus:ring-0 resize-none h-fit ${!canEdit ? 'cursor-not-allowed bg-gray-50' : ''}`,
             rows: 1,
@@ -1341,6 +1356,54 @@ const BlockRenderer = ({
                         )}
                     </div>
                 );
+            case 'math':
+                return (
+                    <div 
+                        className={`math-block p-3 rounded-md ${isMathEditing ? 'bg-gray-50 border border-blue-400' : 'hover:bg-gray-50'}`}
+                        onClick={() => canEdit && setIsMathEditing(true)}
+                    >
+                        {canEdit && isMathEditing ? (
+                            <div className="relative">
+                                <textarea
+                                    ref={textareaRef}
+                                    value={block.content}
+                                    onChange={(e) => onChange(e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-md focus:outline-none font-mono"
+                                    placeholder="Enter math expression (LaTeX supported)"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && e.shiftKey) {
+                                            e.preventDefault();
+                                            setIsMathEditing(false);
+                                        } else if (e.key === 'Escape') {
+                                            setIsMathEditing(false);
+                                        }
+                                    }}
+                                    autoFocus
+                                />
+                                <div className="mt-2 text-xs text-gray-500">
+                                    Press Shift+Enter to save or Escape to cancel
+                                </div>
+                                <button
+                                    className="absolute top-2 right-2 p-1 text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-200"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsMathEditing(false);
+                                    }}
+                                >
+                                    <MdClose size={16} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="py-1">
+                                {block.content ? (
+                                    <MathBlock expression={block.content} />
+                                ) : (
+                                    <div className="text-gray-400 italic">Click to add math expression</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
             default:
                 return renderInput();
         }
@@ -1360,6 +1423,7 @@ const BlockRenderer = ({
                                     handleContentChange(e.target.value);
                                     adjustTextareaHeight(e.target);
                                 }}
+                                onClick={handleContentClick}
                                 onKeyDown={handleKeyDown}
                                 className={`w-full p-2 border-none focus:ring-0 resize-none overflow-hidden bg-transparent ${
                                     block.type === 'heading' 
@@ -1756,6 +1820,54 @@ const BlockRenderer = ({
                         )}
                     </div>
                 );
+            case 'math':
+                return (
+                    <div 
+                        className={`math-block p-3 rounded-md ${isMathEditing ? 'bg-gray-50 border border-blue-400' : 'hover:bg-gray-50'}`}
+                        onClick={() => canEdit && setIsMathEditing(true)}
+                    >
+                        {canEdit && isMathEditing ? (
+                            <div className="relative">
+                                <textarea
+                                    ref={textareaRef}
+                                    value={block.content}
+                                    onChange={(e) => onChange(e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-md focus:outline-none font-mono"
+                                    placeholder="Enter math expression (LaTeX supported)"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && e.shiftKey) {
+                                            e.preventDefault();
+                                            setIsMathEditing(false);
+                                        } else if (e.key === 'Escape') {
+                                            setIsMathEditing(false);
+                                        }
+                                    }}
+                                    autoFocus
+                                />
+                                <div className="mt-2 text-xs text-gray-500">
+                                    Press Shift+Enter to save or Escape to cancel
+                                </div>
+                                <button
+                                    className="absolute top-2 right-2 p-1 text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-200"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsMathEditing(false);
+                                    }}
+                                >
+                                    <MdClose size={16} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="py-1">
+                                {block.content ? (
+                                    <MathBlock expression={block.content} />
+                                ) : (
+                                    <div className="text-gray-400 italic">Click to add math expression</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
             default:
                 return renderInput();
         }
@@ -1848,6 +1960,7 @@ const BlockRenderer = ({
             >
                 <div
                     className="absolute left-0 top-1/2 -translate-x-full -translate-y-1/2 opacity-0 group-hover:opacity-100 cursor-move p-2"
+                    onClick={(e) => e.stopPropagation()}
                 >
                     <MdDragHandle />
                 </div>

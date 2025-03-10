@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdEdit, MdSave, MdClose } from 'react-icons/md';
+import Anthropic from "@anthropic-ai/sdk";
+import { toast } from "react-hot-toast";
+import { RiAiGenerate } from "react-icons/ri";
 
 function NoteSummary({ lessonId, title, canEdit = true }) {
   const [summary, setSummary] = useState("");
@@ -10,6 +13,15 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [tempSummary, setTempSummary] = useState("");
+  // New state variables for typing animation
+  const [displayedSummary, setDisplayedSummary] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+  const [typingIndex, setTypingIndex] = useState(0);
+
+  const anthropic = new Anthropic({
+    apiKey: process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY,
+    dangerouslyAllowBrowser: true
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -28,6 +40,7 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
         if (error) throw error;
         if (isMounted) {
           setSummary(data?.summary || "");
+          setDisplayedSummary(data?.summary || "");
         }
       } catch (error) {
         console.error("Error fetching summary:", error);
@@ -45,6 +58,21 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
     };
   }, [lessonId]);
 
+  // Typing animation effect
+  useEffect(() => {
+    if (isTyping && typingIndex < summary.length) {
+      const typingTimer = setTimeout(() => {
+        setDisplayedSummary(prev => prev + summary.charAt(typingIndex));
+        setTypingIndex(prev => prev + 1);
+      }, 30); // Adjust speed here (lower = faster)
+      
+      return () => clearTimeout(typingTimer);
+    } else if (typingIndex >= summary.length) {
+      setIsTyping(false);
+      setTypingIndex(0);
+    }
+  }, [isTyping, typingIndex, summary]);
+
   const handleSave = async () => {
     const { error } = await supabase
       .from("lessons")
@@ -55,7 +83,66 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
       console.error("Error updating summary:", error);
     } else {
       setSummary(tempSummary);
+      setDisplayedSummary(tempSummary);
       setIsEditing(false);
+    }
+  };
+
+  const handleGenerateSummary = async () => {
+    try {
+      setIsLoading(true);
+      
+      // Check if the lesson ID exists
+      if (!lessonId) {
+        toast.error("Missing lesson information. Please try again later.");
+        return;
+      }
+      
+      const response = await fetch("/api/noteSummary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lessonId }),
+      });
+      
+      // Handle non-JSON responses (like HTML error pages)
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("Server error: Received non-JSON response");
+      }
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || `Error: ${response.status}`);
+      }
+      
+      if (data.summary) {
+        setTempSummary(data.summary);
+        setSummary(data.summary);
+        // Reset displayed summary and start typing animation
+        setDisplayedSummary("");
+        setTypingIndex(0);
+        setIsTyping(true);
+        toast.success("Summary generated successfully!");
+        
+        // Also save to database
+        const { error } = await supabase
+          .from("lessons")
+          .update({ summary: data.summary })
+          .eq("id", lessonId);
+          
+        if (error) {
+          console.error("Error saving generated summary:", error);
+          toast.warning("Summary generated but couldn't be saved to database.");
+        }
+      } else {
+        throw new Error("No summary was generated");
+      }
+    } catch (error) {
+      console.error("Error generating summary:", error);
+      toast.error(error.message || "Failed to generate summary. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -139,17 +226,43 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
               <div>
                 <div className="flex justify-between items-start mb-2">
                   <p className="text-gray-700 whitespace-pre-wrap">
-                    {summary || (canEdit ? "No summary yet. Click edit to add one." : "No summary available.")}
+                    {isTyping ? displayedSummary : (summary || (canEdit ? "No summary yet. Click edit to add one." : "No summary available."))}
+                    {isTyping && <span className="animate-pulse">|</span>}
                   </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+
+                  <button
+                    onClick={handleGenerateSummary}
+                    className="flex items-center gap-1 bg-violet-500 text-white px-3 py-1 rounded text-sm hover:bg-violet-600"
+                    disabled={isLoading || isTyping}
+                  >
+                    {isLoading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Generating...</span>
+                      </>
+                    ) : isTyping ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Typing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RiAiGenerate size={16} /> AI-Generate
+                      </>
+                    )}
+                  </button>
                   {canEdit && (
                     <button
                       onClick={handleEdit}
-                      className="flex items-center gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200 ml-4"
+                      className="flex items-center border border-gray-300 gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200 ml-4"
+                      disabled={isTyping}
                     >
                       <MdEdit size={16} />
                       Edit
                     </button>
                   )}
+                  </div>
                 </div>
               </div>
             )}

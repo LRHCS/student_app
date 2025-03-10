@@ -1,12 +1,19 @@
-@keyframes wave {
+@keyframes flame {
     0% {
-        transform: translateX(0) translateY(0);
+        opacity: 0.4;
+        transform: translateY(0) scale(1);
+    }
+    50% {
+        opacity: 0.6;
+        transform: translateY(-5px) scale(1.05);
     }
     100% {
-        transform: translateX(-20px) translateY(0);
+        opacity: 0.4;
+        transform: translateY(0) scale(1);
     }
 }
 
-.animate-wave {
-    animation: wave 2s linear infinite;
+.animate-flame {
+    animation: flame 1.5s ease-in-out infinite;
+    background-position: center;
 } 

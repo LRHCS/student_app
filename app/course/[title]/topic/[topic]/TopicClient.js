@@ -8,12 +8,14 @@ import { RiDeleteBin5Line } from "react-icons/ri";
 import { supabase } from "../../../../utils/supabase/client";
 import ProfileLink from "../../../../components/Header";
 import PracticeQuestionsList from "../../../../exam/[id]/PracticeQuestionsList";
-import { PiCardsFill } from "../../../../config/icons";
+import { PiCardsFill, PiExam } from "../../../../config/icons";
 import { Card } from "../../../../UI";
+import toast from "react-hot-toast";
 
 export default function TopicClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [assignments, setAssignments] = useState(initialData.assignments);
+    const [relatedExams, setRelatedExams] = useState(initialData.relatedExams || []);
     const router = useRouter();
 
     // Modal type can now be: "edit", "delete", "addLesson", "addAssignment"
@@ -50,8 +52,7 @@ export default function TopicClient({ initialData }) {
     // New handler for adding lesson via modal:
     const handleAddLessonSubmit = async () => {
         if (!newLessonTitle) return;
-        
-        // Get the current user first
+        // Get the current user to satisfy the row-level security policy (auth.uid() = uid)
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return console.error("User is not authenticated");
 
@@ -60,16 +61,17 @@ export default function TopicClient({ initialData }) {
             .insert([{ 
                 title: newLessonTitle, 
                 topic_id: initialData.topic.id,
-                status: 0, // Explicitly set status to 0 (Not Started)
-                uid: user.id
+                uid: user.id,
             }])
             .select();
 
         if (error) {
             console.error('Error adding lesson:', error);
+            toast.error('Failed to create lesson. Please try again.');
         } else {
             setLessons([...lessons, data[0]]);
             setModalType(null);
+            toast.success('Lesson created successfully!');
         }
     };
 
@@ -92,15 +94,25 @@ export default function TopicClient({ initialData }) {
 
         if (error) {
             console.error('Error adding assignment:', error);
+            toast.error('Failed to create assignment. Please try again.');
         } else {
-            setAssignments([...assignments, data[0]]);
+            // Make sure the new assignment has the same format as the server-provided assignments
+            const newAssignment = {
+                ...data[0],
+                formattedDate: new Date(data[0].date).toLocaleDateString(),
+                dueDate: data[0].date || null
+            };
+            
+            setAssignments([...assignments, newAssignment]);
             setModalType(null);
+            toast.success('Assignment created successfully!');
         }
     };
 
     // Modal-based functions for edit and delete actions
     const handleEditSubmit = async (lessonId) => {
         if (!editTitle) return;
+
         const { error } = await supabase
             .from('lessons')
             .update({ title: editTitle })
@@ -108,12 +120,14 @@ export default function TopicClient({ initialData }) {
 
         if (error) {
             console.error('Error updating lesson title:', error);
+            toast.error('Failed to update lesson. Please try again.');
         } else {
-            setLessons(lessons.map(lesson =>
+            setLessons(lessons.map(lesson => 
                 lesson.id === lessonId ? { ...lesson, title: editTitle } : lesson
             ));
             setModalType(null);
             setSelectedLesson(null);
+            toast.success('Lesson updated successfully!');
         }
     };
 
@@ -125,25 +139,32 @@ export default function TopicClient({ initialData }) {
 
         if (error) {
             console.error('Error deleting lesson:', error);
+            toast.error('Failed to delete lesson. Please try again.');
         } else {
             setLessons(lessons.filter(lesson => lesson.id !== lessonId));
             setModalType(null);
             setSelectedLesson(null);
+            toast.success('Lesson deleted successfully!');
         }
     };
 
     const handleInlineAssignmentStatusChange = async (assignment, newStatus) => {
         const { error } = await supabase
             .from('assignments')
-            .update({ status: newStatus })
+            .update({ 
+                status: newStatus,
+                updated_at: new Date().toISOString()
+            })
             .eq('id', assignment.id);
 
         if (error) {
             console.error('Error updating assignment status:', error);
+            toast.error('Failed to update assignment status. Please try again.');
         } else {
             setAssignments(assignments.map(a =>
-                a.id === assignment.id ? { ...a, status: newStatus } : a
+                a.id === assignment.id ? { ...a, status: newStatus, updated_at: new Date().toISOString() } : a
             ));
+            toast.success('Assignment status updated!');
         }
     };
 
@@ -156,8 +177,10 @@ export default function TopicClient({ initialData }) {
 
         if (error) {
             console.error('Error deleting assignment:', error);
+            toast.error('Failed to delete assignment. Please try again.');
         } else {
             setAssignments(assignments.filter(a => a.id !== assignmentId));
+            toast.success('Assignment deleted successfully!');
         }
     };
 
@@ -189,6 +212,51 @@ export default function TopicClient({ initialData }) {
                     <h2 className="text-2xl font-semibold mb-4">Practice Questions</h2>
 
                     <PracticeQuestionsList examId={initialData.topic.id} />                        
+                </div>
+            </div>
+
+            {/* Related Exams Section */}
+            <div className="mb-8">
+                <div className="bg-white rounded-lg   relative">
+                    <h2 className="text-2xl font-semibold mb-4 flex items-center">
+                        Related Exams
+                    </h2>
+                    
+                    {relatedExams.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {relatedExams.map(exam => (
+                                <Link 
+                                    href={`/exam/${exam.id}`}
+                                    key={exam.id}
+                                    className="block"
+                                >
+                                    <Card className="p-4 transition-all duration-300 hover:shadow-lg group">
+                                        <div className="flex justify-between items-start">
+                                            <h3 className="font-medium text-lg group-hover:text-blue-600 transition-colors">
+                                                {exam.title}
+                                            </h3>
+                                            <div className={`px-2 py-1 text-xs font-medium rounded-full ${
+                                                exam.status === 0 ? "bg-gray-100 text-gray-800" : 
+                                                exam.status === 1 ? "bg-blue-100 text-blue-800" : 
+                                                "bg-green-100 text-green-800"
+                                            }`}>
+                                                {exam.status === 0 ? "Not Started" : 
+                                                exam.status === 1 ? "In Progress" : 
+                                                "Completed"}
+                                            </div>
+                                        </div>
+                                        {exam.formattedDate && (
+                                            <p className="text-sm text-gray-500 mt-2">
+                                                Date: {exam.formattedDate}
+                                            </p>
+                                        )}
+                                    </Card>
+                                </Link>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-gray-500">No exams are associated with this topic.</p>
+                    )}
                 </div>
             </div>
 

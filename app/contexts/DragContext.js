@@ -8,6 +8,10 @@ export function DragProvider({ children }) {
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
     const [dropPosition, setDropPosition] = useState(null);
+    const [selectedBlocks, setSelectedBlocks] = useState([]);
+    const [isSelectionMode, setIsSelectionMode] = useState(false);
+    const [selectionStart, setSelectionStart] = useState(null);
+    const [selectionBox, setSelectionBox] = useState(null);
 
     const value = {
         draggedBlock,
@@ -17,7 +21,15 @@ export function DragProvider({ children }) {
         dropTarget,
         setDropTarget,
         dropPosition,
-        setDropPosition
+        setDropPosition,
+        selectedBlocks,
+        setSelectedBlocks,
+        isSelectionMode,
+        setIsSelectionMode,
+        selectionStart,
+        setSelectionStart,
+        selectionBox,
+        setSelectionBox
     };
 
     return (
