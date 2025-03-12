@@ -220,7 +220,10 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     return (
         <svg
             className="absolute top-0 left-0 w-full h-full pointer-events-none"
-            style={{ zIndex: 0 }}
+            style={{ 
+                zIndex: 0,
+                overflow: 'visible' // Allow SVG content to exceed container boundaries
+            }}
         >
             <defs>
                 <marker
@@ -957,46 +960,23 @@ const MindMap = ({ lessonId, title }, ref) => {
         
         // Add a large margin around the viewport to ensure nodes that are slightly off-screen
         // still have their connections rendered
-        const margin = Math.max(viewportDimensions.width, viewportDimensions.height);
+        const margin = Math.max(viewportDimensions.width, viewportDimensions.height) * 2;
         
-        const x = node.position.x;
-        const y = node.position.y;
+        // Get container rect
+        const containerRect = containerRef.current.getBoundingClientRect();
+        const centerX = containerRect.width / 2;
+        const centerY = containerRect.height / 2;
         
+        // Calculate absolute position accounting for center offset, panning and scale
+        const x = (node.position.x + centerX) * scale + panOffset.x;
+        const y = (node.position.y + centerY) * scale + panOffset.y;
+        
+        // Check if node is within the viewport including the margin
         return x >= -margin && 
                x <= viewportDimensions.width + margin && 
                y >= -margin && 
                y <= viewportDimensions.height + margin;
-    }, [viewportDimensions]);
-
-    // Get visible connections including those that might be partly off-screen
-    const getVisibleConnections = useCallback(() => {
-        return connections.filter(connection => {
-            const startNode = nodes.find(n => n.id === connection.start);
-            const endNode = nodes.find(n => n.id === connection.end);
-            
-            if (!startNode || !endNode) return false;
-            
-            // Check if either node is hidden due to being collapsed
-            if (isDescendantOfCollapsed(connection.end)) return false;
-            
-            // We'll render all connections where at least one end is visible
-            // This ensures connections to off-screen nodes are still visible
-            return true;
-        });
-    }, [connections, nodes, collapsedNodes]);
-
-    // Add a prop to expose the center function
-    useImperativeHandle(ref, () => ({
-        centerMindMap
-    }));
-
-    const handleContainerClick = (e) => {
-        // If the click target is the container (empty space), confirm editing on the selected node
-        if (isEditing && selectedNode) {
-            e.stopPropagation();
-            handleEditComplete(selectedNode);
-        }
-    };
+    }, [viewportDimensions, scale, panOffset]);
 
     // Function to check if a node is a descendant of a collapsed node
     const isDescendantOfCollapsed = useCallback((nodeId) => {
@@ -1015,10 +995,40 @@ const MindMap = ({ lessonId, title }, ref) => {
         return false;
     }, [connections, collapsedNodes]);
 
+    // Get visible connections including those that might be partly off-screen
+    const getVisibleConnections = useCallback(() => {
+        return connections.filter(connection => {
+            const startNode = nodes.find(n => n.id === connection.start);
+            const endNode = nodes.find(n => n.id === connection.end);
+            
+            if (!startNode || !endNode) return false;
+            
+            // Check if either node is hidden due to being collapsed
+            if (isDescendantOfCollapsed(connection.end)) return false;
+            
+            // Always render all connections regardless of viewport position
+            // This ensures connections to nodes outside the initial viewport are still rendered
+            return true;
+        });
+    }, [connections, nodes, collapsedNodes, isDescendantOfCollapsed]);
+
     // Get visible nodes (not descendants of collapsed nodes)
     const getVisibleNodes = useCallback(() => {
         return nodes.filter(node => !isDescendantOfCollapsed(node.id));
     }, [nodes, isDescendantOfCollapsed]);
+
+    // Add a prop to expose the center function
+    useImperativeHandle(ref, () => ({
+        centerMindMap
+    }));
+
+    const handleContainerClick = (e) => {
+        // If the click target is the container (empty space), confirm editing on the selected node
+        if (isEditing && selectedNode) {
+            e.stopPropagation();
+            handleEditComplete(selectedNode);
+        }
+    };
 
     // Add mouse wheel handler for zooming
     useEffect(() => {
@@ -1233,7 +1243,8 @@ const MindMap = ({ lessonId, title }, ref) => {
                 <div className="absolute inset-0 w-full h-full" style={{
                     transform: `scale(${scale}) translate(${panOffset.x / scale}px, ${panOffset.y / scale}px)`,
                     transformOrigin: 'center',
-                    transition: isPanning ? 'none' : 'transform 0.1s ease-out'
+                    transition: isPanning ? 'none' : 'transform 0.1s ease-out',
+                    overflow: 'visible' // Allow content to exceed container boundaries
                 }}>
                     {getVisibleConnections().map(connection => {
                         const startNode = nodes.find(n => n.id === connection.start);

@@ -1,0 +1,83 @@
+/* Resizer between panels */
+.panel-resizer {
+  width: 12px;
+  cursor: col-resize;
+  margin: 0 -6px;
+  position: relative;
+  z-index: 40;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: background-color 0.2s ease;
+}
+
+.panel-resizer:hover {
+  background-color: rgba(59, 130, 246, 0.1); /* Light blue background on hover */
+}
+
+.panel-resizer:hover .resizer-handle,
+.panel-resizer.active .resizer-handle {
+  background-color: #3b82f6; /* Blue when active or hovered */
+  opacity: 0.9;
+  width: 4px;
+  height: 60px;
+}
+
+.resizer-handle {
+  height: 40px;
+  width: 3px;
+  border-radius: 3px;
+  background-color: #cbd5e1; /* Light gray by default */
+  transition: all 0.2s ease;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+/* Ensure the cursor stays as resize during the dragging operation */
+body.resizing {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+body.resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+/* Add a visual indicator of where the divider is */
+.panel-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: -1;
+}
+
+/* Add a subtle dot pattern for visibility */
+.panel-resizer:hover::before {
+  background-image: radial-gradient(circle, #3b82f6 1px, transparent 1px);
+  background-size: 6px 6px;
+  opacity: 0.2;
+}
+
+/* Add grip lines to make it look more like a resizable handle */
+.resizer-handle::before,
+.resizer-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  height: 10px;
+  background-color: rgba(255, 255, 255, 0.7);
+  transform: translateX(-3px);
+}
+
+.resizer-handle::before {
+  top: calc(50% - 7px);
+}
+
+.resizer-handle::after {
+  top: calc(50% + 2px);
+} 

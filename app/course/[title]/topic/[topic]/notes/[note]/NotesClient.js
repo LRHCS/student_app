@@ -31,7 +31,9 @@ import {
     MdArrowDropDown,
     MdOutlineFileUpload,
     MdMoreVert,
-    MdContentCopy
+    MdContentCopy,
+    MdFullscreen,
+    MdFullscreenExit
 } from 'react-icons/md';
 import BlockRenderer from './BlockRenderer';
 import DrawingLayer from './components/DrawingLayer';
@@ -49,6 +51,9 @@ import { useCollaboration } from '../../../../../../contexts/CollaborationContex
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { toast } from 'react-hot-toast';
+
+// Add this import for custom resizer styles
+import './resizer.css';
 
 // Dynamically import CodeMirror
 const CodeMirror = dynamic(
@@ -152,6 +157,49 @@ export default function NotesClient({ initialData }) {
     const [exportPreviewData, setExportPreviewData] = useState(null);
     const [showExportPreview, setShowExportPreview] = useState(false);
     const mouseDownPosRef = useRef(null);
+    
+    // Add state for resizable panels
+    const [notePanelWidth, setNotePanelWidth] = useState(() => {
+        // Try to load saved width from localStorage
+        const savedWidth = typeof window !== 'undefined' ? 
+            localStorage.getItem('notePanelWidth') : null;
+        return savedWidth ? parseInt(savedWidth) : 50; // Default to 50%
+    });
+    const [isResizing, setIsResizing] = useState(false);
+    const resizerRef = useRef(null);
+
+    // Add resizer tooltip state
+    const [showResizerTooltip, setShowResizerTooltip] = useState(false);
+    const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+
+    // Add state for maximized panels
+    const [maximizedPanel, setMaximizedPanel] = useState(null); // 'notes' or 'mindmap' or null
+
+    // Handler for mouse enter on resizer
+    const handleResizerMouseEnter = () => {
+        setShowResizerTooltip(true);
+    };
+
+    // Handler for mouse leave on resizer
+    const handleResizerMouseLeave = () => {
+        if (!isResizing) {
+            setShowResizerTooltip(false);
+        }
+    };
+
+    // Handler for mouse move on resizer
+    const handleResizerMouseMove = (e) => {
+        setTooltipPosition({ x: e.clientX, y: e.clientY });
+    };
+
+    // Update tooltip visibility when resizing starts/ends
+    useEffect(() => {
+        if (isResizing) {
+            setShowResizerTooltip(true);
+        } else {
+            setShowResizerTooltip(false);
+        }
+    }, [isResizing]);
 
     // Fetch permissions when component mounts
     useEffect(() => {
@@ -1488,6 +1536,127 @@ export default function NotesClient({ initialData }) {
         };
     }, [selectedBlocks, blocks]);
 
+    // Add resize handler functions
+    const startResize = useCallback((e) => {
+        // Only handle left mouse button
+        if (e.button !== 0) return;
+        
+        e.preventDefault();
+        setIsResizing(true);
+        
+        // Add resizing class to body to maintain resize cursor
+        document.body.classList.add('resizing');
+        
+        // Store starting values at the beginning of drag
+        const startX = e.clientX;
+        const containerWidth = document.querySelector('.flex.flex-1.overflow-hidden').offsetWidth;
+        const startPanelWidth = notePanelWidth;
+        
+        const onMouseMove = (moveEvent) => {
+            // Calculate movement as percentage of container width
+            const deltaX = moveEvent.clientX - startX;
+            const deltaPercentage = (deltaX / containerWidth) * 100;
+            
+            // Calculate new width percentage within bounds (10% to 90%)
+            const newWidthPercentage = Math.min(
+                Math.max(10, startPanelWidth + deltaPercentage),
+                90
+            );
+            
+            // Update the panel width state
+            setNotePanelWidth(newWidthPercentage);
+            
+            // Update tooltip position during movement
+            setTooltipPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
+        };
+        
+        const onMouseUp = () => {
+            setIsResizing(false);
+            document.body.classList.remove('resizing');
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            
+            // Save to localStorage
+            localStorage.setItem('notePanelWidth', notePanelWidth.toString());
+        };
+        
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    }, [notePanelWidth]);
+
+    // Add double-click handler to reset to 50/50 split
+    const handleResizerDoubleClick = () => {
+        setNotePanelWidth(50);
+        localStorage.setItem('notePanelWidth', '50');
+    };
+    
+    // Save panel width when it changes
+    useEffect(() => {
+        if (!isResizing) {
+            localStorage.setItem('notePanelWidth', notePanelWidth.toString());
+        }
+    }, [notePanelWidth, isResizing]);
+
+    // Handle panel maximizing/restoring
+    const toggleMaximizePanel = (panel) => {
+        if (maximizedPanel === panel) {
+            // Restore to previous size
+            setMaximizedPanel(null);
+        } else {
+            // Maximize panel
+            setMaximizedPanel(panel);
+            
+            // Store current width before maximizing if not already maximized
+            if (maximizedPanel === null) {
+                localStorage.setItem('lastNotePanelWidth', notePanelWidth.toString());
+            }
+        }
+    };
+    
+    // Handle keyboard shortcuts for resizing
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            // Only respond if not in an input field
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                return;
+            }
+            
+            // Alt + Left/Right arrows for resizing
+            if (e.altKey && !isSmallScreen) {
+                if (e.key === 'ArrowLeft') {
+                    // Decrease notes panel width by 5%
+                    const newWidth = Math.max(10, notePanelWidth - 5);
+                    setNotePanelWidth(newWidth);
+                    localStorage.setItem('notePanelWidth', newWidth.toString());
+                    e.preventDefault();
+                } else if (e.key === 'ArrowRight') {
+                    // Increase notes panel width by 5%
+                    const newWidth = Math.min(90, notePanelWidth + 5);
+                    setNotePanelWidth(newWidth);
+                    localStorage.setItem('notePanelWidth', newWidth.toString());
+                    e.preventDefault();
+                } else if (e.key === 'm') {
+                    // Toggle maximize mindmap
+                    toggleMaximizePanel(maximizedPanel === 'mindmap' ? null : 'mindmap');
+                    e.preventDefault();
+                } else if (e.key === 'n') {
+                    // Toggle maximize notes
+                    toggleMaximizePanel(maximizedPanel === 'notes' ? null : 'notes');
+                    e.preventDefault();
+                } else if (e.key === 'r') {
+                    // Reset to 50/50
+                    setNotePanelWidth(50);
+                    setMaximizedPanel(null);
+                    localStorage.setItem('notePanelWidth', '50');
+                    e.preventDefault();
+                }
+            }
+        };
+        
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [notePanelWidth, maximizedPanel, isSmallScreen]);
+    
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
@@ -1578,9 +1747,27 @@ export default function NotesClient({ initialData }) {
                     className={`${
                         isSmallScreen 
                             ? showMindMap ? 'hidden' : 'w-full' 
-                            : 'w-1/2'
-                    } border-r border-gray-200 z-30 bg-white flex flex-col h-full`}
+                            : maximizedPanel === 'mindmap' ? 'w-0 overflow-hidden' : ''
+                    } border-r border-gray-200 z-30 bg-white flex flex-col h-full transition-all duration-300`}
+                    style={!isSmallScreen && !maximizedPanel ? { width: `${notePanelWidth}%` } : 
+                           maximizedPanel === 'notes' ? { width: '100%' } : undefined}
                 >
+                    {/* Add maximize/restore button for notes panel */}
+                    {!isSmallScreen && (
+                        <div className="absolute top-4 right-4 z-50">
+                            <button
+                                onClick={() => toggleMaximizePanel(maximizedPanel === 'notes' ? null : 'notes')}
+                                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
+                                title={maximizedPanel === 'notes' ? 'Restore panel (Alt+N)' : 'Maximize notes (Alt+N)'}
+                            >
+                                {maximizedPanel === 'notes' ? 
+                                    <MdFullscreenExit className="text-xl" /> : 
+                                    <MdFullscreen className="text-xl" />
+                                }
+                            </button>
+                        </div>
+                    )}
+
                     <div className="note-content-container flex-1 overflow-y-auto" id="note-content-container">
                         {/* Drawing Layer */}
                         <div 
@@ -1707,14 +1894,61 @@ export default function NotesClient({ initialData }) {
                     <NoteFooter lessonId={initialData.lessonId} title={title} canEdit={canEdit} />
                 </div>
 
+                {/* Resizer Handle - only show if neither panel is maximized */}
+                {!isSmallScreen && !maximizedPanel && (
+                    <div 
+                        ref={resizerRef}
+                        className={`panel-resizer ${isResizing ? 'active' : ''}`}
+                        onMouseDown={startResize}
+                        onDoubleClick={handleResizerDoubleClick}
+                        onMouseEnter={handleResizerMouseEnter}
+                        onMouseLeave={handleResizerMouseLeave}
+                        onMouseMove={handleResizerMouseMove}
+                        title="Drag to resize | Double-click to reset | Alt+Arrows to adjust"
+                    >
+                        <div className="resizer-handle"></div>
+                    </div>
+                )}
+
+                {/* Resizer Tooltip */}
+                {!isSmallScreen && showResizerTooltip && !maximizedPanel && (
+                    <div 
+                        className="fixed bg-gray-800 text-white text-xs px-2 py-1 rounded pointer-events-none z-50 opacity-80"
+                        style={{ 
+                            left: tooltipPosition.x + 15, 
+                            top: tooltipPosition.y - 20
+                        }}
+                    >
+                        {Math.round(notePanelWidth)}% | {Math.round(100 - notePanelWidth)}%
+                    </div>
+                )}
+
                 {/* Mind Map */}
                 <div 
                     className={`${
                         isSmallScreen
                             ? showMindMap ? 'w-full' : 'hidden'
-                            : 'w-1/2'
-                    } border-l border-gray-200 bg-white z-10 overflow-hidden`}
+                            : maximizedPanel === 'notes' ? 'w-0 overflow-hidden' : ''
+                    } border-l border-gray-200 bg-white z-10 overflow-hidden transition-all duration-300`}
+                    style={!isSmallScreen && !maximizedPanel ? { width: `${100 - notePanelWidth}%` } : 
+                           maximizedPanel === 'mindmap' ? { width: '100%' } : undefined}
                 >
+                    {/* Add maximize/restore button for mindmap panel */}
+                    {!isSmallScreen && (
+                        <div className="absolute top-4 left-4 z-50">
+                            <button
+                                onClick={() => toggleMaximizePanel(maximizedPanel === 'mindmap' ? null : 'mindmap')}
+                                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
+                                title={maximizedPanel === 'mindmap' ? 'Restore panel (Alt+M)' : 'Maximize mindmap (Alt+M)'}
+                            >
+                                {maximizedPanel === 'mindmap' ? 
+                                    <MdFullscreenExit className="text-xl" /> : 
+                                    <MdFullscreen className="text-xl" />
+                                }
+                            </button>
+                        </div>
+                    )}
+                    
                     <div className="h-full">
                         <MindMap 
                             lessonId={initialData.lessonId} 
