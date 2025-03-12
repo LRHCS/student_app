@@ -2,8 +2,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { supabase, testSupabaseConnection } from "../../../../../../../utils/supabase/client";
 import { MdBrush, MdOutlineColorize, MdOutlineFormatColorReset } from 'react-icons/md';
-import { BsEraser } from 'react-icons/bs';
+import { BsEraser, BsCircleFill } from 'react-icons/bs';
 import { ImUndo2 } from 'react-icons/im';
+import { FaHighlighter } from 'react-icons/fa';
+import { TbLineDashed } from 'react-icons/tb';
 
 const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
     const canvasRef = useRef(null);
@@ -14,6 +16,7 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
     const lastPoint = useRef(null);
     const [color, setColor] = useState('#000000');
     const [brushSize, setBrushSize] = useState(2);
+    const [opacity, setOpacity] = useState(1.0); // Default opacity for normal brush
     const [isLoading, setIsLoading] = useState(true);
     const [tool, setTool] = useState('brush');
     const [eraserSize, setEraserSize] = useState(20);
@@ -22,6 +25,29 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
     const saveTimeoutRef = useRef(null);
     const [scrollOffset, setScrollOffset] = useState({ x: 0, y: 0 });
     const scrollContainerRef = useRef(null);
+    const [lastDotPosition, setLastDotPosition] = useState(null); // Track last dot position for dot brush
+    const [dashCounter, setDashCounter] = useState(0); // Counter for dash pattern
+    
+    // Define predefined colors and brush sizes
+    const predefinedColors = [
+        { name: 'Black', value: '#000000' },
+        { name: 'Red', value: '#FF0000' },
+        { name: 'Blue', value: '#0000FF' },
+        { name: 'Green', value: '#008000' },
+        { name: 'Yellow', value: '#FFFF00' },
+        { name: 'Purple', value: '#800080' },
+        { name: 'Orange', value: '#FFA500' },
+        { name: 'Pink', value: '#FFC0CB' },
+    ];
+    
+    const brushSizes = [
+        { name: 'XS', value: 1 },
+        { name: 'S', value: 2 },
+        { name: 'M', value: 4 },
+        { name: 'L', value: 8 },
+        { name: 'XL', value: 12 },
+        { name: 'XXL', value: 20 },
+    ];
     
     // Define redrawCanvas outside useEffect so it's available to updateCanvasSize
     const redrawCanvas = useCallback((drawingData) => {
@@ -48,22 +74,90 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
             }
             
             context.beginPath();
+            // Apply stroke opacity if available, default to 1
+            context.globalAlpha = stroke.opacity !== undefined ? stroke.opacity : 1.0;
             context.strokeStyle = stroke.color || '#000000';
+            context.fillStyle = stroke.color || '#000000';
             context.lineWidth = stroke.brushSize || 2;
             context.lineCap = 'round';
             context.lineJoin = 'round';
             
-            // Move to the first point
-            context.moveTo(stroke.points[0].x, stroke.points[0].y);
-            
-            // Draw lines to each subsequent point
-            for (let i = 1; i < stroke.points.length; i++) {
-                if (stroke.points[i] && typeof stroke.points[i].x === 'number' && typeof stroke.points[i].y === 'number') {
-                    context.lineTo(stroke.points[i].x, stroke.points[i].y);
+            // Draw based on stroke type
+            if (stroke.type === 'dot') {
+                // For dot brush, draw separate dots at each point
+                stroke.points.forEach(p => {
+                    context.beginPath();
+                    context.arc(p.x, p.y, stroke.brushSize / 2, 0, Math.PI * 2);
+                    context.fill();
+                });
+            } 
+            else if (stroke.type === 'dash') {
+                // For dash brush, draw dashed lines
+                for (let i = 0; i < stroke.points.length - 1; i++) {
+                    const startPoint = stroke.points[i];
+                    const endPoint = stroke.points[i + 1];
+                    
+                    // Skip if points are missing
+                    if (!startPoint || !endPoint) continue;
+                    
+                    // Calculate distance and direction
+                    const dx = endPoint.x - startPoint.x;
+                    const dy = endPoint.y - startPoint.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 2) continue; // Skip very short segments
+                    
+                    // Adjust dash length based on brush size
+                    const dashLength = Math.min(stroke.brushSize * 2, 30);
+                    const gapLength = dashLength;
+                    const steps = Math.floor(distance / (dashLength + gapLength));
+                    
+                    // Always draw at least one dash segment for very short strokes
+                    const minSteps = Math.max(1, steps);
+                    
+                    for (let j = 0; j < minSteps; j++) {
+                        // Handle special case for single dash
+                        let start, end;
+                        if (steps === 0) {
+                            start = 0;
+                            end = 1;
+                        } else {
+                            start = j * (dashLength + gapLength) / distance;
+                            end = Math.min(start + dashLength / distance, 1);
+                        }
+                        
+                        if (end > 1) end = 1;
+                        
+                        context.beginPath();
+                        context.moveTo(
+                            startPoint.x + dx * start,
+                            startPoint.y + dy * start
+                        );
+                        context.lineTo(
+                            startPoint.x + dx * end,
+                            startPoint.y + dy * end
+                        );
+                        context.stroke();
+                    }
                 }
             }
+            else {
+                // Regular stroke for brush and highlighter
+                // Move to the first point
+                context.moveTo(stroke.points[0].x, stroke.points[0].y);
+                
+                // Draw lines to each subsequent point
+                for (let i = 1; i < stroke.points.length; i++) {
+                    if (stroke.points[i] && typeof stroke.points[i].x === 'number' && typeof stroke.points[i].y === 'number') {
+                        context.lineTo(stroke.points[i].x, stroke.points[i].y);
+                    }
+                }
+                
+                context.stroke();
+            }
             
-            context.stroke();
+            // Reset global alpha to default
+            context.globalAlpha = 1.0;
         });
     }, [context]);
     
@@ -97,6 +191,8 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                 }).map(drawing => ({
                     color: drawing.color || '#000000',
                     brushSize: drawing.brushSize || 2,
+                    opacity: drawing.opacity !== undefined ? drawing.opacity : 1.0,
+                    type: drawing.type || 'brush',
                     points: drawing.points || []
                 }));
                 
@@ -402,6 +498,8 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                 const formattedDrawings = updatedDrawings.map(drawing => ({
                     color: drawing.color || '#000000',
                     brushSize: drawing.brushSize || 2,
+                    opacity: drawing.opacity !== undefined ? drawing.opacity : 1.0,
+                    type: drawing.type || 'brush',
                     points: Array.isArray(drawing.points) ? drawing.points : []
                 }));
                 
@@ -449,6 +547,8 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
             const formattedDrawings = drawingsToSave.map(drawing => ({
                 color: drawing.color || '#000000',
                 brushSize: drawing.brushSize || 2,
+                opacity: drawing.opacity !== undefined ? drawing.opacity : 1.0,
+                type: drawing.type || 'brush',
                 points: Array.isArray(drawing.points) ? drawing.points : []
             }));
             
@@ -483,27 +583,48 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
         
         lastPoint.current = point;
         setIsDrawing(true);
+        setDashCounter(0); // Reset dash counter when starting a new stroke
         
-        if (tool === 'brush') {
-            // For brush tool, start a new stroke
+        if (tool === 'brush' || tool === 'highlighter' || tool === 'dot' || tool === 'dash') {
+            // For brush/highlighter/dot/dash tool, start a new stroke
             setUndoStack(prev => [...prev, [...drawings]]);
             
             // Create new stroke and add it to drawings
             const newStroke = { 
                 color, 
-                brushSize, 
+                brushSize,
+                opacity: tool === 'highlighter' ? 0.4 : 1.0,
+                type: tool, // Store the brush type with the stroke
                 points: [point] 
             };
             
-            console.log('Starting new stroke with brushSize:', brushSize);
+            console.log(`Starting new stroke with ${tool}, brushSize: ${brushSize}, opacity: ${newStroke.opacity}`);
             const newDrawings = [...drawings, newStroke];
             setDrawings(newDrawings);
             
             // Draw the initial point
             context.beginPath();
+            context.globalAlpha = newStroke.opacity;
             context.fillStyle = color;
-            context.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
-            context.fill();
+            
+            // For dot brush, draw a circle at the start point
+            if (tool === 'dot') {
+                context.beginPath();
+                context.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
+                context.fill();
+                setLastDotPosition(point);
+            }
+            // For dash brush, draw a small line at the start point
+            else if (tool === 'dash') {
+                // Don't draw anything initially for dash, will start on first movement
+            }
+            // For regular brush or highlighter, draw a circle at the start point
+            else {
+                context.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
+                context.fill();
+            }
+            
+            context.globalAlpha = 1.0;
         }
     };
     
@@ -552,17 +673,69 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                         if (!stroke.points || stroke.points.length < 2) return;
                         
                         context.beginPath();
+                        context.globalAlpha = stroke.opacity !== undefined ? stroke.opacity : 1.0;
                         context.strokeStyle = stroke.color || '#000000';
                         context.lineWidth = stroke.brushSize || 2;
                         context.lineCap = 'round';
                         context.lineJoin = 'round';
                         
-                        context.moveTo(stroke.points[0].x, stroke.points[0].y);
-                        for (let i = 1; i < stroke.points.length; i++) {
-                            context.lineTo(stroke.points[i].x, stroke.points[i].y);
+                        // Handle redrawing based on stroke type
+                        if (stroke.type === 'dot') {
+                            // For dot brush, draw separate dots at each point
+                            stroke.points.forEach(p => {
+                                context.beginPath();
+                                context.arc(p.x, p.y, stroke.brushSize / 2, 0, Math.PI * 2);
+                                context.fillStyle = stroke.color;
+                                context.fill();
+                            });
+                        } 
+                        else if (stroke.type === 'dash') {
+                            // For dash brush, draw dashed lines
+                            for (let i = 0; i < stroke.points.length - 1; i++) {
+                                const startPoint = stroke.points[i];
+                                const endPoint = stroke.points[i + 1];
+                                
+                                // Calculate distance and direction
+                                const dx = endPoint.x - startPoint.x;
+                                const dy = endPoint.y - startPoint.y;
+                                const distance = Math.sqrt(dx * dx + dy * dy);
+                                
+                                if (distance < 2) continue; // Skip very short segments
+                                
+                                // Draw dashed line
+                                const dashLength = stroke.brushSize * 2;
+                                const gapLength = dashLength;
+                                const steps = Math.floor(distance / (dashLength + gapLength));
+                                
+                                for (let j = 0; j < steps; j++) {
+                                    const start = j * (dashLength + gapLength) / distance;
+                                    const end = start + dashLength / distance;
+                                    
+                                    if (end > 1) break;
+                                    
+                                    context.beginPath();
+                                    context.moveTo(
+                                        startPoint.x + dx * start,
+                                        startPoint.y + dy * start
+                                    );
+                                    context.lineTo(
+                                        startPoint.x + dx * end,
+                                        startPoint.y + dy * end
+                                    );
+                                    context.stroke();
+                                }
+                            }
+                        }
+                        else {
+                            // Regular stroke for brush and highlighter
+                            context.moveTo(stroke.points[0].x, stroke.points[0].y);
+                            for (let i = 1; i < stroke.points.length; i++) {
+                                context.lineTo(stroke.points[i].x, stroke.points[i].y);
+                            }
+                            context.stroke();
                         }
                         
-                        context.stroke();
+                        context.globalAlpha = 1.0;
                     });
                 }
                 
@@ -570,7 +743,7 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                 debouncedSaveDrawings(updatedDrawings);
             }
         } else {
-            // Brush tool - add point to current stroke
+            // Brush or highlighter or dot or dash tool - add point to current stroke
             const newDrawings = [...drawings];
             const currentStroke = newDrawings[newDrawings.length - 1];
             
@@ -578,15 +751,99 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                 // Add point to the current stroke
                 currentStroke.points.push(point);
                 
-                // Draw line from last point to current point
                 context.beginPath();
+                context.globalAlpha = currentStroke.opacity;
                 context.strokeStyle = color;
+                context.fillStyle = color;
                 context.lineWidth = brushSize;
                 context.lineCap = 'round';
                 context.lineJoin = 'round';
-                context.moveTo(lastPoint.current.x, lastPoint.current.y);
-                context.lineTo(point.x, point.y);
-                context.stroke();
+                
+                if (tool === 'dot') {
+                    // For dot tool, draw dots at spaced intervals
+                    const lastPos = lastDotPosition || lastPoint.current;
+                    if (!lastPos) return; // Add null check
+                    
+                    const dx = point.x - lastPos.x;
+                    const dy = point.y - lastPos.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    // Only draw new dot if moved enough distance
+                    // Scale spacing with brush size for better look with larger brushes
+                    const dotSpacing = Math.max(brushSize * 1.2, 5); // Minimum spacing of 5px
+                    if (distance >= dotSpacing) {
+                        context.beginPath();
+                        context.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
+                        context.fill();
+                        setLastDotPosition(point);
+                    }
+                } 
+                else if (tool === 'dash') {
+                    // For dash tool, create dashed lines
+                    if (!lastPoint.current) return; // Add null check
+                    
+                    // Calculate the distance between the current and last point
+                    const dx = point.x - lastPoint.current.x;
+                    const dy = point.y - lastPoint.current.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    // Skip if distance is too small
+                    if (distance < 0.5) return;
+                    
+                    // Adjust dash and gap length based on brush size
+                    // For larger brushes, we need larger dashes and gaps
+                    const dashLength = Math.min(brushSize * 2, 30); // Cap at 30px for very large brushes
+                    const gapLength = dashLength;
+                    const dashPattern = dashLength + gapLength;
+                    
+                    // If the distance is greater than our dash counter's position in the cycle
+                    if (distance > 0) {
+                        // Normalize direction vector
+                        const dirX = dx / distance;
+                        const dirY = dy / distance;
+                        
+                        // Increment dash counter by the distance moved
+                        setDashCounter((prevCounter) => {
+                            try {
+                                // Safely calculate new counter position
+                                let newCounter = (prevCounter + distance) % dashPattern;
+                                
+                                // If we're in the "dash" part of the cycle
+                                if (newCounter < dashLength) {
+                                    // If we were previously in the "gap" part, start a new dash
+                                    if (prevCounter >= dashLength || prevCounter === 0) {
+                                        context.beginPath();
+                                        
+                                        // Safe start point calculation
+                                        const backtrackX = lastPoint.current ? (lastPoint.current.x - dirX * prevCounter) : point.x;
+                                        const backtrackY = lastPoint.current ? (lastPoint.current.y - dirY * prevCounter) : point.y;
+                                        
+                                        context.moveTo(backtrackX, backtrackY);
+                                    }
+                                    
+                                    // Draw the dash portion
+                                    context.lineTo(point.x, point.y);
+                                    context.stroke();
+                                }
+                                
+                                return newCounter;
+                            } catch (error) {
+                                console.error('Error in dash drawing:', error);
+                                return 0; // Reset counter on error
+                            }
+                        });
+                    }
+                }
+                else {
+                    // Regular brush or highlighter - draw continuous line
+                    if (!lastPoint.current) return; // Add null check
+                    
+                    context.moveTo(lastPoint.current.x, lastPoint.current.y);
+                    context.lineTo(point.x, point.y);
+                    context.stroke();
+                }
+                
+                context.globalAlpha = 1.0;
                 
                 // Update drawings state without redrawing the whole canvas
                 setDrawings(newDrawings);
@@ -619,6 +876,8 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                         drawings: drawings.map(d => ({
                             color: d.color || '#000000',
                             brushSize: d.brushSize || 2,
+                            opacity: d.opacity !== undefined ? d.opacity : 1.0,
+                            type: d.type || 'brush',
                             points: d.points || []
                         }))
                     })
@@ -714,6 +973,8 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                         drawings: drawings.map(d => ({
                             color: d.color,
                             brushSize: d.brushSize,
+                            opacity: d.opacity !== undefined ? d.opacity : 1.0,
+                            type: d.type || 'brush',
                             points: d.points
                         }))
                     })
@@ -729,7 +990,7 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
             }
         };
         
-
+        forceSaveDrawings();
         
         // Clean up the button on unmount
         return () => {
@@ -739,6 +1000,22 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
             }
         };
     }, [lessonId, drawings]);
+    
+    // Add function to handle tool change with proper opacity
+    const handleToolChange = (newTool) => {
+        setTool(newTool);
+        
+        // Reset specialized tool trackers
+        setLastDotPosition(null);
+        setDashCounter(0);
+        
+        // Set the appropriate opacity for the tool
+        if (newTool === 'highlighter') {
+            setOpacity(0.4); // 40% opacity for highlighter
+        } else {
+            setOpacity(1.0); // Full opacity for normal brush, dot and dash
+        }
+    };
     
     return (
         <div
@@ -766,11 +1043,11 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
             
             {isActive && (
                 <div className="fixed top-20 right-4 flex flex-col gap-2 bg-white p-3 rounded-lg shadow-lg z-50 pointer-events-auto border border-gray-200">
-                    <div className="text-sm font-medium text-gray-700 mb-1">drawings Tools</div>
+                    <div className="text-sm font-medium text-gray-700 mb-1">Drawing Tools</div>
                     
-                    <div className="flex gap-2 items-center">
+                    <div className="grid grid-cols-3 gap-2 items-center">
                         <button
-                            onClick={(e) => { e.stopPropagation(); setTool('brush'); }}
+                            onClick={(e) => { e.stopPropagation(); handleToolChange('brush'); }}
                             className={`p-2 rounded-full ${tool === 'brush' ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
                             title="Brush tool"
                         >
@@ -778,7 +1055,31 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                         </button>
                         
                         <button
-                            onClick={(e) => { e.stopPropagation(); setTool('eraser'); }}
+                            onClick={(e) => { e.stopPropagation(); handleToolChange('highlighter'); }}
+                            className={`p-2 rounded-full ${tool === 'highlighter' ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
+                            title="Highlighter tool"
+                        >
+                            <FaHighlighter className="text-lg" />
+                        </button>
+                        
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleToolChange('dot'); }}
+                            className={`p-2 rounded-full ${tool === 'dot' ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
+                            title="Dot brush"
+                        >
+                            <BsCircleFill className="text-lg" />
+                        </button>
+                        
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleToolChange('dash'); }}
+                            className={`p-2 rounded-full ${tool === 'dash' ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
+                            title="Dashed line"
+                        >
+                            <TbLineDashed className="text-lg" />
+                        </button>
+                        
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleToolChange('eraser'); }}
                             className={`p-2 rounded-full ${tool === 'eraser' ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
                             title="Eraser tool"
                         >
@@ -795,31 +1096,84 @@ const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
                         </button>
                     </div>
                     
-                    {tool === 'brush' ? (
+                    {(tool === 'brush' || tool === 'highlighter' || tool === 'dot' || tool === 'dash') ? (
                         <div className="flex flex-col gap-2 mt-1">
-                            <div className="flex items-center justify-between">
-                                <div className="text-xs text-gray-500">Color</div>
-                                <input
-                                    type="color"
-                                    value={color}
-                                    onChange={(e) => { e.stopPropagation(); setColor(e.target.value); }}
-                                    className="w-6 h-6 cursor-pointer rounded-full"
-                                    style={{ padding: 0, border: '1px solid #ddd' }}
-                                />
+                            <div>
+                                <div className="text-xs text-gray-500 mb-1">Color</div>
+                                <div className="flex flex-wrap gap-1 mb-2">
+                                    {predefinedColors.map((colorOption) => (
+                                        <button
+                                            key={colorOption.value}
+                                            onClick={(e) => { e.stopPropagation(); setColor(colorOption.value); }}
+                                            className={`w-6 h-6 rounded-full border-2 ${color === colorOption.value ? 'border-blue-500' : 'border-gray-200'}`}
+                                            style={{ 
+                                                backgroundColor: colorOption.value,
+                                                opacity: tool === 'highlighter' ? 0.4 : 1.0
+                                            }}
+                                            title={colorOption.name}
+                                        />
+                                    ))}
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="text-xs text-gray-500">Custom</div>
+                                    <input
+                                        type="color"
+                                        value={color}
+                                        onChange={(e) => { e.stopPropagation(); setColor(e.target.value); }}
+                                        className="w-6 h-6 cursor-pointer rounded-full"
+                                        style={{ 
+                                            padding: 0, 
+                                            border: '1px solid #ddd',
+                                            opacity: tool === 'highlighter' ? 0.4 : 1.0
+                                        }}
+                                    />
+                                </div>
                             </div>
                             
-                            <div className="flex items-center gap-2">
-                                <div className="text-xs text-gray-500">Size</div>
-                                <input
-                                    type="range"
-                                    min="1"
-                                    max="20"
-                                    value={brushSize}
-                                    onChange={(e) => { e.stopPropagation(); setBrushSize(parseInt(e.target.value)); }}
-                                    className="w-24 h-2 accent-blue-500"
-                                />
-                                <div className="text-xs font-mono bg-gray-100 rounded px-1">{brushSize}px</div>
+                            <div>
+                                <div className="text-xs text-gray-500 mb-1">Brush Size</div>
+                                <div className="flex flex-wrap gap-1 mb-2">
+                                    {brushSizes.map((sizeOption) => (
+                                        <button
+                                            key={sizeOption.name}
+                                            onClick={(e) => { e.stopPropagation(); setBrushSize(sizeOption.value); }}
+                                            className={`px-2 py-1 text-xs rounded ${brushSize === sizeOption.value ? 'bg-blue-500 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}
+                                        >
+                                            {sizeOption.name}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <div className="text-xs text-gray-500">Custom</div>
+                                    <input
+                                        type="range"
+                                        min="1"
+                                        max="20"
+                                        value={brushSize}
+                                        onChange={(e) => { e.stopPropagation(); setBrushSize(parseInt(e.target.value)); }}
+                                        className="w-24 h-2 accent-blue-500"
+                                    />
+                                    <div className="text-xs font-mono bg-gray-100 rounded px-1">{brushSize}px</div>
+                                </div>
                             </div>
+                            
+                            {tool === 'highlighter' && (
+                                <div className="mt-1 px-2 py-1 bg-blue-50 border border-blue-100 rounded text-xs text-blue-600">
+                                    Highlighter mode: 40% opacity
+                                </div>
+                            )}
+                            
+                            {tool === 'dot' && (
+                                <div className="mt-1 px-2 py-1 bg-blue-50 border border-blue-100 rounded text-xs text-blue-600">
+                                    Dot brush: Creates a trail of dots
+                                </div>
+                            )}
+                            
+                            {tool === 'dash' && (
+                                <div className="mt-1 px-2 py-1 bg-blue-50 border border-blue-100 rounded text-xs text-blue-600">
+                                    Dashed line: Creates segmented strokes
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <div className="flex items-center gap-2 mt-1">

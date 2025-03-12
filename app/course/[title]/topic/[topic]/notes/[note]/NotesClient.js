@@ -159,14 +159,20 @@ export default function NotesClient({ initialData }) {
     const mouseDownPosRef = useRef(null);
     
     // Add state for resizable panels
-    const [notePanelWidth, setNotePanelWidth] = useState(() => {
-        // Try to load saved width from localStorage
-        const savedWidth = typeof window !== 'undefined' ? 
-            localStorage.getItem('notePanelWidth') : null;
-        return savedWidth ? parseInt(savedWidth) : 50; // Default to 50%
-    });
+    const [notePanelWidth, setNotePanelWidth] = useState(50); // Default to 50% for server-side rendering
     const [isResizing, setIsResizing] = useState(false);
     const resizerRef = useRef(null);
+
+    // Load saved width from localStorage after initial render
+    useEffect(() => {
+        // Only run in the browser, not during SSR
+        if (typeof window !== 'undefined') {
+            const savedWidth = localStorage.getItem('notePanelWidth');
+            if (savedWidth) {
+                setNotePanelWidth(parseInt(savedWidth));
+            }
+        }
+    }, []);
 
     // Add resizer tooltip state
     const [showResizerTooltip, setShowResizerTooltip] = useState(false);
@@ -1774,7 +1780,7 @@ export default function NotesClient({ initialData }) {
                             className="absolute inset-0 z-10"
                             style={{ 
                                 pointerEvents: isDrawingMode ? 'auto' : 'none',
-                                opacity: isDrawingMode ? 1 : 0,
+                                // Remove the opacity that hides drawings when not in drawing mode
                                 transition: 'opacity 0.2s ease-in-out'
                             }}
                         >

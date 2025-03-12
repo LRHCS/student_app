@@ -30,28 +30,60 @@ import { useCollaboration } from '../../../../../../contexts/CollaborationContex
 import { Button } from '../../../../../../components/ui/Button';
 import MathBlock from './components/MathBlock';
 import { BiMath } from "react-icons/bi";
+import { BsTable, BsFileEarmark, BsEmojiSmile } from 'react-icons/bs';
+import { FaChalkboard } from "react-icons/fa";
+import { AiOutlineFunction } from 'react-icons/ai';
 
-
-const BLOCK_OPTIONS = [
-    { type: 'text', icon: MdTextFields, label: 'Text' },
-    { type: 'file', icon: MdAttachFile, label: 'File Upload' },
-    { type: 'heading', icon: MdTitle, label: 'Heading 1' },
-    { type: 'heading', icon: MdTitle, label: 'Heading 2', properties: { level: 'h2' } },
-    { type: 'heading', icon: MdTitle, label: 'Heading 3', properties: { level: 'h3' } },
-    { type: 'bullet-list', icon: MdFormatListBulleted, label: 'Bullet List' },
-    { type: 'numbered-list', icon: MdFormatListNumbered, label: 'Numbered List' },
-    { type: 'checklist', icon: MdFormatListBulleted, label: 'Checklist' },
-    { type: 'quote', icon: MdFormatQuote, label: 'Quote' },
-    { type: 'code', icon: MdCode, label: 'Code' },
-    { type: 'table', icon: MdOutlineTableChart, label: 'Table' },
-    { type: 'callout', icon: MdInfo, label: 'Callout' },
-    { type: 'divider', icon: MdHorizontalRule, label: 'Divider' },
-    { type: 'image', icon: MdImage, label: 'Image' },
-    { type: 'embed', icon: MdVideoLibrary, label: 'Embed' },
-    { type: 'link', icon: MdLink, label: 'Link' },
-    { type: 'toggle', icon: MdKeyboardArrowRight, label: 'Toggle List' },
-    { type: 'math', icon: BiMath, label: 'Math' },
+// Block options organized by categories to match the image
+const BLOCK_CATEGORIES = [
+    {
+        name: "Headings",
+        options: [
+            { type: 'heading', icon: MdTitle, label: 'Heading 1', description: 'Top-level heading' },
+            { type: 'heading', icon: MdTitle, label: 'Heading 2', properties: { level: 'h2' }, description: 'Key section heading' },
+            { type: 'heading', icon: MdTitle, label: 'Heading 3', properties: { level: 'h3' }, description: 'Subsection and group heading' },
+        ]
+    },
+    {
+        name: "Basic blocks",
+        options: [
+            { type: 'numbered-list', icon: MdFormatListNumbered, label: 'Numbered List', description: 'List with ordered items' },
+            { type: 'bullet-list', icon: MdFormatListBulleted, label: 'Bullet List', description: 'List with unordered items' },
+            { type: 'checklist', icon: MdFormatListBulleted, label: 'Check List', description: 'List with checkboxes' },
+            { type: 'text', icon: MdTextFields, label: 'Paragraph', description: 'The body of your document' },
+            { type: 'code', icon: MdCode, label: 'Code Block', description: 'Code block with syntax highlighting' },
+        ]
+    },
+    {
+        name: "Advanced",
+        options: [
+            { type: 'table', icon: BsTable, label: 'Table', description: 'Table with editable cells' },
+        ]
+    },
+    {
+        name: "Media",
+        options: [
+            { type: 'image', icon: MdImage, label: 'Image', description: 'Resizable image with caption' },
+            { type: 'embed', icon: MdVideoLibrary, label: 'Video', description: 'Resizable video with caption' },
+            { type: 'file', icon: BsFileEarmark, label: 'File', description: 'Embedded file' },
+            { type: 'math', icon: AiOutlineFunction, label: 'LaTeX Equation', description: 'Mathematical equations' },
+        ]
+    },
+    {
+        name: "Others",
+        options: [
+            { type: 'callout', icon: BsEmojiSmile, label: 'Emoji', description: 'Search for and insert an emoji' },
+        ]
+    }
 ];
+
+// Flatten options for filtering
+const BLOCK_OPTIONS = BLOCK_CATEGORIES.flatMap(category => 
+    category.options.map(option => ({
+        ...option,
+        category: category.name
+    }))
+);
 
 const calculateAspectRatio = (width, height) => {
     return (height / width) * 100;
@@ -516,185 +548,68 @@ const BlockRenderer = ({
         }
     };
 
-    const handleFileDelete = async () => {
+    const handleFilePreview = async () => {
         try {
-            if (!user?.id || !block.properties?.filePath) {
-                throw new Error('Unable to delete file: Missing user or file information');
+            setIsPreviewLoading(true);
+            if (isPdfFile(block.properties.fileName)) {
+                window.open(block.properties.fileUrl, '_blank');
+                setIsPreviewLoading(false);
+                return;
+            } else if (isAudioFile(block.properties.fileName) || isVideoFile(block.properties.fileName)) {
+                setFilePreviewContent('media');
+                setIsPreviewLoading(false);
+                return;
             }
 
-            // Delete file from storage using stored file path
-            const { error: deleteError } = await supabase.storage
-                .from('file')
-                .remove([block.properties.filePath]);
-
-            if (deleteError) throw deleteError;
-
-            // Clear file properties from block
-            onChange('', {});
-
+            const response = await fetch(block.properties.fileUrl);
+            const text = await response.text();
+            setFilePreviewContent(text);
         } catch (error) {
-            console.error('Error deleting file:', error);
-            alert(error.message || 'Error deleting file');
+            console.error('Error previewing file:', error);
+            alert('Unable to preview this file');
+        } finally {
+            setIsPreviewLoading(false);
         }
     };
 
-    const formatFileSize = (bytes) => {
-        if (bytes === 0) return '0 Bytes';
-        const k = 1024;
-        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    const isTextFile = (fileName) => {
+        const textExtensions = [
+            'txt', 'md', 'markdown', 'js', 'jsx', 'ts', 'tsx', 
+            'html', 'css', 'json', 'yml', 'yaml', 'xml', 'csv',
+            'py', 'java', 'rb', 'c', 'cpp', 'h', 'hpp', 'sql'
+        ];
+        const extension = fileName?.split('.').pop()?.toLowerCase();
+        return textExtensions.includes(extension);
     };
 
-    const handleResize = (width) => {
-        // Update block properties with new width
-        const newProperties = {
-            ...block.properties,
-            width: Math.max(200, Math.min(width, containerRef.current?.offsetWidth || width))
-        };
-        onChange(block.content, newProperties);
+    const isPdfFile = (fileName) => {
+        return fileName?.toLowerCase().endsWith('.pdf');
     };
 
-    const getEmbedUrl = (url) => {
-        try {
-            // Handle YouTube URLs
-            if (url.includes('youtube.com') || url.includes('youtu.be')) {
-                const videoId = url.includes('youtube.com') 
-                    ? url.split('v=')[1]?.split('&')[0]
-                    : url.split('youtu.be/')[1]?.split('?')[0];
-                if (videoId) {
-                    return `https://www.youtube.com/embed/${videoId}`;
-                }
-            }
-            // Handle other embed types here if needed
-            return url;
-        } catch (e) {
-            return url;
-        }
+    const isAudioFile = (fileName) => {
+        const audioExtensions = ['mp3', 'wav', 'ogg', 'm4a', 'aac'];
+        const extension = fileName?.split('.').pop()?.toLowerCase();
+        return audioExtensions.includes(extension);
     };
 
-    const handlePaste = (e) => {
-        if (e.clipboardData && e.clipboardData.items) {
-            for (let i = 0; i < e.clipboardData.items.length; i++) {
-                const item = e.clipboardData.items[i];
-                if (item.type.startsWith("image/")) {
-                    e.preventDefault();
-                    const file = item.getAsFile();
-                    if (file) {
-                        handleImageUpload(file);
-                    }
-                    return;
-                }
-            }
-        }
+    const isVideoFile = (fileName) => {
+        const videoExtensions = ['mp4', 'webm', 'mov', 'avi', 'mkv'];
+        const extension = fileName?.split('.').pop()?.toLowerCase();
+        return videoExtensions.includes(extension);
     };
 
-    const handleDragStart = (e) => {
-        setDraggedBlock(block);
-        setDraggedIndex(index);
-        e.currentTarget.classList.add('opacity-50');
-    };
-
-    const handleDragEnd = (e) => {
-        e.currentTarget.classList.remove('opacity-50');
-        if (dropTarget !== null && draggedIndex !== null) {
-            const finalPosition = dropPosition === 'after' ? dropTarget + 1 : dropTarget;
-            onMoveBlock(draggedIndex, finalPosition);
-        }
-        setDraggedBlock(null);
-        setDraggedIndex(null);
-        setDropTarget(null);
-        setDropPosition(null);
-    };
-
-    const handleDragOver = (e) => {
-        e.preventDefault();
-        if (draggedBlock && draggedIndex !== index) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const mouseY = e.clientY;
-            const threshold = rect.top + (rect.height / 2);
-            
-            setDropTarget(index);
-            setDropPosition(mouseY < threshold ? 'before' : 'after');
-        }
-    };
-
-    const handleDragLeave = () => {
-        if (dropTarget === index) {
-            setDropTarget(null);
-        }
-    };
-
-    const handleToggleClick = () => {
-        const newIsOpen = !isToggleOpen;
-        setIsToggleOpen(newIsOpen);
-        onChange(block.content, {
-            ...block.properties,
-            isOpen: newIsOpen
-        });
-    };
-
-    const handleTableKeyDown = (e, rowIndex, cellIndex, currentInput) => {
-        const rows = block.properties.rows || [['']];
-        const currentRow = rows[rowIndex];
-        
-        // Only move when cursor is at the end or start of the text
-        const cursorAtEnd = currentInput.selectionStart === currentInput.value.length;
-        const cursorAtStart = currentInput.selectionStart === 0;
-
-        switch (e.key) {
-            case 'ArrowRight':
-                if (cursorAtEnd && cellIndex < currentRow.length - 1) {
-                    e.preventDefault();
-                    const nextCell = document.querySelector(
-                        `[data-row="${rowIndex}"][data-cell="${cellIndex + 1}"]`
-                    );
-                    nextCell?.focus();
-                }
-                break;
-            case 'ArrowLeft':
-                if (cursorAtStart && cellIndex > 0) {
-                    e.preventDefault();
-                    const prevCell = document.querySelector(
-                        `[data-row="${rowIndex}"][data-cell="${cellIndex - 1}"]`
-                    );
-                    prevCell?.focus();
-                }
-                break;
-            case 'ArrowUp':
-                if (rowIndex > 0) {
-                    e.preventDefault();
-                    const upCell = document.querySelector(
-                        `[data-row="${rowIndex - 1}"][data-cell="${cellIndex}"]`
-                    );
-                    upCell?.focus();
-                }
-                break;
-            case 'ArrowDown':
-                if (rowIndex < rows.length - 1) {
-                    e.preventDefault();
-                    const downCell = document.querySelector(
-                        `[data-row="${rowIndex + 1}"][data-cell="${cellIndex}"]`
-                    );
-                    downCell?.focus();
-                }
-                break;
-        }
-    };
-
-    const handleBlockFocus = () => {
-        if (block?.id && isCollaborationEnabled && canEdit) {
-            trackBlockFocus(block.id);
-        }
-    };
-
-    const handleContentChange = (content, properties = {}) => {
-        setLocalContent(content);
-        onChange(content, properties);
-        
-        if (isCollaborationEnabled && canEdit) {
-            trackContentChange(block.id, content);
-        }
+    const isValidFileType = (file) => {
+        const allowedTypes = [
+            'image/',
+            'video/',
+            'audio/',
+            'application/pdf',
+            'text/',
+            'application/json',
+            'application/javascript',
+            'application/xml'
+        ];
+        return allowedTypes.some(type => file.type.startsWith(type));
     };
 
     const renderInput = () => {
@@ -1873,68 +1788,154 @@ const BlockRenderer = ({
         }
     };
 
-    const handleFilePreview = async () => {
-        try {
-            setIsPreviewLoading(true);
-            if (isPdfFile(block.properties.fileName)) {
-                window.open(block.properties.fileUrl, '_blank');
-                setIsPreviewLoading(false);
-                return;
-            } else if (isAudioFile(block.properties.fileName) || isVideoFile(block.properties.fileName)) {
-                setFilePreviewContent('media');
-                setIsPreviewLoading(false);
-                return;
-            }
+    const formatFileSize = (bytes) => {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    };
 
-            const response = await fetch(block.properties.fileUrl);
-            const text = await response.text();
-            setFilePreviewContent(text);
-        } catch (error) {
-            console.error('Error previewing file:', error);
-            alert('Unable to preview this file');
-        } finally {
-            setIsPreviewLoading(false);
+    const getEmbedUrl = (url) => {
+        try {
+            // Handle YouTube URLs
+            if (url.includes('youtube.com') || url.includes('youtu.be')) {
+                const videoId = url.includes('youtube.com') 
+                    ? url.split('v=')[1]?.split('&')[0]
+                    : url.split('youtu.be/')[1]?.split('?')[0];
+                if (videoId) {
+                    return `https://www.youtube.com/embed/${videoId}`;
+                }
+            }
+            // Handle other embed types here if needed
+            return url;
+        } catch (e) {
+            return url;
         }
     };
 
-    const isTextFile = (fileName) => {
-        const textExtensions = [
-            'txt', 'md', 'markdown', 'js', 'jsx', 'ts', 'tsx', 
-            'html', 'css', 'json', 'yml', 'yaml', 'xml', 'csv',
-            'py', 'java', 'rb', 'c', 'cpp', 'h', 'hpp', 'sql'
-        ];
-        const extension = fileName?.split('.').pop()?.toLowerCase();
-        return textExtensions.includes(extension);
+    const handlePaste = (e) => {
+        if (e.clipboardData && e.clipboardData.items) {
+            for (let i = 0; i < e.clipboardData.items.length; i++) {
+                const item = e.clipboardData.items[i];
+                if (item.type.startsWith("image/")) {
+                    e.preventDefault();
+                    const file = item.getAsFile();
+                    if (file) {
+                        handleImageUpload(file);
+                    }
+                return;
+            }
+            }
+        }
     };
 
-    const isPdfFile = (fileName) => {
-        return fileName?.toLowerCase().endsWith('.pdf');
+    const handleDragStart = (e) => {
+        setDraggedBlock(block);
+        setDraggedIndex(index);
+        e.currentTarget.classList.add('opacity-50');
     };
 
-    const isAudioFile = (fileName) => {
-        const audioExtensions = ['mp3', 'wav', 'ogg', 'm4a', 'aac'];
-        const extension = fileName?.split('.').pop()?.toLowerCase();
-        return audioExtensions.includes(extension);
+    const handleDragEnd = (e) => {
+        e.currentTarget.classList.remove('opacity-50');
+        if (dropTarget !== null && draggedIndex !== null) {
+            const finalPosition = dropPosition === 'after' ? dropTarget + 1 : dropTarget;
+            onMoveBlock(draggedIndex, finalPosition);
+        }
+        setDraggedBlock(null);
+        setDraggedIndex(null);
+        setDropTarget(null);
+        setDropPosition(null);
     };
 
-    const isVideoFile = (fileName) => {
-        const videoExtensions = ['mp4', 'webm', 'mov', 'avi', 'mkv'];
-        const extension = fileName?.split('.').pop()?.toLowerCase();
-        return videoExtensions.includes(extension);
+    const handleDragOver = (e) => {
+        e.preventDefault();
+        if (draggedBlock && draggedIndex !== index) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const mouseY = e.clientY;
+            const threshold = rect.top + (rect.height / 2);
+            
+            setDropTarget(index);
+            setDropPosition(mouseY < threshold ? 'before' : 'after');
+        }
     };
 
-    const isValidFileType = (file) => {
-        const allowedTypes = [
-            'image/',
-            'video/',
-            'audio/',
-            'application/pdf',
-            'text/',
-            'application/json',
-            'application/javascript',
-            'application/xml'
-        ];
-        return allowedTypes.some(type => file.type.startsWith(type));
+    const handleDragLeave = () => {
+        if (dropTarget === index) {
+            setDropTarget(null);
+        }
+    };
+
+    const handleToggleClick = () => {
+        const newIsOpen = !isToggleOpen;
+        setIsToggleOpen(newIsOpen);
+        onChange(block.content, {
+            ...block.properties,
+            isOpen: newIsOpen
+        });
+    };
+
+    const handleTableKeyDown = (e, rowIndex, cellIndex, currentInput) => {
+        const rows = block.properties.rows || [['']];
+        const currentRow = rows[rowIndex];
+        
+        // Only move when cursor is at the end or start of the text
+        const cursorAtEnd = currentInput.selectionStart === currentInput.value.length;
+        const cursorAtStart = currentInput.selectionStart === 0;
+
+        switch (e.key) {
+            case 'ArrowRight':
+                if (cursorAtEnd && cellIndex < currentRow.length - 1) {
+                    e.preventDefault();
+                    const nextCell = document.querySelector(
+                        `[data-row="${rowIndex}"][data-cell="${cellIndex + 1}"]`
+                    );
+                    nextCell?.focus();
+                }
+                break;
+            case 'ArrowLeft':
+                if (cursorAtStart && cellIndex > 0) {
+                    e.preventDefault();
+                    const prevCell = document.querySelector(
+                        `[data-row="${rowIndex}"][data-cell="${cellIndex - 1}"]`
+                    );
+                    prevCell?.focus();
+                }
+                break;
+            case 'ArrowUp':
+                if (rowIndex > 0) {
+                    e.preventDefault();
+                    const upCell = document.querySelector(
+                        `[data-row="${rowIndex - 1}"][data-cell="${cellIndex}"]`
+                    );
+                    upCell?.focus();
+                }
+                break;
+            case 'ArrowDown':
+                if (rowIndex < rows.length - 1) {
+                    e.preventDefault();
+                    const downCell = document.querySelector(
+                        `[data-row="${rowIndex + 1}"][data-cell="${cellIndex}"]`
+                    );
+                    downCell?.focus();
+                }
+                break;
+        }
+    };
+
+    const handleBlockFocus = () => {
+        if (block?.id && isCollaborationEnabled && canEdit) {
+            trackBlockFocus(block.id);
+        }
+    };
+
+    const handleContentChange = (content, properties = {}) => {
+        setLocalContent(content);
+        onChange(content, properties);
+        
+        if (isCollaborationEnabled && canEdit) {
+            trackContentChange(block.id, content);
+        }
     };
 
     return (
@@ -1969,7 +1970,7 @@ const BlockRenderer = ({
             
             {showCommandPalette && (
                 <div
-                    className="fixed left-0 mt-1 w-64 bg-white shadow-lg rounded-lg overflow-hidden z-[100] border"
+                    className="fixed left-0 mt-1 w-72 bg-white shadow-lg rounded-lg overflow-hidden z-[100] border"
                     style={{
                         top: inputRef.current?.getBoundingClientRect().bottom ?? 0,
                         left: inputRef.current?.getBoundingClientRect().left ?? 0,
@@ -1978,32 +1979,61 @@ const BlockRenderer = ({
                     <div className="p-2 border-b">
                         <span>/{commandQuery}</span>
                     </div>
-                    <div ref={paletteRef} className="py-2 max-h-64 overflow-y-auto">
+                    <div ref={paletteRef} className="py-2  overflow-y-auto">
                         {filteredOptions.length > 0 ? (
-                            filteredOptions.map((option, idx) => {
+                            BLOCK_CATEGORIES.map(category => {
+                                // Filter options by category and search query
+                                const categoryOptions = category.options.filter(option =>
+                                    option.label.toLowerCase().includes(commandQuery.toLowerCase())
+                                );
+                                
+                                // Only render categories that have matching options
+                                if (categoryOptions.length === 0) return null;
+                                
+                                return (
+                                    <div key={category.name} className="mb-2">
+                                        <div className="px-4 py-1 bg-gray-100 text-xs font-semibold text-gray-500">
+                                            {category.name}
+                                        </div>
+                                        {categoryOptions.map((option, idx) => {
                                 const Icon = option.icon;
+                                            // Find the index in the flattened filtered options array
+                                            const flatIdx = filteredOptions.findIndex(
+                                                o => o.label === option.label && o.type === option.type
+                                            );
+                                            
                                 return (
                                     <button
                                         key={`${option.type}-${idx}`}
                                         className={`w-full px-4 py-2 flex items-center gap-3 text-left ${
-                                            selectedOptionIndex === idx
+                                                        selectedOptionIndex === flatIdx
                                                 ? 'bg-blue-50 text-blue-600'
                                                 : 'hover:bg-gray-100'
                                         }`}
                                         onClick={() => handleOptionClick(option)}
-                                        onMouseEnter={() => setSelectedOptionIndex(idx)}
-                                    >
-                                        <Icon className={`text-xl ${
-                                            selectedOptionIndex === idx
-                                                ? 'text-blue-600'
-                                                : 'text-gray-500'
-                                        }`} />
-                                        <span>{option.label}</span>
+                                                    onMouseEnter={() => setSelectedOptionIndex(flatIdx)}
+                                                >
+                                                    <div className="flex items-center justify-center w-6 h-6 bg-gray-900 rounded-md text-white">
+                                                        <Icon className="text-lg" />
+                                                    </div>
+                                                    <div className="flex flex-col">
+                                                        <span className="font-medium">{option.label}</span>
+                                                        {option.description && (
+                                                            <span className="text-xs text-gray-500">
+                                                                {option.description}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                     </button>
+                                            );
+                                        })}
+                                    </div>
                                 );
                             })
                         ) : (
-                            <div className="p-2 text-center text-gray-500">No matches</div>
+                            <div className="px-4 py-2 text-sm text-gray-500">
+                                No options found
+                            </div>
                         )}
                     </div>
                 </div>

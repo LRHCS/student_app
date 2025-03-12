@@ -1239,6 +1239,7 @@ const MindMap = ({ lessonId, title }, ref) => {
                 }}
                 style={{ cursor: isPanning ? 'grabbing' : 'grab' }}
             >
+
                 {/* Main transform container - handles both scaling and panning */}
                 <div className="absolute inset-0 w-full h-full" style={{
                     transform: `scale(${scale}) translate(${panOffset.x / scale}px, ${panOffset.y / scale}px)`,
