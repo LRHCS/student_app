@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
-import { Card } from "..//UI";
+import { Card, ResponsiveCardGrid } from "../UI";
 import { CiEdit } from "react-icons/ci";
 import { RiDeleteBin5Line } from "react-icons/ri";
 import { AiOutlinePlus } from "react-icons/ai";
@@ -19,6 +19,7 @@ import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import CalendarWrapper from "../components/Calendar/CalendarWrapper";
 import { MdOutlineGroupAdd } from '../config/icons'
 import { FaTrophy } from 'react-icons/fa';
+import { MdEdit, MdClose } from 'react-icons/md';
 
 const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -562,23 +563,24 @@ export default function DashboardClient({ initialData, calendarData }) {
         setDropPosition(null);
 
         try {
-            // Update order in database
-            const updates = newCourses.map((course, index) => ({
-                id: course.id,
-                order: index
-            }));
-
-            const { error } = await supabase
-                .from('courses')
-                .upsert(updates, { onConflict: 'id' });
-
-            if (error) {
-                console.error('Error updating course order:', error);
-                // Optionally revert the local state if the update fails
-                // setCourses(previousCourses);
+            // Update order in database - update courses one by one to respect RLS
+            for (let i = 0; i < newCourses.length; i++) {
+                const { error } = await supabase
+                    .from('courses')
+                    .update({ order: i })
+                    .eq('id', newCourses[i].id)
+                    .eq('uid', user.id); // Make sure we're only updating the current user's courses
+                
+                if (error) {
+                    console.error(`Error updating course ${newCourses[i].id} order:`, error);
+                    // Break on first error
+                    throw error;
+                }
             }
         } catch (error) {
             console.error('Error updating course order:', error);
+            // Revert the local state if the update fails
+            fetchCourses(); // Reload the courses from the database to get the correct order
         }
     };
 
@@ -603,7 +605,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         <div className="p-4 relative">
             <div className="flex items-center justify-between">
                 <div className="flex items-center">
-                    <h1 className="text-3xl font-bold m-4 mb-6 align-middle text-center">Courses</h1>
+                    <h1 className="text-3xl font-bold m-4 mb-6 align-middle text-center ">Courses</h1>
                     <button onClick={() => setIsAddingCourse(true)} className="p-2 flex items-center justify-center" title="Add Course">
                         <AiOutlinePlus className="text-xl text-gray-500 bold hover:text-gray-700" />
                     </button>
@@ -611,7 +613,7 @@ export default function DashboardClient({ initialData, calendarData }) {
             </div>
 
             {/* Courses */}
-            <div className="flex-wrap flex-row flex gap-4">
+            <ResponsiveCardGrid>
                 {orderedCourses.length > 0 ? (
                     orderedCourses.map((course) => {
                         const counts = getUnfinishedCounts(course.id);
@@ -621,7 +623,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-full -ml-2 z-10" />
                                 )}
                                 <Card 
-                                    className={`mb-2 flex flex-col relative group cursor-move transition-all duration-200
+                                    className={`flex flex-col relative group cursor-move transition-all duration-200
                                         ${draggedCourse?.id === course.id ? 'opacity-50' : ''}
                                         ${dragOverCourse?.id === course.id ? 'scale-105 shadow-lg' : ''}`}
                                     draggable="true"
@@ -630,15 +632,15 @@ export default function DashboardClient({ initialData, calendarData }) {
                                     onDragOver={(e) => handleDragOver(e, course)}
                                     onDrop={(e) => handleDrop(e, course)}
                                 >
-                                    <div className="w-fit">
-                                        <Link href={`/course/${course.title}`} className="mr-4 text-xl font-bold">
+                                    <div className="w-full">
+                                        <Link href={`/course/${course.title}`} className="text-xl font-bold block mb-2">
                                             {course.title}
                                         </Link>
-                                        <div className="text-sm text-gray-600 mt-2 flex gap-2">
+                                        <div className="text-sm text-gray-600 mt-2 flex gap-2 items-center">
                                             <MdOutlineAssignment className="text-xl" alt="assignment"/>
                                             <p>{counts.assignments}</p>
                                         </div>
-                                        <div className="text-sm text-gray-600 mt-2 flex gap-2">
+                                        <div className="text-sm text-gray-600 mt-2 flex gap-2 items-center">
                                             <MdOutlineEvent className="text-xl" alt="exam"/>
                                             <p>{counts.exams}</p>
                                         </div>
@@ -649,14 +651,14 @@ export default function DashboardClient({ initialData, calendarData }) {
                                             className="text-gray-950 p-1 hover:bg-gray-100 rounded-full transition-colors"
                                             title="Edit course"
                                         >
-                                            <CiEdit className="text-xl" />
+                                            <MdEdit className="text-xl" />
                                         </button>
                                         <button 
                                             onClick={() => handleDeleteClick(course.id)}
-                                            className="p-1 text-red-700 hover:bg-red-50 rounded-full transition-colors"
+                                            className="text-gray-950 p-1 hover:bg-gray-100 rounded-full transition-colors"
                                             title="Delete course"
                                         >
-                                            <RiDeleteBin5Line className="text-xl" />
+                                            <MdClose className="text-xl" />
                                         </button>
                                     </div>
                                 </Card>
@@ -667,16 +669,9 @@ export default function DashboardClient({ initialData, calendarData }) {
                         );
                     })
                 ) : (
-                    <Card className="mb-2 flex flex-col justify-center items-center p-6 min-w-[250px] border-2 border-dashed border-gray-300 bg-gray-50">
-                        <div className="text-center space-y-3">
-                            <h3 className="text-lg font-medium text-gray-700">No courses yet</h3>
-                            <p className="text-sm text-gray-500">
-                                Click the + button above to create your first course
-                            </p>
-                        </div>
-                    </Card>
+                    <p className="text-gray-500">Add your first course to get started!</p>
                 )}
-            </div>
+            </ResponsiveCardGrid>
 
             {/* Study groups Section with Invitations Button */}
             <div className="flex justify-between items-center mt-8">

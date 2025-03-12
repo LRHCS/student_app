@@ -21,8 +21,6 @@ import { redirect } from 'next/navigation';
 import TopicClient from './TopicClient';
 
 export default async function TopicPage({ params }) {
-
-    
     const {topic} = await params;
     const {title} = await params;
 
@@ -41,12 +39,22 @@ export default async function TopicPage({ params }) {
     }
 
     try {
-        // Fetch topic data
+        // First get the course ID
+        const { data: course, error: courseError } = await supabase
+            .from('courses')
+            .select('id')
+            .eq('title', courseTitle)
+            .single();
+
+        if (courseError) throw courseError;
+
+        // Then fetch topic data with course ID and user ID
         const { data: topic, error: topicError } = await supabase
             .from('topics')
             .select('*, courses!inner(id, title)')
             .eq('title', topicTitle)
-            .eq('courses.title', courseTitle)
+            .eq('course_id', course.id)
+            .eq('uid', session.user.id)
             .single();
 
         if (topicError) throw topicError;

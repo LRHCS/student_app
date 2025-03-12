@@ -2,9 +2,27 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { FaFire } from 'react-icons/fa';
+import { useEffect, useState } from 'react';
 
 const StreakCelebration = ({ streak, show, onAnimationComplete }) => {
-    if (typeof window === 'undefined') return null;
+    const [isMounted, setIsMounted] = useState(false);
+    
+    // First useEffect - for mounting
+    useEffect(() => {
+        setIsMounted(true);
+        return () => setIsMounted(false);
+    }, []);
+    
+    // Second useEffect - for logging when show changes
+    // This must be called unconditionally
+    useEffect(() => {
+        if (isMounted && show) {
+            console.log("StreakCelebration is now visible with streak:", streak);
+        }
+    }, [show, streak, isMounted]);
+    
+    // Don't render anything on the server or if not mounted
+    if (!isMounted) return null;
 
     return createPortal(
         <AnimatePresence>
@@ -15,7 +33,10 @@ const StreakCelebration = ({ streak, show, onAnimationComplete }) => {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.5 }}
                     onAnimationComplete={() => {
-                        setTimeout(onAnimationComplete, 2000);
+                        setTimeout(() => {
+                            console.log("Animation complete, hiding celebration");
+                            onAnimationComplete();
+                        }, 2000);
                     }}
                     className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
                 >

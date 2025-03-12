@@ -2,14 +2,17 @@
 
 import { useState, useEffect } from "react";
 import KanbanBoard from "./Kanban/KanbanBoard";
-import PomodoroTimer from "./PomodoroTimer";
+import PomodoroTimer from "./Pomodoro/PomodoroTimer";
 import Link from "next/link";
 import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
-import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion } from "react-icons/fa";
 import { IoMdFlashlight } from "react-icons/io";
 import { MdMergeType } from "react-icons/md";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import PracticeQuestionsList from './PracticeQuestionsList';
 
 const ClientLearningSession = ({ initialData }) => {
     const [sessionStarted, setSessionStarted] = useState(false);
@@ -17,12 +20,22 @@ const ClientLearningSession = ({ initialData }) => {
     const [activeTab, setActiveTab] = useState("lessons");
     const [todayLessons, setTodayLessons] = useState([]);
     const [flashcardLessons, setFlashcardLessons] = useState([]);
+    const [practiceQuestionLessons, setPracticeQuestionLessons] = useState([]);
+    const [practiceExams, setPracticeExams] = useState([]);
     const [groupedFlashcardLessons, setGroupedFlashcardLessons] = useState({});
+    const [groupedPracticeQuestions, setGroupedPracticeQuestions] = useState({});
     const [expandedCourses, setExpandedCourses] = useState({});
+    const [expandedPracticeCourses, setExpandedPracticeCourses] = useState({});
     const [selectedLessons, setSelectedLessons] = useState([]);
+    const [selectedPracticeLessons, setSelectedPracticeLessons] = useState([]);
+    const [selectedExam, setSelectedExam] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [examsLoading, setExamsLoading] = useState(true);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const timerContext = useTimerContext();
     const isTimerRunning = timerContext?.isActive || false;
+    const router = useRouter();
+    const [loadingExamId, setLoadingExamId] = useState(null);
 
     const handleTimerStart = () => {
         setSessionStarted(true);
@@ -81,29 +94,103 @@ const ClientLearningSession = ({ initialData }) => {
     useEffect(() => {
         const fetchFlashcardLessons = async () => {
             try {
+                const { data: examsData, error } = await supabase
+                    .from("exams")
+                    .select(`
+                        id, 
+                        title,
+                        flashcards,
+                        exam_topics (
+                            topics (
+                                title,
+                                courses (
+                                    title
+                                )
+                            )
+                        )
+                    `)
+                    .not('flashcards', 'is', null);
+                
+                if (error) throw error;
+                
+                // Filter exams that actually have flashcards
+                const examsWithFlashcards = examsData.filter(
+                    exam => exam.flashcards?.questions?.length > 0
+                ).map(exam => {
+                    // Get unique courses from exam topics
+                    const courses = [...new Set(
+                        exam.exam_topics
+                            ?.map(et => et.topics?.courses?.title)
+                            .filter(Boolean) || []
+                    )];
+                    
+                    return {
+                        id: exam.id,
+                        title: exam.title,
+                        course_names: courses,
+                        questionCount: exam.flashcards?.questions?.length || 0
+                    };
+                });
+                
+                setFlashcardLessons(examsWithFlashcards);
+                
+                // Group exams by course
+                const grouped = {};
+                examsWithFlashcards.forEach(exam => {
+                    exam.course_names.forEach(courseName => {
+                        if (!grouped[courseName]) {
+                            grouped[courseName] = [];
+                        }
+                        grouped[courseName].push(exam);
+                    });
+                });
+                
+                setGroupedFlashcardLessons(grouped);
+                
+                // Initialize expanded state for all courses
+                const initialExpandedState = {};
+                Object.keys(grouped).forEach(course => {
+                    initialExpandedState[course] = true;
+                });
+                setExpandedCourses(initialExpandedState);
+                
+            } catch (error) {
+                console.error("Error fetching flashcard exams:", error);
+            }
+        };
+
+        const fetchPracticeQuestionLessons = async () => {
+            try {
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title)")
+                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title), created_at, status")
                     .not('practice_question', 'is', null);
                 
                 if (error) throw error;
                 
+                console.log("Raw practice question lessons data:", lessonsData);
+                
                 // Filter lessons that actually have questions in their practice_question
-                const lessonsWithFlashcards = lessonsData.filter(
-                    lesson => lesson.practice_question?.questions?.length > 0
+                const lessonsWithPracticeQuestions = lessonsData.filter(
+                    lesson => lesson.practice_question && 
+                             lesson.practice_question.questions && 
+                             lesson.practice_question.questions.length > 0
                 ).map(lesson => ({
                     ...lesson,
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
                     exam_name: lesson.exams?.title || "No Exam",
-                    questionCount: lesson.practice_question?.questions?.length || 0
+                    questionCount: lesson.practice_question?.questions?.length || 0,
+                    status: lesson.status || 0 // Ensure status is set
                 }));
                 
-                setFlashcardLessons(lessonsWithFlashcards);
+                console.log("Processed practice question lessons:", lessonsWithPracticeQuestions);
+                
+                setPracticeQuestionLessons(lessonsWithPracticeQuestions);
                 
                 // Group lessons by course and then by exam
                 const grouped = {};
-                lessonsWithFlashcards.forEach(lesson => {
+                lessonsWithPracticeQuestions.forEach(lesson => {
                     const courseName = lesson.course_name;
                     const examName = lesson.exam_name;
                     
@@ -118,21 +205,93 @@ const ClientLearningSession = ({ initialData }) => {
                     grouped[courseName][examName].push(lesson);
                 });
                 
-                setGroupedFlashcardLessons(grouped);
+                setGroupedPracticeQuestions(grouped);
                 
                 // Initialize expanded state for all courses
                 const initialExpandedState = {};
                 Object.keys(grouped).forEach(course => {
                     initialExpandedState[course] = true;
                 });
-                setExpandedCourses(initialExpandedState);
+                setExpandedPracticeCourses(initialExpandedState);
                 
             } catch (error) {
-                console.error("Error fetching flashcard lessons:", error);
+                console.error("Error fetching practice question lessons:", error);
             }
         };
 
         fetchFlashcardLessons();
+        fetchPracticeQuestionLessons();
+    }, []);
+
+    // Fetch practice exams
+    useEffect(() => {
+        const fetchPracticeExams = async () => {
+            setExamsLoading(true);
+            try {
+                // Get current date in YYYY-MM-DD format
+                const today = new Date().toISOString().split('T')[0];
+                
+                const { data: examsData, error } = await supabase
+                    .from("exams")
+                    .select(`
+                        id, 
+                        title,
+                        date,
+                        status,
+                        exam_topics (
+                            topic_id,
+                            topics (
+                                id,
+                                title,
+                                courses (
+                                    id,
+                                    title
+                                )
+                            )
+                        )
+                    `)
+                    .gte('date', today) // Get exams with date from today onwards
+                    .order('date', { ascending: true });
+                
+                if (error) throw error;
+                
+                // Add course information and format dates
+                const formattedExams = examsData.map(exam => {
+                    // Get unique courses from exam topics
+                    const courses = [...new Set(
+                        exam.exam_topics
+                            ?.map(et => et.topics?.courses?.title)
+                            .filter(Boolean) || []
+                    )];
+                    
+                    // Format date for display
+                    const formattedDate = new Date(exam.date).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                    
+                    // Calculate days until exam
+                    const daysUntil = Math.ceil((new Date(exam.date) - new Date()) / (1000 * 60 * 60 * 24));
+                    
+                    return {
+                        ...exam,
+                        courses,
+                        formattedDate,
+                        daysUntil,
+                        courseNames: courses.join(", ")
+                    };
+                });
+                
+                setPracticeExams(formattedExams);
+            } catch (error) {
+                console.error("Error fetching practice exams:", error);
+            } finally {
+                setExamsLoading(false);
+            }
+        };
+
+        fetchPracticeExams();
     }, []);
 
     // Toggle course expansion
@@ -143,9 +302,28 @@ const ClientLearningSession = ({ initialData }) => {
         }));
     };
 
+    // Toggle course expansion for practice questions
+    const togglePracticeCourseExpansion = (courseName) => {
+        setExpandedPracticeCourses(prev => ({
+            ...prev,
+            [courseName]: !prev[courseName]
+        }));
+    };
+
     // Toggle lesson selection for merged flashcards
-    const toggleLessonSelection = (lessonId) => {
+    const toggleLessonSelection = (examId) => {
         setSelectedLessons(prev => {
+            if (prev.includes(examId)) {
+                return prev.filter(id => id !== examId);
+            } else {
+                return [...prev, examId];
+            }
+        });
+    };
+
+    // Toggle practice lesson selection
+    const togglePracticeLessonSelection = (lessonId) => {
+        setSelectedPracticeLessons(prev => {
             if (prev.includes(lessonId)) {
                 return prev.filter(id => id !== lessonId);
             } else {
@@ -154,10 +332,76 @@ const ClientLearningSession = ({ initialData }) => {
         });
     };
 
+    // Handle selecting an exam for practice
+    const handleSelectExam = (examId) => {
+        setSelectedExam(examId === selectedExam ? null : examId);
+    };
+
     // Generate URL for merged flashcards
     const getMergedFlashcardsUrl = (mode = "normal") => {
         if (selectedLessons.length === 0) return "/flashcards";
-        return `/flashcards?lessons=${selectedLessons.join(",")}&mode=${mode}`;
+        return `/flashcards?exams=${selectedLessons.join(",")}&mode=${mode}`;
+    };
+
+    // Generate URL for merged practice questions
+    const getMergedPracticeQuestionsUrl = (mode = "normal") => {
+        if (selectedPracticeLessons.length === 0) return "/flashcards";
+        return `/flashcards?lessons=${selectedPracticeLessons.join(",")}&mode=${mode}`;
+    };
+
+    // Generate URL for practice exam
+    const getPracticeExamUrl = (examId) => {
+        return `/practice-exam?exam=${examId}`;
+    };
+
+    // Handle starting a practice exam - sends request to generatePracticeExam API
+    const handleStartPracticeExam = async (exam) => {
+        // Set loading state for this specific exam
+        setLoadingExamId(exam.id);
+        
+        // Extract topics from the exam
+        const topics = exam.exam_topics.map(et => ({
+            id: et.topics.id,
+            title: et.topics.title
+        }));
+        
+        if (topics.length === 0) {
+            toast.error("No topics found for this exam.");
+            setLoadingExamId(null);
+            return;
+        }
+        
+        // For now, use the first topic - you may want to enhance this to handle multiple topics
+        const firstTopic = topics[0];
+        
+        try {
+            const response = await fetch("/api/generatePracticeExam", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    topicId: firstTopic.id,
+                    topicTitle: firstTopic.title,
+                }),
+            });
+            
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || "Failed to generate practice exam");
+            }
+            
+            toast.success("Practice exam generated!");
+            
+            // Redirect to the practice exam page
+            router.push(`/course/${encodeURIComponent(exam.exam_topics[0].topics.courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`);
+            
+        } catch (error) {
+            toast.error(error.message || "Failed to generate practice exam");
+            console.error("Error generating practice exam:", error);
+            // Reset loading state if there's an error
+            setLoadingExamId(null);
+        }
     };
 
     return (
@@ -179,40 +423,157 @@ const ClientLearningSession = ({ initialData }) => {
                 />
             </div>
 
-            {/* Tabs Navigation */}
-            <div className="flex border-b mb-4 justify-center">
-                <button
-                    className={`px-4 py-2 flex items-center space-x-2 ${
-                        activeTab === "lessons" 
-                            ? "border-b-2 border-blue-500 text-blue-600 font-medium" 
-                            : "text-gray-600 hover:text-blue-500"
-                    }`}
-                    onClick={() => setActiveTab("lessons")}
+            {/* Mobile Dropdown Menu - Visible only on small screens */}
+            <div className="md:hidden mb-4 border-b pb-2">
+                <div 
+                    className="flex items-center justify-between p-3 bg-white rounded-lg shadow-sm cursor-pointer"
+                    onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 >
-                    <FaBook />
-                    <span>This Week's Lessons ({todayLessons.length})</span>
-                </button>
+                    <div className="flex items-center">
+                        {activeTab === "tasks" && <FaBook className="mr-2" />}
+                        {activeTab === "lessons" && <FaBook className="mr-2" />}
+                        {activeTab === "flashcards" && <IoMdFlashlight className="mr-2" />}
+                        {activeTab === "practicequestions" && <FaClipboardCheck className="mr-2" />}
+                        {activeTab === "practiceexams" && <FaGraduationCap className="mr-2" />}
+                        <span className="font-medium capitalize">{
+                            activeTab === "practicequestions" 
+                                ? "Practice Questions" 
+                                : activeTab === "practiceexams" 
+                                    ? "Practice Exams" 
+                                    : activeTab
+                        }</span>
+                    </div>
+                    <FaChevronDown className={`text-gray-500 transition-transform duration-200 ${mobileMenuOpen ? 'transform rotate-180' : ''}`} />
+                </div>
+                
+                {/* Dropdown Menu Items */}
+                {mobileMenuOpen && (
+                    <div className="bg-white rounded-b-lg shadow-md mt-1 border overflow-hidden">
+                        <button
+                            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "tasks" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                            onClick={() => {
+                                setActiveTab("tasks");
+                                setMobileMenuOpen(false);
+                            }}
+                        >
+                            <FaBook className="mr-3 text-blue-500" />
+                            <span>Assignments & Exams</span>
+                        </button>
+                        
+                        <button
+                            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "lessons" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                            onClick={() => {
+                                setActiveTab("lessons");
+                                setMobileMenuOpen(false);
+                            }}
+                        >
+                            <FaBook className="mr-3 text-blue-500" />
+                            <span>Today's Lessons</span>
+                        </button>
+                        
+                        <button
+                            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "flashcards" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                            onClick={() => {
+                                setActiveTab("flashcards");
+                                setMobileMenuOpen(false);
+                            }}
+                        >
+                            <IoMdFlashlight className="mr-3 text-blue-500" />
+                            <span>Flashcards</span>
+                        </button>
+                        
+                        <button
+                            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "practicequestions" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                            onClick={() => {
+                                setActiveTab("practicequestions");
+                                setMobileMenuOpen(false);
+                            }}
+                        >
+                            <FaClipboardCheck className="mr-3 text-blue-500" />
+                            <span>Practice Questions</span>
+                        </button>
+                        
+                        <button
+                            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "practiceexams" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                            onClick={() => {
+                                setActiveTab("practiceexams");
+                                setMobileMenuOpen(false);
+                            }}
+                        >
+                            <FaGraduationCap className="mr-3 text-blue-500" />
+                            <span>Practice Exams</span>
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {/* Desktop Tabs Navigation - Hidden on mobile */}
+            <div className="hidden md:flex flex-wrap justify-center border-b mb-4 overflow-x-auto">
                 <button
-                    className={`px-4 py-2 flex items-center space-x-2 ${
+                    className={`px-3 py-2 flex items-center space-x-1 text-sm sm:text-base sm:px-4 ${
                         activeTab === "tasks" 
                             ? "border-b-2 border-blue-500 text-blue-600 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
                     onClick={() => setActiveTab("tasks")}
                 >
-                    <FaClipboardCheck />
-                    <span>Assignments & Exams</span>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <FaBook className="text-xs sm:text-base" />
+                        <span className="whitespace-nowrap">Assignments</span>
+                    </div>
+                </button>
+
+                <button
+                    className={`px-3 py-2 flex items-center text-sm sm:text-base sm:px-4 ${
+                        activeTab === "lessons" 
+                            ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
+                            : "text-gray-600 hover:text-blue-500"
+                    }`}
+                    onClick={() => setActiveTab("lessons")}
+                >
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <FaBook className="text-xs sm:text-base" />
+                        <span className="whitespace-nowrap">Today's Lessons</span>
+                    </div>
                 </button>
                 <button
-                    className={`px-4 py-2 flex items-center space-x-2 ${
+                    className={`px-3 py-2 flex items-center text-sm sm:text-base sm:px-4 ${
                         activeTab === "flashcards" 
-                            ? "border-b-2 border-blue-500 text-blue-600 font-medium" 
+                            ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
                     onClick={() => setActiveTab("flashcards")}
                 >
-                    <IoMdFlashlight />
-                    <span>Flashcards</span>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <IoMdFlashlight className="text-xs sm:text-base" />
+                        <span className="whitespace-nowrap">Flashcards</span>
+                    </div>
+                </button>
+                <button
+                    className={`px-3 py-2 flex items-center text-sm sm:text-base sm:px-4 ${
+                        activeTab === "practicequestions" 
+                            ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
+                            : "text-gray-600 hover:text-blue-500"
+                    }`}
+                    onClick={() => setActiveTab("practicequestions")}
+                >
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <FaClipboardCheck className="text-xs sm:text-base" />
+                        <span className="whitespace-nowrap">Practice</span>
+                    </div>
+                </button>
+                <button
+                    className={`px-3 py-2 flex items-center text-sm sm:text-base sm:px-4 ${
+                        activeTab === "practiceexams" 
+                            ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
+                            : "text-gray-600 hover:text-blue-500"
+                    }`}
+                    onClick={() => setActiveTab("practiceexams")}
+                >
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <FaGraduationCap className="text-xs sm:text-base" />
+                        <span className="whitespace-nowrap">Exams</span>
+                    </div>
                 </button>
             </div>
 
@@ -254,64 +615,64 @@ const ClientLearningSession = ({ initialData }) => {
                     <div>
                         <h2 className="text-xl font-semibold mb-4">Flashcards</h2>
                         
-                        {/* Flashcard Modes */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                        {/* Flashcard Modes - Made responsive for mobile */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
                             <Link 
                                 href={getMergedFlashcardsUrl("normal")}
-                                className={`flex flex-col items-center justify-center p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
                                     if (selectedLessons.length === 0) e.preventDefault();
                                 }}
                             >
-                                <IoMdFlashlight className="text-3xl mb-2 text-blue-500" />
-                                <h3 className="font-medium">Normal Mode</h3>
-                                <p className="text-sm text-gray-500 text-center mt-1">
+                                <IoMdFlashlight className="text-2xl sm:text-3xl mb-2 text-blue-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Normal Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
                                     Review flashcards at your own pace
                                 </p>
                             </Link>
                             
                             <Link 
                                 href={getMergedFlashcardsUrl("learning")}
-                                className={`flex flex-col items-center justify-center p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
                                     if (selectedLessons.length === 0) e.preventDefault();
                                 }}
                             >
-                                <FaGraduationCap className="text-3xl mb-2 text-green-500" />
-                                <h3 className="font-medium">Learning Mode</h3>
-                                <p className="text-sm text-gray-500 text-center mt-1">
+                                <FaGraduationCap className="text-2xl sm:text-3xl mb-2 text-green-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Learning Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
                                     Space-repetition based learning
                                 </p>
                             </Link>
                             
                             <Link 
                                 href={getMergedFlashcardsUrl("test")}
-                                className={`flex flex-col items-center justify-center p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
                                     if (selectedLessons.length === 0) e.preventDefault();
                                 }}
                             >
-                                <FaClipboardCheck className="text-3xl mb-2 text-purple-500" />
-                                <h3 className="font-medium">Test Mode</h3>
-                                <p className="text-sm text-gray-500 text-center mt-1">
+                                <FaClipboardCheck className="text-2xl sm:text-3xl mb-2 text-purple-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Test Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
                                     Test your knowledge
                                 </p>
                             </Link>
                         </div>
 
                         {/* Merge Flashcards Section */}
-                        <div className="bg-white p-4 rounded-lg shadow-md border mb-6 ">
+                        <div className="bg-white p-3 sm:p-4 rounded-lg shadow-md border mb-6">
                             <div className="flex items-center mb-4">
-                                <MdMergeType className="text-2xl mr-2 text-blue-500" />
-                                <h3 className="text-lg font-medium">Merge & Learn</h3>
+                                <MdMergeType className="text-xl sm:text-2xl mr-2 text-blue-500" />
+                                <h3 className="text-base sm:text-lg font-medium">Merge & Study</h3>
                             </div>
-                            <p className="text-gray-600 mb-4">
+                            <p className="text-xs sm:text-sm text-gray-600 mb-4">
                                 Select multiple lessons to merge their flashcards and learn them together.
                             </p>
                             
@@ -333,53 +694,31 @@ const ClientLearningSession = ({ initialData }) => {
                                                         {courseName}
                                                     </div>
                                                     <div className="text-sm text-gray-500">
-                                                        {Object.values(exams).flat().length} lessons
+                                                        {exams.length} lessons
                                                     </div>
                                                 </div>
                                                 
-                                                {/* Course Content - Exams and their lessons */}
+                                                {/* Course Content - Exams and their flashcards */}
                                                 {expandedCourses[courseName] && (
                                                     <div className="divide-y">
-                                                        {Object.entries(exams).map(([examName, lessons]) => (
-                                                            <div key={`${courseName}-${examName}`} className="p-2">
-                                                                {/* Exam Header */}
-                                                                <div className="px-2 py-1 mb-2">
-                                                                    <div className="font-medium text-sm text-gray-700">
-                                                                        {examName}
-                                                                    </div>
+                                                        {exams.map(exam => (
+                                                            <div 
+                                                                key={exam.id}
+                                                                className={`p-3 border-b flex items-center justify-between cursor-pointer transition ${
+                                                                    selectedLessons.includes(exam.id) 
+                                                                        ? "bg-blue-50" 
+                                                                        : "bg-white hover:bg-gray-50"
+                                                                }`}
+                                                                onClick={() => toggleLessonSelection(exam.id)}
+                                                            >
+                                                                <div className="flex items-center">
+                                                                    {selectedLessons.includes(exam.id) && (
+                                                                        <FaPlayCircle className="mr-2 text-blue-500" />
+                                                                    )}
+                                                                    {exam.title}
                                                                 </div>
-                                                                
-                                                                {/* Lessons under this exam */}
-                                                                <div className="space-y-2 pl-4">
-                                                                    {lessons.map(lesson => (
-                                                                        <div 
-                                                                            key={lesson.id}
-                                                                            className={`p-3 border rounded-md flex items-center justify-between cursor-pointer transition ${
-                                                                                selectedLessons.includes(lesson.id) 
-                                                                                    ? "bg-blue-50 border-blue-300" 
-                                                                                    : "bg-white hover:bg-gray-50"
-                                                                            }`}
-                                                                            onClick={() => toggleLessonSelection(lesson.id)}
-                                                                        >
-                                                                            <div>
-                                                                                <div className="font-medium">{lesson.title}</div>
-                                                                                <div className="text-xs text-gray-500">
-                                                                                    {lesson.topic_name}
-                                                                                </div>
-                                                                            </div>
-                                                                            <div className="flex items-center">
-                                                                                <span className="text-gray-500 text-sm mr-2">
-                                                                                    {lesson.questionCount} cards
-                                                                                </span>
-                                                                                <input 
-                                                                                    type="checkbox" 
-                                                                                    checked={selectedLessons.includes(lesson.id)}
-                                                                                    onChange={() => {}} // Controlled component
-                                                                                    className="h-5 w-5 text-blue-600 rounded"
-                                                                                />
-                                                                            </div>
-                                                                        </div>
-                                                                    ))}
+                                                                <div className="text-sm text-gray-500">
+                                                                    {exam.questionCount} questions
                                                                 </div>
                                                             </div>
                                                         ))}
@@ -389,37 +728,121 @@ const ClientLearningSession = ({ initialData }) => {
                                         ))}
                                     </div>
                                 ) : (
-                                    <div className="text-center py-4 text-gray-500">
-                                        <p>No lessons with flashcards found.</p>
+                                    <div className="text-center py-8 text-gray-500">
+                                        <p>No flashcards found.</p>
                                     </div>
                                 )}
                             </div>
-                            
-                            <div className="mt-4 flex justify-between items-center">
-                                <div className="text-sm">
-                                    <span className="font-medium">{selectedLessons.length}</span> lessons selected
-                                </div>
-                                <div className="space-x-2">
-                                    <button 
-                                        className="px-3 py-1 text-gray-600 border rounded hover:bg-gray-50"
-                                        onClick={() => setSelectedLessons([])}
-                                    >
-                                        Clear
-                                    </button>
-                                    <Link 
-                                        href={getMergedFlashcardsUrl()}
-                                        className={`px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 inline-block ${
-                                            selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
-                                        }`}
-                                        onClick={e => {
-                                            if (selectedLessons.length === 0) e.preventDefault();
-                                        }}
-                                    >
-                                        Start Learning
-                                    </Link>
+                        </div>
+                    </div>
+                )}
+
+                {/* Practice Questions Tab */}
+                {activeTab === "practicequestions" && (
+                    <div>
+                        {practiceQuestionLessons && practiceQuestionLessons.length > 0 ? (
+                            <PracticeQuestionsList practiceQuestionLessons={practiceQuestionLessons} />
+                        ) : (
+                            <div className="text-center py-8 text-gray-500">
+                                <p>No practice questions found.</p>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Practice Exams Tab */}
+                {activeTab === "practiceexams" && (
+                    <div>
+                        <h2 className="text-xl font-semibold mb-4 sm:mb-6">Practice Exams</h2>
+                        
+                        {examsLoading ? (
+                            <div className="flex justify-center items-center h-40">
+                                <div className="animate-spin rounded-full h-10 w-10 sm:h-12 sm:w-12 border-t-2 border-b-2 border-blue-500"></div>
+                            </div>
+                        ) : practiceExams.length > 0 ? (
+                            <div className="space-y-3 sm:space-y-4">
+                                <div className="grid grid-cols-1 gap-3 sm:gap-4">
+                                    {practiceExams.map(exam => (
+                                        <div 
+                                            key={exam.id} 
+                                            className={`border rounded-lg shadow-sm transition duration-200 ${
+                                                selectedExam === exam.id 
+                                                    ? "border-blue-500 bg-blue-50" 
+                                                    : "hover:shadow-md"
+                                            }`}
+                                        >
+                                            <div 
+                                                className="p-3 sm:p-4 cursor-pointer flex justify-between items-start sm:items-center"
+                                                onClick={() => handleSelectExam(exam.id)}
+                                            >
+                                                <div>
+                                                    <h3 className="font-semibold text-base sm:text-lg">{exam.title}</h3>
+                                                    <div className="text-xs sm:text-sm text-gray-600 mt-1">
+                                                        <div>Courses: {exam.courseNames}</div>
+                                                        <div className="flex flex-wrap items-center mt-1 gap-2">
+                                                            <span 
+                                                                className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-0.5 rounded-full text-xs font-medium ${
+                                                                    exam.daysUntil <= 7 
+                                                                        ? "bg-red-100 text-red-800" 
+                                                                        : exam.daysUntil <= 14 
+                                                                            ? "bg-yellow-100 text-yellow-800" 
+                                                                            : "bg-green-100 text-green-800"
+                                                                }`}
+                                                            >
+                                                                {exam.daysUntil <= 0 
+                                                                    ? "Today" 
+                                                                    : exam.daysUntil === 1 
+                                                                        ? "Tomorrow" 
+                                                                        : `${exam.daysUntil} days left`
+                                                                }
+                                                            </span>
+                                                            <span className="text-gray-500">{exam.formattedDate}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <input 
+                                                        type="radio" 
+                                                        checked={selectedExam === exam.id}
+                                                        onChange={() => {}}
+                                                        className="h-5 w-5 text-blue-600"
+                                                    />
+                                                </div>
+                                            </div>
+                                            
+                                            {selectedExam === exam.id && (
+                                                <div className="p-4 bg-gray-50 border-t flex justify-end">
+                                                    <button
+                                                        onClick={() => handleStartPracticeExam(exam)}
+                                                        disabled={loadingExamId === exam.id}
+                                                        className={`px-4 py-2 bg-blue-600 text-white rounded font-medium transition flex items-center ${
+                                                            loadingExamId === exam.id ? 'opacity-75 cursor-not-allowed' : 'hover:bg-blue-700'
+                                                        }`}
+                                                    >
+                                                        {loadingExamId === exam.id ? (
+                                                            <>
+                                                                <div className="animate-spin mr-2 h-5 w-5 border-t-2 border-b-2 border-white rounded-full"></div>
+                                                                Generating...
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <FaPlayCircle className="mr-2" />
+                                                                Start Practice Exam
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
-                        </div>
+                        ) : (
+                            <div className="bg-gray-50 p-6 rounded-lg text-center">
+                                <h3 className="text-lg font-medium text-gray-600 mb-2">No upcoming exams found</h3>
+                                <p className="text-gray-500">Check back later for upcoming exams or ask your instructor to schedule exams.</p>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -427,4 +850,4 @@ const ClientLearningSession = ({ initialData }) => {
     );
 };
 
-export default ClientLearningSession; 
+export default ClientLearningSession;

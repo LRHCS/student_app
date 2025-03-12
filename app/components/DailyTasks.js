@@ -11,7 +11,8 @@ import {
 import { 
   FaNoteSticky, 
   FaClipboardCheck, 
-  FaBrain 
+  FaBrain,
+  FaHourglassHalf
 } from 'react-icons/fa6';
 import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
@@ -45,6 +46,13 @@ const DailyTasks = () => {
       description: 'Study using flashcards or practice questions in your exams or lessons',
       icon: <FaBrain className="text-purple-500" />,
       xp: 20
+    },
+    {
+      id: 'complete_pomodoro',
+      name: 'Complete a Pomodoro Session',
+      description: 'Finish at least one pomodoro study session',
+      icon: <FaHourglassHalf className="text-orange-500" />,
+      xp: 30
     }
   ];
 
@@ -93,7 +101,7 @@ const DailyTasks = () => {
       // 1. Check for flashcard usage in profile's daily_activity
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('daily_activity')
+        .select('daily_activity, pomodoro_sessions')
         .eq('id', user.id)
         .single();
       
@@ -159,6 +167,25 @@ const DailyTasks = () => {
       // Add the task if any learning activity was detected
       if (hasCompletedLearningTask) {
         completedTasks.push('use_flashcards');
+      }
+
+      // Check for completed pomodoro sessions today
+      try {
+        // Make sure we have a valid profile object
+        if (profile) {
+          // Safely access pomodoro_sessions with fallbacks
+          const pomodoroSessions = profile.pomodoro_sessions || {};
+          // Safely access today's sessions with a default empty object
+          const todaysSessions = pomodoroSessions[today] || { count: 0 };
+          
+          // Check if any pomodoro sessions were completed today
+          if (todaysSessions.count > 0) {
+            completedTasks.push('complete_pomodoro');
+          }
+        }
+      } catch (error) {
+        console.error('Error checking pomodoro sessions:', error);
+        // Continue execution even if there's an error
       }
 
       // Check if user has already claimed these tasks today

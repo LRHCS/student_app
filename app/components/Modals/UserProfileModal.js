@@ -119,6 +119,22 @@ export default function UserProfileModal({ userId, onClose }) {
               fill
               className="rounded-full object-cover"
             />
+            {/* Level indicator */}
+            <div 
+              className={`absolute backdrop-blur-2xl -bottom-2 -right-2 text-white text-sm font-bold rounded-full w-8 h-8 flex items-center justify-center border-2 border-white shadow-md transition-all
+                ${profileData.xpProgress.level >= 100 ? 'bg-yellow-500' : 
+                  profileData.xpProgress.level >= 80 ? 'bg-orange-500' : 
+                  profileData.xpProgress.level >= 60 ? 'bg-red-500' : 
+                  profileData.xpProgress.level >= 40 ? 'bg-purple-500' : 
+                  profileData.xpProgress.level >= 20 ? 'bg-indigo-500' : 
+                  profileData.xpProgress.level >= 10 ? 'bg-blue-500' : 
+                  profileData.xpProgress.level >= 5 ? 'bg-green-500' : 
+                  'bg-gray-500'}
+              `}
+              title={`Level ${profileData.xpProgress.level}`}
+            >
+              {profileData.xpProgress.level}
+            </div>
           </div>
           <div>
             <h4 className="text-xl font-bold">{profileData.display_name || 'User'}</h4>

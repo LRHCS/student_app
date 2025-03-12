@@ -150,6 +150,7 @@ function FlashcardContent() {
 
   const topic_id = searchParams.get("topic_id");
   const exam_id = searchParams.get("exam_id");
+  const exam_ids = searchParams.get("exam_ids");
 
   // Function to shuffle the flashcards
   const shuffleFlashcards = useCallback(() => {
@@ -251,7 +252,7 @@ function FlashcardContent() {
 
   useEffect(() => {
     fetchFlashcards();
-  }, []);
+  }, [topic_id, exam_id, exam_ids, mode]);
 
   // Keyboard shortcuts: Space or ArrowUp/ArrowDown flip card, ArrowLeft/ArrowRight for navigation.
   useEffect(() => {
@@ -342,6 +343,68 @@ function FlashcardContent() {
         return;
       } catch (err) {
         console.error("Error fetching exam flashcards:", err);
+        setLoading(false);
+        return;
+      }
+    }
+    
+    // If exam_ids is provided, fetch flashcards from multiple exams
+    if (exam_ids) {
+      try {
+        const examIdsArray = exam_ids.split(',');
+        
+        const { data: examsData, error: examsError } = await supabase
+          .from("exams")
+          .select("id, title, flashcards")
+          .in("id", examIdsArray)
+          .not("flashcards", "is", null);
+
+        if (examsError) throw examsError;
+
+        const now = new Date();
+        const allCards = [];
+        const ratings = {};
+        
+        examsData.forEach(examData => {
+          if (examData && examData.flashcards && examData.flashcards.questions) {
+            const examCards = examData.flashcards.questions.map(card => ({
+              ...card,
+              examTitle: examData.title,
+              examId: examData.id,
+              nextReview: card.nextReview ? new Date(card.nextReview) : now,
+              interval: card.interval || 0
+            }));
+            
+            allCards.push(...examCards);
+            
+            // Load user ratings
+            examCards.forEach(card => {
+              if (card.rating) {
+                ratings[`${examData.id}_${card.question}`] = card.rating;
+              }
+            });
+          }
+        });
+
+        setFlashcards(allCards);
+        setUserRatings(ratings);
+        
+        // Set due cards for learning mode
+        if (mode === 'learning') {
+          const dueCards = allCards.filter(card => {
+            const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+            return reviewDate && reviewDate <= now;
+          });
+          setDueCards(dueCards);
+        }
+        
+        // Initialize card results array
+        setCardResults(new Array(allCards.length).fill(null));
+        
+        setLoading(false);
+        return;
+      } catch (err) {
+        console.error("Error fetching multiple exam flashcards:", err);
         setLoading(false);
         return;
       }

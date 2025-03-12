@@ -685,7 +685,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                           {canEdit && (
                             <button
                               onClick={() => handleSave(q.id, q.question, q.answer)}
-                              className="bg-green-500 text-white px-2 py-1 rounded text-sm hover:bg-green-600"
+                              className="bg-blue-500   text-white px-2 py-1 rounded text-sm hover:bg-blue-600"
                             >
                               Save
                             </button>

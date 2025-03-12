@@ -77,7 +77,7 @@ export async function POST(request) {
     let mindmapData;
     try {
       const msg = await anthropic.messages.create({
-        model: "claude-3-haiku-20240307",
+        model: "claude-3-5-haiku-20241022",
         max_tokens: 3000,
         temperature: 0.7,
         messages: [
@@ -94,9 +94,21 @@ ${content}
 The main topic of this note is: "${title}"
 
 Create a JSON structure representing a mind map with: 
-- A central node for the main topic
-- 5-8 key concept nodes directly connected to the central node
-- 1-3 detail nodes for each key concept
+- [ ]  List the Key Terms
+- [ ]  Outline the Terms (Main Topics, Sub Topics), Only use Keywords
+    1. Grouping
+        1. Put Related things together
+- [ ]  Main topics
+- [ ]  Find the Thought Process (Flow of ideas, know the starting point)
+    - How does the main Terms relate to each other
+    - Cause / Effect of something other
+    - Part of something
+    - Location / Timing
+    1. Relational
+        1. How Ideas are related together (important enough)
+    2. Directional
+        1. Arrow
+- [ ]  Find the Relationships
 
 The exact JSON format must be:
 
@@ -137,6 +149,7 @@ Requirements:
 5. Ensure all connections have valid start and end node IDs
 6. Do not include any comments in the JSON structure
 7. No More than 3000 tokens.(This is important, do not exceed this limit), this is about 15 Nodes
+8. The Language should be the same as the student's note
 
 IMPORTANT: Your entire response must be a single, valid, parseable JSON object with no additional text, explanation, or markdown. The JSON should start with { and end with } with nothing before or after.`
           }

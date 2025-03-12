@@ -1,12 +1,12 @@
 import React from "react";
 import Link from "next/link";
 import { useDrag } from "react-dnd";
-import { FaBook, FaClipboardCheck, FaFileAlt } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaFileAlt, FaQuestion } from "react-icons/fa";
 
 const KanbanCard = ({ task, onEdit, onDelete }) => {
     const [{ isDragging }, drag] = useDrag({
         type: "CARD",
-        item: { ...task },
+        item: task,
         collect: (monitor) => ({
             isDragging: monitor.isDragging(),
         }),
@@ -14,20 +14,16 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
 
     // Create URLs for different task types
     let taskUrl = "#";
-    let taskIcon;
-    
+    let taskIcon = null;
+
     if (task.type === "exam") {
-        taskUrl = `/exam/${task.id}`;
-        taskIcon = <FaFileAlt className="text-red-500" />;
-    } else if (task.type === "lesson") {
-        // Format the URL for a lesson
-        const courseTitle = encodeURIComponent(task.course_name || '');
-        const topicTitle = encodeURIComponent(task.topic_name || '');
-        taskUrl = `/course/${courseTitle}/topic/${topicTitle}/notes/${task.id}`;
-        taskIcon = <FaBook className="text-blue-500" />;
-    } else {
-        // Assignment
+        taskUrl = `/exams/${task.id}`;
+        taskIcon = <FaFileAlt className="text-blue-500" />;
+    } else if (task.type === "assignment") {
         taskIcon = <FaClipboardCheck className="text-green-500" />;
+    } else if (task.type === "lesson") {
+        taskUrl = `/lessons/${task.id}`;
+        taskIcon = <FaBook className="text-purple-500" />;
     }
 
     const dueDate = task.date ? new Date(task.date) : null;
@@ -73,6 +69,14 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
                                     <span>{task.topic_name}</span>
                                 </>
                             )}
+                        </div>
+                    )}
+
+                    {/* Display question count for practice questions */}
+                    {task.questionCount > 0 && (
+                        <div className="text-xs md:text-sm text-gray-600 mt-1 flex items-center">
+                            <FaQuestion className="mr-1 text-blue-500" />
+                            <span>{task.questionCount} questions</span>
                         </div>
                     )}
                 </div>

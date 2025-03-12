@@ -1386,42 +1386,6 @@ export default function NotesClient({ initialData }) {
         setSelectedBlocks([]);
     };
 
-    // Handle keyboard shortcuts
-    const handleKeyDown = (e) => {
-        // Delete selected blocks
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlocks.length > 0) {
-            // Only handle if we're not in an input field
-            if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-                e.preventDefault();
-                handleMultipleBlocksOperation('delete');
-            }
-        }
-        
-        // Select all blocks with Ctrl+A
-        if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
-            // If not focused in input field
-            if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-                e.preventDefault();
-                setSelectedBlocks(blocks.map((_, index) => index));
-            }
-        }
-        
-        // Copy selected blocks with Ctrl+C
-        if (e.key === 'c' && (e.ctrlKey || e.metaKey) && selectedBlocks.length > 0) {
-            // If not focused in an input field or there are multiple blocks selected
-            if ((e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') || selectedBlocks.length > 1) {
-                e.preventDefault();
-                copySelectedBlocks();
-            }
-        }
-
-        // Add support for Escape key to clear selection
-        if (e.key === 'Escape') {
-            setSelectedBlocks([]);
-            setIsSelectionMode(false);
-        }
-    };
-
     // Copy selected blocks to clipboard
     const copySelectedBlocks = () => {
         // Get content from selected blocks
@@ -1477,6 +1441,52 @@ export default function NotesClient({ initialData }) {
                 });
         }
     };
+
+    // Add global keyboard event listener for delete operations
+    useEffect(() => {
+        const keyDownHandler = (e) => {
+            // Delete selected blocks
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlocks.length > 0) {
+                // Only handle if we're not in an input field
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                    handleMultipleBlocksOperation('delete');
+                }
+            }
+            
+            // Select all blocks with Ctrl+A
+            if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
+                // If not focused in input field
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                    setSelectedBlocks(blocks.map((_, index) => index));
+                }
+            }
+            
+            // Copy selected blocks with Ctrl+C
+            if (e.key === 'c' && (e.ctrlKey || e.metaKey) && selectedBlocks.length > 0) {
+                // If not focused in an input field or there are multiple blocks selected
+                if ((e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') || selectedBlocks.length > 1) {
+                    e.preventDefault();
+                    copySelectedBlocks();
+                }
+            }
+
+            // Add support for Escape key to clear selection
+            if (e.key === 'Escape') {
+                setSelectedBlocks([]);
+                setIsSelectionMode(false);
+            }
+        };
+
+        // Add global keyboard event listener
+        document.addEventListener('keydown', keyDownHandler);
+        
+        // Cleanup function
+        return () => {
+            document.removeEventListener('keydown', keyDownHandler);
+        };
+    }, [selectedBlocks, blocks]);
 
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
@@ -1571,18 +1581,21 @@ export default function NotesClient({ initialData }) {
                             : 'w-1/2'
                     } border-r border-gray-200 z-30 bg-white flex flex-col h-full`}
                 >
-                    <div className="note-content-container flex-1 overflow-y-auto">
+                    <div className="note-content-container flex-1 overflow-y-auto" id="note-content-container">
                         {/* Drawing Layer */}
                         <div 
-                            className="absolute top-0 left-0 right-0 bottom-0 w-full h-full"
+                            className="absolute inset-0 z-10"
                             style={{ 
                                 pointerEvents: isDrawingMode ? 'auto' : 'none',
                                 opacity: isDrawingMode ? 1 : 0,
-                                transition: 'opacity 0.2s ease-in-out',
-                                minHeight: 'calc(200vh)'
+                                transition: 'opacity 0.2s ease-in-out'
                             }}
                         >
-                            <DrawingLayer isActive={isDrawingMode} lessonId={initialData.lessonId} />
+                            <DrawingLayer 
+                                isActive={isDrawingMode} 
+                                lessonId={initialData.lessonId} 
+                                scrollContainerId="note-content-container" 
+                            />
                         </div>
                         
                         {/* Note Content */}

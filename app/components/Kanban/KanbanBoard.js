@@ -31,11 +31,17 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
             if (session?.user) {
                 setCurrentUser(session.user);
                 
+                // Debug the data for practice questions
+                if (mode === "practicequestions") {
+                    console.log("Practice Questions Data:", data);
+                }
+                
                 // Process tasks only when we have both user and data
                 const userTasks = [
                     ...(mode === "tasks" ? (data.assignments || []).map(a => ({ ...a, type: "assignment" })) : []),
                     ...(mode === "tasks" ? (data.exams || []).map(e => ({ ...e, type: "exam" })) : []),
-                    ...(mode === "lessons" ? (data.lessons || []).map(l => ({ ...l, type: "lesson" })) : [])
+                    ...(mode === "lessons" ? (data.lessons || []).map(l => ({ ...l, type: "lesson" })) : []),
+                    ...(mode === "practicequestions" ? (data || []).map(l => ({ ...l, type: "lesson" })) : [])
                 ];
                 setTasks(userTasks);
             }
@@ -49,7 +55,8 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
     const [collapsedGroups, setCollapsedGroups] = useState({
         assignments: false,
         exams: false,
-        lessons: false
+        lessons: false,
+        'practice questions': false
     });
     const [selectedStatus, setSelectedStatus] = useState(0); // For mobile view
 
@@ -57,10 +64,16 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
     const heightsRef = useRef({
         assignments: {},
         exams: {},
-        lessons: {}
+        lessons: {},
+        'practice questions': {}
     });
 
     const updateGroupHeight = (status, groupType, height) => {
+        // Make sure the group type exists
+        if (!heightsRef.current[groupType]) {
+            heightsRef.current[groupType] = {};
+        }
+        
         const currentMax = Math.max(
             ...Object.values(heightsRef.current[groupType]),
             height
@@ -143,15 +156,28 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
         const isCollapsed = collapsedGroups[groupKey];
         const contentRef = useRef(null);
 
+        // Initialize the group if it doesn't exist
+        useEffect(() => {
+            if (!heightsRef.current[groupKey]) {
+                heightsRef.current[groupKey] = {};
+            }
+        }, [groupKey]);
+
         useEffect(() => {
             if (contentRef.current && !isCollapsed) {
                 const height = contentRef.current.scrollHeight;
+                // Make sure the group and status exist
+                if (!heightsRef.current[groupKey]) {
+                    heightsRef.current[groupKey] = {};
+                }
                 heightsRef.current[groupKey][status] = height;
                 updateGroupHeight(status, groupKey, height);
             }
         }, [tasks.length, isCollapsed, status, groupKey]);
 
-        const currentHeight = heightsRef.current[groupKey][status] || 0;
+        // Safely access the height
+        const currentHeight = heightsRef.current[groupKey] ? 
+            (heightsRef.current[groupKey][status] || 0) : 0;
 
         return (
             <div className="mb-6 border rounded-lg overflow-hidden">
@@ -234,7 +260,23 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
                 
             const lessons = tasksInColumn
                 .filter(task => task.type === "lesson")
-                .sort((a, b) => new Date(a.created_at || '9999') - new Date(b.created_at || '9999'));
+                .sort((a, b) => {
+                    // For practice questions mode, sort by course and topic
+                    if (mode === "practicequestions") {
+                        // First sort by course name
+                        if (a.course_name !== b.course_name) {
+                            return a.course_name.localeCompare(b.course_name);
+                        }
+                        // Then by topic name
+                        if (a.topic_name !== b.topic_name) {
+                            return a.topic_name.localeCompare(b.topic_name);
+                        }
+                        // Finally by title
+                        return a.title.localeCompare(b.title);
+                    }
+                    // Default sort by creation date
+                    return new Date(a.created_at || '9999') - new Date(b.created_at || '9999');
+                });
 
             return { assignments, exams, lessons };
         }, [tasks, status.id]);
@@ -245,6 +287,13 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
                 {mode === "lessons" && (
                     <TaskGroup 
                         title="Lessons" 
+                        tasks={sortedTasks.lessons} 
+                        status={status.id} 
+                    />
+                )}
+                {mode === "practicequestions" && (
+                    <TaskGroup 
+                        title="Practice Questions" 
                         tasks={sortedTasks.lessons} 
                         status={status.id} 
                     />

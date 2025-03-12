@@ -1,6 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
 import { RiFocus2Line, RiSearchLine } from "../config/icons";
+import { CiMenuBurger } from "react-icons/ci";
+import { RxCross1 } from "react-icons/rx";
+
 import { useDarkMode } from '../contexts/DarkModeContext';
 import { useUser } from '../contexts/UserContext';
 import { useState, useEffect, useRef } from 'react';
@@ -14,9 +17,11 @@ const Header = () => {
   const { user } = useUser();
   const { isDarkMode, toggleDarkMode } = useDarkMode();
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [sharingUsers, setSharingUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const supabase = createClientComponentClient();
   
   // Update state to only track unclaimed tasks
@@ -411,6 +416,27 @@ const Header = () => {
           }
         }
       }
+
+  
+      const { data: pomodoroData, error: pomodoroError } = await supabase
+        .from('profiles')
+        .select('pomodoro_sessions')
+        .eq('id', user.id)
+        .single();
+
+        if (!pomodoroError && pomodoroData && pomodoroData.pomodoro_sessions) {
+          try {
+            // Safely access today's sessions with a default empty object
+            const todaysSessions = pomodoroData.pomodoro_sessions[today] || {};
+            
+            if (todaysSessions.count > 0 && !dailyClaimedTasks.includes('complete_pomodoro')) {
+              unclaimedTasksCount++;
+              totalUnclaimedXP += 30;
+            }
+          } catch (error) {
+            console.error('Error processing pomodoro sessions:', error);
+          }
+        }
       
       setUnclaimedTasks(unclaimedTasksCount);
       setUnclaimedXP(totalUnclaimedXP);
@@ -530,19 +556,30 @@ const Header = () => {
            searchResults.exams.length > 0;
   };
 
+  // Toggle mobile menu
+  const toggleMobileMenu = () => {
+    setShowMobileMenu(!showMobileMenu);
+  };
+
+  // Close mobile menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target)) {
+        setShowMobileMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
   return (
     <>
       <header className="absolute right-4 top-4 z-50 p-4 bg-transparent">
-        <div className="flex items-center gap-3   rounded-lg px-3 py-2 ">
-          {/* Search Button */}
-          <button
-            onClick={toggleSearch}
-            className="p-2 rounded-full hover:bg-gray-100  transition-colors duration-200"
-            aria-label="Search"
-          >
-            <RiSearchLine className="w-5 h-5" />
-          </button>
-          
+        <div className="flex items-center gap-3 rounded-lg px-3 py-2">
+          {/* Desktop-only buttons */}
           <button
             onClick={toggleDarkMode}
             className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200"
@@ -559,28 +596,37 @@ const Header = () => {
             <RiFocus2Line className="w-5 h-5" />
           </Link>
 
-            <Link 
-              href="/tasks" 
-              className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200 relative"
-              aria-label="Learning Tasks"
-            >
-              <FaTasks className="w-5 h-5" />
-              {unclaimedTasks > 0 && (
-                <div className="absolute -top-1 -right-1 flex items-center">
-                  <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 flex items-center gap-1">
-                    {unclaimedTasks}
-                  </span>
-                </div>
-              )}
-            </Link>
+          <Link 
+            href="/tasks" 
+            className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200 relative"
+            aria-label="Learning Tasks"
+          >
+            <FaTasks className="w-5 h-5" />
+            {unclaimedTasks > 0 && (
+              <div className="absolute -top-1 -right-1 flex items-center">
+                <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 flex items-center gap-1">
+                  {unclaimedTasks}
+                </span>
+              </div>
+            )}
+          </Link>
+          
+          {/* Search Button - Desktop only */}
+          <button
+            onClick={toggleSearch}
+            className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200"
+            aria-label="Search"
+          >
+            <RiSearchLine className="w-5 h-5" />
+          </button>
       
           {user && (
             <div className="flex items-center space-x-4" ref={dropdownRef}>
               <span className="hidden md:inline ">{user.display_name}</span>
-              <div className="flex items-center relative">
+              <div className="flex items-center relative justify-end">
                 <Link href="/user">
                   <div className="relative h-8 w-8">
-                    <Image 
+                    <Image
                       src={user.avatar} 
                       alt="Profile" 
                       className="h-8 w-8 rounded-full object-cover"
@@ -589,10 +635,75 @@ const Header = () => {
                   </div>
                 </Link>
                 
+                {/* Mobile Menu Button - Only visible on small screens, positioned at the end */}
+                <button
+                  onClick={toggleMobileMenu}
+                  className="ml-3 block md:hidden pt-2  rounded-full hover:bg-gray-100 transition-colors duration-200 transition-all duration-400"
+                  aria-label="Menu"
+                >
+                  {showMobileMenu ? <RxCross1 className="w-5 h-5" /> : <CiMenuBurger className="w-5 h-5" />}
+                </button>
+                
+                {/* Mobile Menu Dropdown - Positioned on the right side */}
+                {showMobileMenu && (
+                  <div 
+                    ref={mobileMenuRef}
+                    className="absolute top-10 right-[-10px] bg-white shadow-lg rounded-lg p-2 w-48 z-50 md:hidden border border-black"
+                  >
+                    <div className="py-1">
+                      {/* Search button in mobile menu */}
+                      <button
+                        onClick={() => {
+                          toggleSearch();
+                          setShowMobileMenu(false);
+                        }}
+                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                      >
+                        <RiSearchLine className="w-5 h-5" />
+                        <span className="ml-2">Search</span>
+                      </button>
+                      
+                      <button
+                        onClick={() => {
+                          toggleDarkMode();
+                          setShowMobileMenu(false);
+                        }}
+                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                      >
+                        {isDarkMode ? <SunIcon /> : <MoonIcon />}
+                        <span className="ml-2">{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                      </button>
+                      
+                      <Link 
+                        href="/lsession" 
+                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                        onClick={() => setShowMobileMenu(false)}
+                      >
+                        <RiFocus2Line className="w-5 h-5" />
+                        <span className="ml-2">Learning Session</span>
+                      </Link>
+                      
+                      <Link 
+                        href="/tasks" 
+                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded relative"
+                        onClick={() => setShowMobileMenu(false)}
+                      >
+                        <FaTasks className="w-5 h-5" />
+                        <span className="ml-2">Tasks</span>
+                        {unclaimedTasks > 0 && (
+                          <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-0.5">
+                            {unclaimedTasks}
+                          </span>
+                        )}
+                      </Link>
+                    </div>
+                  </div>
+                )}
+                
                 {/* Dropdown arrow */}
-                <button 
+                <button
                   onClick={toggleDropdown}
-                  className="mt-1 ml-2 transition-colors"
+                  className="hidden md:block mt-1 ml-2 transition-colors"
                   aria-label="Show shared items"
                 >
                   <svg 
@@ -604,244 +715,162 @@ const Header = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                   </svg>
                 </button>
-                
-                {/* Dropdown menu */}
-                {showDropdown && (
-                  <div className="absolute top-full mt-2 right-0 w-64 bg-white  shadow-lg rounded-lg z-50 py-2 border border-gray-200 ">
-                    {/* User section */}
-                    <div className="px-4 py-3 border-b border-gray-200 ">
-                      <div className="flex items-center">
-                        <div className="relative h-10 w-10 mr-3">
-                          <Image 
-                            src={user.avatar} 
-                            alt="Profile" 
-                            className="h-10 w-10 rounded-full object-cover"
-                            fill={true}
-                          />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900 ">{user.display_name}</p>
-                          <p className="text-xs text-gray-500  truncate">{user.email}</p>
-                        </div>
-                      </div>
-                      
-                      {/* XP Display */}
-                      <div className="mt-3 mb-3 p-2 bg-blue-50 rounded-lg">
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="text-sm font-medium text-gray-700">Level {xpProgress.level}</span>
-                          <span className="text-xs text-blue-600 font-semibold">{userXP} XP</span>
-                        </div>
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div 
-                            className="bg-blue-600 h-2 rounded-full" 
-                            style={{ width: `${xpProgress.levelProgress}%` }}
-                          ></div>
-                        </div>
-                        <div className="mt-1 text-xs text-gray-500 text-right">
-                          {xpProgress.currentLevelXP}/100 to next level
-                        </div>
-                      </div>
-                      
-                      <div className="mt-3 space-y-2">
-                        <Link 
-                          href="/user" 
-                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100  transition-colors"
-                          onClick={() => setShowDropdown(false)}
-                        >
-                          Your Profile
-                        </Link>
-                        
-                        <Link 
-                          href="/tasks" 
-                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          onClick={() => setShowDropdown(false)}
-                        >
-                          Learning Tasks
-                        </Link>
-                        
-                        <Link 
-                          href="/achievements" 
-                          className="block px-2 py-1.5 text-sm rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          onClick={() => setShowDropdown(false)}
-                        >
-                          Achievements
-                        </Link>
-                      </div>
-                    </div>
-                    
-                    <div className="px-4 py-2 border-b border-gray-200 ">
-                      <h3 className="font-medium text-gray-900 ">Shared with you</h3>
-                    </div>
-                    
-                    {loading ? (
-                      <div className="p-4 text-center">
-                        <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
-                      </div>
-                    ) : sharingUsers.length > 0 ? (
-                      <SharedItemsMenu users={sharingUsers} currentUserId={user.id} onClose={() => setShowDropdown(false)} />
-                    ) : (
-                      <div className="p-4 text-center text-gray-500 ">
-                        No shared items found
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             </div>
           )}
         </div>
-        
-        {/* Search Modal */}
-        {showSearch && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowSearch(false)}>
-            <div 
-              className="w-[600px] max-w-[90vw] max-h-[80vh] border-2 border-black  rounded-lg backdrop-blur-md bg-transparent overflow-hidden"
-              ref={searchRef}
-              onClick={(e) => e.stopPropagation()} // Prevent modal from closing when clicking inside
-            >
-              <div className="p-3 border-b border-black ">
-                <div className="relative flex items-center">
-                  <RiSearchLine className="absolute left-3 top-1/2 transform -translate-y-1/2   " />
-                  <input
-                    type="text"
-                    placeholder="Search lessons, courses, topics, exams..."
-                    className="w-full pl-10 pr-4 py-3 rounded-lg border border-black   bg-opacity-20  text-gray-900  focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    value={searchQuery}
-                    onChange={handleSearchChange}
-                    autoFocus
-                  />
+      </header>
+      
+      {/* Search Modal */}
+      {showSearch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowSearch(false)}>
+          <div 
+            className="w-[600px] max-w-[90vw] max-h-[80vh] border-2 border-black  rounded-lg backdrop-blur-md bg-transparent overflow-hidden"
+            ref={searchRef}
+            onClick={(e) => e.stopPropagation()} // Prevent modal from closing when clicking inside
+          >
+            <div className="p-3 border-b border-black ">
+              <div className="relative flex items-center">
+                <RiSearchLine className="absolute left-3 top-1/2 transform -translate-y-1/2   " />
+                <input
+                  type="text"
+                  placeholder="Search lessons, courses, topics, exams..."
+                  className="w-full pl-10 pr-4 py-3 rounded-lg border border-black   bg-opacity-20  text-gray-900  focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  autoFocus
+                />
+              </div>
+            </div>
+            
+            <div className="max-h-[60vh] overflow-y-auto ">
+              {isSearching ? (
+                <div className="p-6 text-center">
+                  <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
+                  <p className="mt-2    ">Searching...</p>
                 </div>
-              </div>
-              
-              <div className="max-h-[60vh] overflow-y-auto ">
-                {isSearching ? (
-                  <div className="p-6 text-center">
-                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-500 border-r-transparent"></div>
-                    <p className="mt-2    ">Searching...</p>
-                  </div>
-                ) : searchQuery.trim().length < 2 ? (
-                  <div className="p-6 text-center    ">
-                    Type at least 2 characters to search
-                  </div>
-                ) : !hasResults() ? (
-                  <div className="p-6 text-center    ">
-                    No results found for &quot;{searchQuery}&quot;
-                  </div>
-                ) : (
-                  <div className="divide-y divide-black dark:divide-white">
-                    {/* Lessons Results */}
-                    {searchResults.lessons.length > 0 && (
-                      <div className="p-3">
-                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Lessons</h3>
-                        <ul className="space-y-1">
-                          {searchResults.lessons.map(lesson => (
-                            <li key={`lesson-${lesson.id}`}>
-                              <Link href={`/lessons/${lesson.id}`}>
-                                <div 
-                                  className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
-                                  onClick={() => {
-                                    setShowSearch(false); 
-                                    setSearchQuery('');
-                                  }}
-                                >
-                                  <p className="font-medium     truncate">{lesson.title}</p>
-                                  {lesson.summary && (
-                                    <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{lesson.summary}</p>
-                                  )}
-                                </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    
-                    {/* Courses Results */}
-                    {searchResults.courses.length > 0 && (
-                      <div className="p-3">
-                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Courses</h3>
-                        <ul className="space-y-1">
-                          {searchResults.courses.map(course => (
-                            <li key={`course-${course.id}`}>
-                              <Link href={`/course/${course.title}`}>
-                                <div 
-                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                  onClick={() => {
-                                    setShowSearch(false); 
-                                    setSearchQuery('');
-                                  }}
-                                >
-                                  <p className="font-medium">{course.title}</p>
-                                </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    
-                    {/* Topics Results */}
-                    {searchResults.topics.length > 0 && (
-                      <div className="p-3">
-                        <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Topics</h3>
-                        <ul className="space-y-1">
-                          {searchResults.topics.map(topic => (
-                            <li key={`topic-${topic.id}`}>
-                              <Link href={`/course/${topic.course_title}/topic/${topic.title}`}>
-                                <div 
-                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                  onClick={() => {
-                                    setShowSearch(false); 
-                                    setSearchQuery('');
-                                  }}
-                                >
-                                  <p className="font-medium    ">{topic.title}</p>
-                                </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    
-                    {/* Exams Results */}
-                    {searchResults.exams.length > 0 && (
-                      <div className="p-3">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider mb-2">Exams</h3>
-                        <ul className="space-y-1">
-                          {searchResults.exams.map(exam => (
-                            <li key={`exam-${exam.id}`}>
-                              <Link href={`/exam/${exam.id}`}>
-                                <div 
-                                  className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
-                                  onClick={() => {
-                                    setShowSearch(false); 
-                                    setSearchQuery('');
-                                  }}
-                                >
-                                  <p className="font-medium    ">{exam.title}</p>
-                                </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              
-              {hasResults() && (
-                <div className="px-3 py-2 border-t border-black dark:border-white bg-white bg-opacity-20 dark:bg-black dark:bg-opacity-20">
-                  <p className="text-xs     text-center">
-                    Click on a result to view details
-                  </p>
+              ) : searchQuery.trim().length < 2 ? (
+                <div className="p-6 text-center    ">
+                  Type at least 2 characters to search
+                </div>
+              ) : !hasResults() ? (
+                <div className="p-6 text-center    ">
+                  No results found for &quot;{searchQuery}&quot;
+                </div>
+              ) : (
+                <div className="divide-y divide-black dark:divide-white">
+                  {/* Lessons Results */}
+                  {searchResults.lessons.length > 0 && (
+                    <div className="p-3">
+                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Lessons</h3>
+                      <ul className="space-y-1">
+                        {searchResults.lessons.map(lesson => (
+                          <li key={`lesson-${lesson.id}`}>
+                            <Link href={`/lessons/${lesson.id}`}>
+                              <div 
+                                className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
+                                onClick={() => {
+                                  setShowSearch(false); 
+                                  setSearchQuery('');
+                                }}
+                              >
+                                <p className="font-medium     truncate">{lesson.title}</p>
+                                {lesson.summary && (
+                                  <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{lesson.summary}</p>
+                                )}
+                              </div>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  
+                  {/* Courses Results */}
+                  {searchResults.courses.length > 0 && (
+                    <div className="p-3">
+                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Courses</h3>
+                      <ul className="space-y-1">
+                        {searchResults.courses.map(course => (
+                          <li key={`course-${course.id}`}>
+                            <Link href={`/course/${course.title}`}>
+                              <div 
+                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                onClick={() => {
+                                  setShowSearch(false); 
+                                  setSearchQuery('');
+                                }}
+                              >
+                                <p className="font-medium">{course.title}</p>
+                              </div>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  
+                  {/* Topics Results */}
+                  {searchResults.topics.length > 0 && (
+                    <div className="p-3">
+                      <h3 className="text-xs font-semibold     uppercase tracking-wider mb-2">Topics</h3>
+                      <ul className="space-y-1">
+                        {searchResults.topics.map(topic => (
+                          <li key={`topic-${topic.id}`}>
+                            <Link href={`/course/${topic.course_title}/topic/${topic.title}`}>
+                              <div 
+                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                onClick={() => {
+                                  setShowSearch(false); 
+                                  setSearchQuery('');
+                                }}
+                              >
+                                <p className="font-medium    ">{topic.title}</p>
+                              </div>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  
+                  {/* Exams Results */}
+                  {searchResults.exams.length > 0 && (
+                    <div className="p-3">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider mb-2">Exams</h3>
+                      <ul className="space-y-1">
+                        {searchResults.exams.map(exam => (
+                          <li key={`exam-${exam.id}`}>
+                            <Link href={`/exam/${exam.id}`}>
+                              <div 
+                                className="w-full text-left px-3 py-2 rounded-md  transition-colors duration-150"
+                                onClick={() => {
+                                  setShowSearch(false); 
+                                  setSearchQuery('');
+                                }}
+                              >
+                                <p className="font-medium    ">{exam.title}</p>
+                              </div>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
+            
+            {hasResults() && (
+              <div className="px-3 py-2 border-t border-black dark:border-white bg-white bg-opacity-20 dark:bg-black dark:bg-opacity-20">
+                <p className="text-xs     text-center">
+                  Click on a result to view details
+                </p>
+              </div>
+            )}
           </div>
-        )}
-      </header>
+        </div>
+      )}
     </>
   );
 };

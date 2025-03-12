@@ -1,11 +1,11 @@
 "use client";
-import { useState, useRef, useEffect } from 'react';
-import { supabase } from "../../../../../../../utils/supabase/client";
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { supabase, testSupabaseConnection } from "../../../../../../../utils/supabase/client";
 import { MdBrush, MdOutlineColorize, MdOutlineFormatColorReset } from 'react-icons/md';
 import { BsEraser } from 'react-icons/bs';
 import { ImUndo2 } from 'react-icons/im';
 
-const DrawingLayer = ({ isActive, lessonId }) => {
+const DrawingLayer = ({ isActive, lessonId, scrollContainerId }) => {
     const canvasRef = useRef(null);
     const containerRef = useRef(null);
     const [drawings, setDrawings] = useState([]);
@@ -20,6 +20,152 @@ const DrawingLayer = ({ isActive, lessonId }) => {
     const [undoStack, setUndoStack] = useState([]);
     const [saveTimeout, setSaveTimeout] = useState(null);
     const saveTimeoutRef = useRef(null);
+    const [scrollOffset, setScrollOffset] = useState({ x: 0, y: 0 });
+    const scrollContainerRef = useRef(null);
+    
+    // Define redrawCanvas outside useEffect so it's available to updateCanvasSize
+    const redrawCanvas = useCallback((drawingData) => {
+        if (!context || !canvasRef.current) return;
+        
+        // Clear the canvas
+        const canvas = canvasRef.current;
+        const dpr = window.devicePixelRatio || 1;
+        context.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        
+        // Ensure drawingData is an array
+        if (!Array.isArray(drawingData) || drawingData.length === 0) {
+            console.log('No drawings to render');
+            return;
+        }
+        
+        console.log('Redrawing canvas with', drawingData.length, 'strokes');
+        
+        // Redraw all strokes
+        drawingData.forEach(stroke => {
+            if (!stroke || !stroke.points || !Array.isArray(stroke.points) || stroke.points.length < 2) {
+                console.log('Invalid stroke data:', stroke);
+                return;
+            }
+            
+            context.beginPath();
+            context.strokeStyle = stroke.color || '#000000';
+            context.lineWidth = stroke.brushSize || 2;
+            context.lineCap = 'round';
+            context.lineJoin = 'round';
+            
+            // Move to the first point
+            context.moveTo(stroke.points[0].x, stroke.points[0].y);
+            
+            // Draw lines to each subsequent point
+            for (let i = 1; i < stroke.points.length; i++) {
+                if (stroke.points[i] && typeof stroke.points[i].x === 'number' && typeof stroke.points[i].y === 'number') {
+                    context.lineTo(stroke.points[i].x, stroke.points[i].y);
+                }
+            }
+            
+            context.stroke();
+        });
+    }, [context]);
+    
+    // Load drawings from database
+    const loadDrawings = useCallback(async () => {
+        if (!lessonId) return;
+        
+        setIsLoading(true);
+        
+        try {
+            const { data, error } = await supabase
+                .from('lessons')
+                .select('drawings')
+                .eq('id', lessonId)
+                .single();
+                
+            if (error) {
+                if (error.code === 'PGRST116') {
+                    // No drawings found, initialize with empty array
+                    setDrawings([]);
+                } else {
+                    console.error('Error loading drawings:', error);
+                }
+            } else if (data) {
+                // Parse the drawings data
+                const drawingData = Array.isArray(data.drawings) ? data.drawings : [];
+                
+                // Ensure all drawing objects have the correct structure
+                const validDrawings = drawingData.filter(drawing => {
+                    return drawing && drawing.points && Array.isArray(drawing.points) && drawing.points.length > 0;
+                }).map(drawing => ({
+                    color: drawing.color || '#000000',
+                    brushSize: drawing.brushSize || 2,
+                    points: drawing.points || []
+                }));
+                
+                console.log('Loaded drawings:', validDrawings);
+                setDrawings(validDrawings);
+                
+                // Redraw the canvas with loaded data
+                if (validDrawings.length > 0) {
+                    redrawCanvas(validDrawings);
+                }
+            }
+        } catch (error) {
+            console.error('Error loading drawings:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [lessonId, redrawCanvas]);
+    
+    // Define updateCanvasSize outside useEffect so it's available to other functions
+    const updateCanvasSize = useCallback(() => {
+        if (!canvasRef.current || !containerRef.current || !context) return;
+        
+        const canvas = canvasRef.current;
+        const container = containerRef.current;
+        
+        // Get the container dimensions
+        const { width } = container.getBoundingClientRect();
+        
+        // For height, we need to consider the scrollable height if we have a scroll container
+        let height;
+        if (scrollContainerRef.current) {
+            // Since we're using absolute positioning within the scroll container,
+            // we need to set the height to match the scrollable height
+            height = scrollContainerRef.current.scrollHeight;
+            // Ensure the container also matches this height
+            container.style.height = `${height}px`;
+        } else {
+            // Fallback to container's client height if no scroll container
+            height = container.getBoundingClientRect().height;
+        }
+        
+        // Account for device pixel ratio for higher quality on high DPI screens
+        const dpr = window.devicePixelRatio || 1;
+        
+        // Save the current drawing state
+        const currentDrawings = [...drawings];
+        
+        // Update canvas size with DPR
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        
+        // Set CSS size
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        
+        // Scale the context
+        context.scale(dpr, dpr);
+        
+        // Restore context quality settings after resizing
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        
+        // Redraw all strokes with the current drawing data
+        if (currentDrawings.length > 0) {
+            redrawCanvas(currentDrawings);
+        }
+    }, [context, drawings, redrawCanvas]);
     
     // Initialize canvas and context
     useEffect(() => {
@@ -37,75 +183,97 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         
         setContext(ctx);
         
-        const updateCanvasSize = () => {
-            // Get the container dimensions
-            const { width, height } = container.getBoundingClientRect();
-            
-            // Account for device pixel ratio for higher quality on high DPI screens
-            const dpr = window.devicePixelRatio || 1;
-            
-            // Save the current image data before resizing
-            let imageData = null;
-            if (canvas.width > 0 && canvas.height > 0) {
-                try {
-                    imageData = ctx.getImageData(0, 0, canvas.width / dpr, canvas.height / dpr);
-                } catch (error) {
-                    console.error("Error getting image data:", error);
-                }
-            }
-            
-            // Update canvas size with DPR
-            canvas.width = width * dpr;
-            canvas.height = height * dpr;
-            
-            // Set CSS size
-            canvas.style.width = `${width}px`;
-            canvas.style.height = `${height}px`;
-            
-            // Scale the context
-            ctx.scale(dpr, dpr);
-            
-            // Restore context quality settings after resizing
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            
-            // Restore the saved image data or redraw
-            if (imageData && width > 0 && height > 0) {
-                try {
-                    ctx.putImageData(imageData, 0, 0);
-                } catch (error) {
-                    console.error("Error restoring image data:", error);
-                    redrawCanvas(drawings);
-                }
-            } else {
-                redrawCanvas(drawings);
+        // Initialize scroll container reference
+        if (scrollContainerId) {
+            scrollContainerRef.current = document.getElementById(scrollContainerId);
+        }
+        
+        // Handle scroll events
+        const handleScroll = () => {
+            if (scrollContainerRef.current) {
+                setScrollOffset({
+                    x: scrollContainerRef.current.scrollLeft,
+                    y: scrollContainerRef.current.scrollTop
+                });
+                // No need to immediately update canvas size on scroll since we're
+                // using absolute positioning now
             }
         };
         
-        // Create a resize observer for responsive canvas
-        const resizeObserver = new ResizeObserver(() => {
-            requestAnimationFrame(updateCanvasSize);
-        });
+        // Handle window resize
+        const handleResize = () => {
+            if (context) {
+                // Debounce resize to avoid too many updates
+                if (window.resizeTimeout) {
+                    clearTimeout(window.resizeTimeout);
+                }
+                window.resizeTimeout = setTimeout(() => {
+                    updateCanvasSize();
+                }, 200);
+            }
+        };
         
-        resizeObserver.observe(container);
-        updateCanvasSize();
+        // Add scroll event listener
+        if (scrollContainerRef.current) {
+            scrollContainerRef.current.addEventListener('scroll', handleScroll);
+            // Initialize scroll position
+            handleScroll();
+        }
+        
+        // Add window resize listener
+        window.addEventListener('resize', handleResize);
+        
+        // Set up resize observer to detect container size changes
+        let resizeObserver;
+        if (scrollContainerRef.current) {
+            resizeObserver = new ResizeObserver(() => {
+                if (context) {
+                    updateCanvasSize();
+                }
+            });
+            resizeObserver.observe(scrollContainerRef.current);
+        }
         
         return () => {
-            resizeObserver.disconnect();
+            // Clean up scroll listener
+            if (scrollContainerRef.current) {
+                scrollContainerRef.current.removeEventListener('scroll', handleScroll);
+                if (resizeObserver) {
+                    resizeObserver.disconnect();
+                }
+            }
             if (saveTimeoutRef.current) {
                 clearTimeout(saveTimeoutRef.current);
             }
+            // Clean up window resize listener
+            window.removeEventListener('resize', handleResize);
+            // Clear any pending resize timeout
+            if (window.resizeTimeout) {
+                clearTimeout(window.resizeTimeout);
+            }
         };
-    }, [drawings]);
+    }, [scrollContainerId, updateCanvasSize, context]);
     
     // Load drawings when component mounts or lessonId changes
     useEffect(() => {
-        if (lessonId) {
+        if (context) {
             loadDrawings();
         }
-    }, [lessonId]);
+    }, [context, lessonId]);
+    
+    // Update canvas size when context is set
+    useEffect(() => {
+        if (context && containerRef.current && canvasRef.current) {
+            updateCanvasSize();
+        }
+    }, [context, updateCanvasSize]);
+    
+    // Update canvas size when scrollOffset changes
+    useEffect(() => {
+        if (context && containerRef.current && canvasRef.current) {
+            updateCanvasSize();
+        }
+    }, [scrollOffset, updateCanvasSize]);
     
     // Redraw when context changes
     useEffect(() => {
@@ -114,115 +282,76 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         }
     }, [context]);
     
-    // Add/remove drawing-active class to body when isActive changes
+    // Add/remove drawings-active class to body when isActive changes
     useEffect(() => {
         if (isActive) {
-            document.body.classList.add('drawing-active');
+            document.body.classList.add('drawings-active');
         } else {
-            document.body.classList.remove('drawing-active');
+            document.body.classList.remove('drawings-active');
         }
         
         return () => {
-            document.body.classList.remove('drawing-active');
+            document.body.classList.remove('drawings-active');
         };
     }, [isActive]);
     
-    // Load drawings from Supabase
-    const loadDrawings = async () => {
-        if (!lessonId) return;
-        
-        try {
-            const { data, error } = await supabase
-                .from('lessons')
-                .select('drawings')
-                .eq('id', lessonId)
-                .single();
-                
-            if (error) throw error;
+    // Add connection test on component mount
+    useEffect(() => {
+        const testConnection = async () => {
+            console.log('Testing Supabase connection in DrawingLayer component');
+            const result = await testSupabaseConnection();
+            console.log('Connection test result:', result);
             
-            if (data?.drawings) {
-                setDrawings(data.drawings);
-                
-                // If we have a context, redraw immediately
-                if (context) {
-                    redrawCanvas(data.drawings);
+            if (lessonId) {
+                console.log('Checking if lesson exists with ID:', lessonId);
+                try {
+                    const { data, error } = await supabase
+                        .from('lessons')
+                        .select('id, drawings')
+                        .eq('id', lessonId)
+                        .single();
+                        
+                    if (error) {
+                        console.error('Error checking lesson:', error);
+                    } else if (data) {
+                        console.log('Lesson found:', data);
+                    } else {
+                        console.error('Lesson not found with ID:', lessonId);
+                    }
+                } catch (error) {
+                    console.error('Exception checking lesson:', error);
                 }
-                
-                // Clear undo stack when loading new drawings
-                setUndoStack([]);
+            } else {
+                console.error('No lessonId provided to DrawingLayer component');
             }
-        } catch (error) {
-            console.error('Error loading drawings:', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+        };
+        
+        testConnection();
+    }, [lessonId]);
     
-    // Redraw all strokes on the canvas
-    const redrawCanvas = (drawingData) => {
-        if (!context || !canvasRef.current) return;
+    // Adjust the getPoint function to correctly calculate coordinates
+    const getPoint = (e) => {
+        if (!canvasRef.current) return { x: 0, y: 0 };
         
         const canvas = canvasRef.current;
-        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
         
-        // Clear canvas
-        context.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        // Get event coordinates
+        let clientX, clientY;
         
-        // Draw all strokes
-        drawingData.forEach(stroke => {
-            if (!stroke.points || stroke.points.length < 2) return;
-            
-            context.beginPath();
-            context.strokeStyle = stroke.color;
-            context.lineWidth = stroke.brushSize;
-            context.lineCap = 'round';
-            context.lineJoin = 'round';
-            
-            // Draw using quadratic curves for smoother lines
-            context.moveTo(stroke.points[0].x, stroke.points[0].y);
-            
-            if (stroke.points.length === 2) {
-                // If only two points, draw a line
-                context.lineTo(stroke.points[1].x, stroke.points[1].y);
-            } else {
-                // Use quadratic curves for smoother lines with many points
-                for (let i = 1; i < stroke.points.length - 1; i++) {
-                    const p1 = stroke.points[i];
-                    const p2 = stroke.points[i + 1];
-                    
-                    // Calculate midpoint
-                    const midX = (p1.x + p2.x) / 2;
-                    const midY = (p1.y + p2.y) / 2;
-                    
-                    // Draw quadratic curve to midpoint using current point as control
-                    context.quadraticCurveTo(p1.x, p1.y, midX, midY);
-                }
-                
-                // Draw the last segment
-                const lastIndex = stroke.points.length - 1;
-                context.lineTo(stroke.points[lastIndex].x, stroke.points[lastIndex].y);
-            }
-            
-            context.stroke();
-        });
-    };
-    
-    // Get the current pointer position
-    const getPoint = (e) => {
-        if (!canvasRef.current) return null;
+        if (e.touches && e.touches.length > 0) {
+            clientX = e.touches[0].clientX;
+            clientY = e.touches[0].clientY;
+        } else {
+            clientX = e.clientX;
+            clientY = e.clientY;
+        }
         
-        // Get canvas position
-        const rect = canvasRef.current.getBoundingClientRect();
+        // Calculate position relative to the canvas
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
         
-        // Get pointer position (handle both mouse and touch)
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        
-        // Calculate position relative to canvas
-        return {
-            x: clientX - rect.left,
-            y: clientY - rect.top
-        };
+        return { x, y };
     };
     
     // Save drawings to Supabase with debounce
@@ -235,21 +364,114 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         // Set a new timeout
         const timeoutId = setTimeout(async () => {
             try {
-                const { error } = await supabase
+                console.log('Saving drawings...', updatedDrawings);
+                
+                if (!lessonId) {
+                    console.error('Cannot save drawings: No lesson ID provided');
+                    return;
+                }
+                
+                console.log('Lesson ID for saving:', lessonId);
+                
+                // Ensure updatedDrawings is a valid array
+                if (!Array.isArray(updatedDrawings)) {
+                    console.error('Cannot save drawings: Invalid data format');
+                    return;
+                }
+                
+                // First check if the lesson exists
+                const { data: lessonData, error: lessonError } = await supabase
                     .from('lessons')
-                    .update({ drawings: updatedDrawings })
-                    .eq('id', lessonId);
+                    .select('id')
+                    .eq('id', lessonId)
+                    .single();
+                
+                if (lessonError) {
+                    console.error('Error checking lesson existence:', lessonError);
+                    return;
+                }
+                
+                if (!lessonData) {
+                    console.error('Cannot save drawings: Lesson not found');
+                    return;
+                }
+                
+                console.log('Lesson found, proceeding with save');
+                
+                // Format the drawings data correctly
+                const formattedDrawings = updatedDrawings.map(drawing => ({
+                    color: drawing.color || '#000000',
+                    brushSize: drawing.brushSize || 2,
+                    points: Array.isArray(drawing.points) ? drawing.points : []
+                }));
+                
+                console.log('Formatted drawings for save:', formattedDrawings);
+                
+                // Now update the drawings
+                const { data, error } = await supabase
+                    .from('lessons')
+                    .update({ drawings: formattedDrawings })
+                    .eq('id', lessonId)
+                    .select('drawings');
                     
-                if (error) throw error;
+                if (error) {
+                    console.error('Error saving drawings:', error);
+                } else {
+                    console.log('Drawings saved successfully:', data);
+                }
             } catch (error) {
-                console.error('Error saving drawings:', error);
+                console.error('Exception saving drawings:', error);
             }
         }, 1000); // Save after 1 second of inactivity
         
         saveTimeoutRef.current = timeoutId;
     };
     
-    // Start drawing
+    // Direct save function (no debounce) for critical operations
+    const saveDrawingsImmediately = async (drawingsToSave) => {
+        try {
+            console.log('Saving drawings immediately...', drawingsToSave);
+            
+            if (!lessonId) {
+                console.error('Cannot save drawings: No lesson ID provided');
+                return;
+            }
+            
+            console.log('Lesson ID for immediate save:', lessonId);
+            
+            // Ensure drawingsToSave is a valid array
+            if (!Array.isArray(drawingsToSave)) {
+                console.error('Cannot save drawings: Invalid data format');
+                return;
+            }
+            
+            // Format the drawings data correctly
+            const formattedDrawings = drawingsToSave.map(drawing => ({
+                color: drawing.color || '#000000',
+                brushSize: drawing.brushSize || 2,
+                points: Array.isArray(drawing.points) ? drawing.points : []
+            }));
+            
+            console.log('Formatted drawings for immediate save:', formattedDrawings);
+            
+            // Update the drawings
+            const { data, error } = await supabase
+                .from('lessons')
+                .update({ drawings: formattedDrawings })
+                .eq('id', lessonId)
+                .select();
+                
+            if (error) {
+                console.error('Error saving drawings immediately:', error);
+            } else {
+                console.log('Drawings saved immediately with result:', data);
+            }
+        } catch (error) {
+            console.error('Exception saving drawings immediately:', error);
+        }
+    };
+    
+    // Start drawings
     const startDrawing = (e) => {
         // Prevent event propagation to stop interference with selection
         e.stopPropagation();
@@ -267,7 +489,13 @@ const DrawingLayer = ({ isActive, lessonId }) => {
             setUndoStack(prev => [...prev, [...drawings]]);
             
             // Create new stroke and add it to drawings
-            const newStroke = { color, brushSize, points: [point] };
+            const newStroke = { 
+                color, 
+                brushSize, 
+                points: [point] 
+            };
+            
+            console.log('Starting new stroke with brushSize:', brushSize);
             const newDrawings = [...drawings, newStroke];
             setDrawings(newDrawings);
             
@@ -279,7 +507,7 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         }
     };
     
-    // Continue drawing
+    // Continue drawings
     const draw = (e) => {
         // Prevent event propagation
         e.stopPropagation();
@@ -309,8 +537,36 @@ const DrawingLayer = ({ isActive, lessonId }) => {
             
             // If we erased something, update the drawings
             if (updatedDrawings.length !== drawings.length) {
+                // Only redraw once - doing setDrawings and redrawCanvas
+                // separately was causing a double update
                 setDrawings(updatedDrawings);
-                redrawCanvas(updatedDrawings);
+                
+                // Directly use context to clear and redraw to avoid the setState loop
+                if (context && canvasRef.current) {
+                    const canvas = canvasRef.current;
+                    const dpr = window.devicePixelRatio || 1;
+                    context.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+                    
+                    // Manually redraw all strokes
+                    updatedDrawings.forEach(stroke => {
+                        if (!stroke.points || stroke.points.length < 2) return;
+                        
+                        context.beginPath();
+                        context.strokeStyle = stroke.color || '#000000';
+                        context.lineWidth = stroke.brushSize || 2;
+                        context.lineCap = 'round';
+                        context.lineJoin = 'round';
+                        
+                        context.moveTo(stroke.points[0].x, stroke.points[0].y);
+                        for (let i = 1; i < stroke.points.length; i++) {
+                            context.lineTo(stroke.points[i].x, stroke.points[i].y);
+                        }
+                        
+                        context.stroke();
+                    });
+                }
+                
+                // Save the erased drawings
                 debouncedSaveDrawings(updatedDrawings);
             }
         } else {
@@ -332,10 +588,10 @@ const DrawingLayer = ({ isActive, lessonId }) => {
                 context.lineTo(point.x, point.y);
                 context.stroke();
                 
-                // Update drawings state
+                // Update drawings state without redrawing the whole canvas
                 setDrawings(newDrawings);
                 
-                // Save the updated drawings
+                // Debounce the save to reduce frequency of updates
                 debouncedSaveDrawings(newDrawings);
             }
         }
@@ -344,12 +600,43 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         lastPoint.current = point;
     };
     
-    // Stop drawing
+    // Stop drawings
     const stopDrawing = (e) => {
         // Prevent event propagation
         if (e) e.stopPropagation();
         
-        // Reset drawing state
+        if (isDrawing && drawings.length > 0) {
+            console.log('Drawing stopped, forcing immediate save of:', drawings);
+            // Try both save methods to ensure at least one works
+            saveDrawingsImmediately(drawings);
+            
+            // Also try a direct update with minimal processing
+            if (lessonId) {
+                // Simple update with minimal transformation
+                supabase
+                    .from('lessons')
+                    .update({ 
+                        drawings: drawings.map(d => ({
+                            color: d.color || '#000000',
+                            brushSize: d.brushSize || 2,
+                            points: d.points || []
+                        }))
+                    })
+                    .eq('id', lessonId)
+                    .then(({ data, error }) => {
+                        if (error) {
+                            console.error('Direct save error:', error);
+                        } else {
+                            console.log('Direct save successful');
+                        }
+                    })
+                    .catch(err => {
+                        console.error('Direct save exception:', err);
+                    });
+            }
+        }
+        
+        // Reset drawings state
         setIsDrawing(false);
         lastPoint.current = null;
     };
@@ -379,9 +666,13 @@ const DrawingLayer = ({ isActive, lessonId }) => {
                 .update({ drawings: [] })
                 .eq('id', lessonId);
                 
-            if (error) throw error;
+            if (error) {
+                console.error('Error clearing drawings:', error);
+            } else {
+                console.log('drawings cleared successfully');
+            }
         } catch (error) {
-            console.error('Error clearing drawings:', error);
+            console.error('Exception clearing drawings:', error);
         }
     };
     
@@ -404,10 +695,55 @@ const DrawingLayer = ({ isActive, lessonId }) => {
         debouncedSaveDrawings(lastState);
     };
     
+    // Add a manual save button to the toolbar
+    useEffect(() => {
+        // Function to forcibly save current drawings
+        const forceSaveDrawings = async () => {
+            try {
+                if (!lessonId || !Array.isArray(drawings)) {
+                    console.error('Cannot force-save: missing lessonId or invalid drawings');
+                    return;
+                }
+                
+                console.log('Force-saving drawings to lesson ID:', lessonId);
+                
+                // Super simple direct update with minimal processing
+                const { data, error } = await supabase
+                    .from('lessons')
+                    .update({ 
+                        drawings: drawings.map(d => ({
+                            color: d.color,
+                            brushSize: d.brushSize,
+                            points: d.points
+                        }))
+                    })
+                    .eq('id', lessonId);
+                
+                if (error) {
+                    console.error('Force-save failed:', error);
+                } else {
+                    console.log('Force-save succeeded!');
+                }
+            } catch (err) {
+                console.error('Force-save exception:', err);
+            }
+        };
+        
+
+        
+        // Clean up the button on unmount
+        return () => {
+            const button = document.getElementById('force-save-btn');
+            if (button) {
+                button.remove();
+            }
+        };
+    }, [lessonId, drawings]);
+    
     return (
         <div
             ref={containerRef}
-            className={`absolute top-0 left-0 right-0 bottom-0 w-full h-full z-20 ${
+            className={`absolute top-0 left-0 right-0 bottom-0 w-full h-full ${
                 isActive ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
             onMouseDown={(e) => isActive && e.stopPropagation()}
@@ -430,7 +766,7 @@ const DrawingLayer = ({ isActive, lessonId }) => {
             
             {isActive && (
                 <div className="fixed top-20 right-4 flex flex-col gap-2 bg-white p-3 rounded-lg shadow-lg z-50 pointer-events-auto border border-gray-200">
-                    <div className="text-sm font-medium text-gray-700 mb-1">Drawing Tools</div>
+                    <div className="text-sm font-medium text-gray-700 mb-1">drawings Tools</div>
                     
                     <div className="flex gap-2 items-center">
                         <button

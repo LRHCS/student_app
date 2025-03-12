@@ -1131,6 +1131,17 @@ export default function StudyGroupClient({
               sizes="(max-width: 48px) 100vw, 48px"
               className="rounded-full mt-1"
             />
+            {/* Add level indicator */}
+            {sender && (
+              <div 
+                className={`absolute backdrop-blur-2xl -bottom-1 -right-1 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-white shadow-md transition-all
+                  ${getLevelColor(calculateLevel(sender.xp))}
+                `}
+                title={`Level ${calculateLevel(sender.xp)}`}
+              >
+                {calculateLevel(sender.xp)}
+              </div>
+            )}
           </div>
 
           <div className="flex-1">
@@ -2120,9 +2131,8 @@ export default function StudyGroupClient({
                       />
                       {/* Level indicator with styles based on level */}
                       <div 
-                        className={`absolute -bottom-1 -right-1 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-white shadow-md transition-all
+                        className={`absolute backdrop-blur-2xl -bottom-1 -right-1 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-white shadow-md transition-all
                           ${getLevelColor(calculateLevel(member.xp))}
-                          ${calculateLevel(member.xp) >= 5 ? 'animate-pulse' : ''}
                         `}
                         title={`Level ${calculateLevel(member.xp)}`}
                       >

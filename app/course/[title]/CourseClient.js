@@ -10,7 +10,8 @@ import Header from "../../components/Header";
 import { useUser } from "../../contexts/UserContext";
 import { MdNoteAdd } from "react-icons/md";
 import toast from "react-hot-toast";
-
+import { ResponsiveCardGrid } from "../../UI";
+import { MdEdit, MdClose } from "react-icons/md";
 // Helper function for status text
 const getStatusText = (status) => {
     switch (status) {
@@ -733,7 +734,7 @@ export default function CourseClient({ initialData }) {
     }
 
     return (
-        <div className="p-4 relative">
+        <div className="p-4 relative  mt-2 ml-2">
             <div className="flex items-center justify-between">
                 <div >
                     <Link href="../../dashboard" className="hover:underline mb-4 inline-block">
@@ -761,6 +762,7 @@ export default function CourseClient({ initialData }) {
 
             {/* topics List */}
             <ul className="flex-wrap flex-row flex gap-4 mb-8">
+            <ResponsiveCardGrid>
                 {topics.map((topic) => (
                     <Card key={topic.id} className="p-4 relative group flex items-center justify-between w-full">
                         <Link href={`/course/${initialData.title}/topic/${topic.title}`} className="text-lg font-medium">
@@ -768,14 +770,15 @@ export default function CourseClient({ initialData }) {
                         </Link>
                         <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-2">
                             <button onClick={() => openModal("edit", topic)} className="p-2 text-gray-950">
-                                <CiEdit />
+                                <MdEdit className="text-sm" />
                             </button>
-                            <button onClick={() => openModal("delete", topic)} className="p-2 text-red-700 rounded">
-                                <RiDeleteBin5Line />
-                            </button>
+                            <button onClick={() => openModal("delete", topic)} className="p-2 text-gray-950 rounded">
+                                <MdClose className="text-sm text-red-400" />
+                            </button>   
                         </div>
                     </Card>
                 ))}
+            </ResponsiveCardGrid>
             </ul>
 
             {/* Revised Exams and assignments Lists Container */}
@@ -810,7 +813,7 @@ export default function CourseClient({ initialData }) {
                                                 {getExamTopics(exam.id).map(topic => (
                                                     <span 
                                                         key={topic.id}
-                                                        className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full flex items-center  group"
+                                                        className="px-2 py-1  border border-gray-200 text-xs font-medium rounded-full flex items-center  group"
                                                     >
                                                         {topic.title}
                                                         <button 

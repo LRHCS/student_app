@@ -96,6 +96,7 @@ To create the summary:
 4. Use simple language and avoid jargon or complex terms.
 5. Focus on the core ideas and their relationships.
 6. If possible, use an analogy or real-world example to illustrate the concept.
+7. The Language should be the same as the student's note
 
 Your summary should be 2-3 sentences long and capture the essence of the note in an engaging and easy-to-understand manner. Aim to make the concept accessible to a general audience while maintaining accuracy.
 only return the summary, no other text or comments`

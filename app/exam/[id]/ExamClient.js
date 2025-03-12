@@ -253,13 +253,27 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
                     const topicLessons = lessonsByTopic[topic.id] || [];
                     const hasLessons = topicLessons.length > 0;
 
-                    // Skip topics with no lessons unless they're expanded
-                    if (!hasLessons && !expandedTopics[topic.id]) {
-                        return null;
-                    }
-
                     return (
                         <div key={topic.id} className="bg-white rounded-lg overflow-hidden shadow-sm">
+                            <div 
+                                className="flex items-center justify-between p-2 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
+                                onClick={() => toggleTopic(topic.id)}
+                            >
+                                <h3 className="font-medium text-gray-700">{topic.title}</h3>
+                                <div className="flex items-center">
+                                    <span className="text-sm text-gray-500 mr-2">
+                                        {topicLessons.length} {topicLessons.length === 1 ? 'note' : 'notes'}
+                                    </span>
+                                    <svg 
+                                        className={`w-4 h-4 text-gray-500 transform transition-transform ${expandedTopics[topic.id] ? 'rotate-180' : ''}`}
+                                        fill="none" 
+                                        stroke="currentColor" 
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </div>
+                            </div>
                             {expandedTopics[topic.id] && (
                                 <div className="p-2 space-y-2">
                                     {topicLessons.map((lesson) => (
@@ -314,15 +328,20 @@ export default function ExamClient({ initialData }) {
                     // Check if we need to get topic data from exam_topics junction table
                     const { data: examTopics, error } = await supabase
                         .from("exam_topics")
-                        .select("topic_id, topics(id, title)")
+                        .select("topic_id, topics(id, title, course_id, courses(id, title))")
                         .eq("exam_id", exam.id)
                         .single();
                     
                     if (examTopics?.topic_id && examTopics?.topics) {
-                        // Update the exam object with the topic data
+                        // Update the exam object with the topic data and its course
+                        const topicWithCourse = {
+                            ...examTopics.topics,
+                            course: examTopics.topics.courses
+                        };
+                        
                         setExam(prev => ({
                             ...prev, 
-                            topic: examTopics.topics,
+                            topic: topicWithCourse,
                             topic_id: examTopics.topic_id
                         }));
                         setTopicId(examTopics.topic_id);
@@ -607,7 +626,16 @@ export default function ExamClient({ initialData }) {
                             )}
                         </div>
                     </div>
-                    {exam.topic && <div className="text-gray-700">Topic: {exam.topic.title}</div>}
+                    {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
+                        <div className="text-gray-700">
+                            Topic: <Link 
+                                href={`/course/${encodeURIComponent((exam.topic?.course?.title || exam.topics?.[0]?.course?.title || ''))}/topic/${encodeURIComponent(exam.topic?.title || exam.topics?.[0]?.title || '')}`}
+                                className="text-blue-600 hover:underline"
+                            >
+                                {exam.topic?.title || exam.topics?.[0]?.title}
+                            </Link>
+                        </div>
+                    )}
                 </div>
 
                 {/* Study Materials Section (combines Flashcards and Practice Questions) */}

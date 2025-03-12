@@ -1,14 +1,14 @@
 "use client"
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from 'next/navigation';
-import { timerState, useTimerContext } from "../contexts/TimerContext";
-import Header from "./Header";
-import { supabase } from "../utils/supabase/client";
+import { timerState, useTimerContext } from "../../contexts/TimerContext";
+import Header from "../Header";
+import { supabase } from "../../utils/supabase/client";
 import PomodoroStreak from "./PomodoroStreak";
 import StreakCelebration from "./StreakCelebration";
-import { trackPomodoroAchievements, trackDailyStudyStreak } from "../utils/achievementTracker";
-import { useAchievement } from './AchievementService';
-import { addXP, XP_ACTIONS, isFirstStudySessionOfDay } from '../utils/xpTracker';
+import { trackPomodoroAchievements, trackDailyStudyStreak } from "../../utils/achievementTracker";
+import { useAchievement } from '../AchievementService';
+import { addXP, XP_ACTIONS, isFirstStudySessionOfDay } from '../../utils/xpTracker';
 import toast from "react-hot-toast";
 
 // Add a ref to track notifications outside the component state
@@ -117,6 +117,8 @@ const PomodoroTimer = ({
             // Record completed work session
             if (isWorkSession) {
                 recordPomodoroSession();
+                // Note: We removed the streak celebration trigger here as we only want it
+                // to show after the first session of the day in recordPomodoroSession()
             }
             
             // Replace browser notification with toast
@@ -184,6 +186,15 @@ const PomodoroTimer = ({
         calculateStreak();
     }, [pomodoroSessions]);
 
+    // Add a useEffect to log when showCelebration changes
+    useEffect(() => {
+        if (showCelebration) {
+            console.log("showCelebration set to true with streak:", streak);
+        } else {
+            console.log("showCelebration set to false");
+        }
+    }, [showCelebration, streak]);
+
     const calculateStreak = () => {
         if (!pomodoroSessions) return;
 
@@ -202,8 +213,12 @@ const PomodoroTimer = ({
             }
         }
         
-        setPreviousStreak(currentStreak);
-        setStreak(currentStreak);
+        // Only update if streak has changed
+        if (currentStreak !== streak) {
+            console.log("Updating streak from", streak, "to", currentStreak);
+            setPreviousStreak(streak);
+            setStreak(currentStreak);
+        }
     };
 
     const adjustTime = (type, amount) => {
@@ -347,6 +362,9 @@ const PomodoroTimer = ({
             // Convert workTime (which is in seconds) to minutes
             const sessionTimeInMinutes = Math.floor(workTime / 60);
             
+            // Check if this is the first session of the day
+            const isFirstSession = sessions[today].count === 0;
+            
             // Update session data
             sessions[today].count = (sessions[today].count || 0) + 1;
             sessions[today].minutes = (sessions[today].minutes || 0) + sessionTimeInMinutes;
@@ -397,7 +415,6 @@ const PomodoroTimer = ({
             console.log("About to award XP for session completion");
             
             // Award XP for completing a study session
-            const isFirstSession = todaySessionCount === 1;
             let xpResult;
             
             try {
@@ -408,6 +425,11 @@ const PomodoroTimer = ({
                         minutes: sessionTimeInMinutes,
                         timeOfDay
                     });
+                    
+                    // Show streak celebration ONLY after the first session of the day
+                    calculateStreak();
+                    console.log("Showing streak celebration with streak:", streak);
+                    setShowCelebration(true);
                 } else {
                     console.log("Awarding XP for additional study session");
                     xpResult = await addXP(user.id, 'ADDITIONAL_STUDY_SESSION', {
@@ -449,6 +471,12 @@ const PomodoroTimer = ({
             // Refresh achievements after tracking
             await refreshAchievements();
             
+            // Remove this fallback - we only want to show the celebration for the first session
+            // if (!isFirstSession) {
+            //    console.log("Showing streak celebration for non-first session with streak:", streak);
+            //    setShowCelebration(true);
+            // }
+            
         } catch (error) {
             console.error('Error recording pomodoro session:', error);
         }
@@ -462,66 +490,78 @@ const PomodoroTimer = ({
     // Determine what to render based on state
     if (!mounted) return null;
 
+    // Add StreakCelebration component outside of conditional rendering
+    const streakCelebrationComponent = (
+        <StreakCelebration 
+            streak={streak} 
+            show={showCelebration} 
+            onAnimationComplete={() => setShowCelebration(false)} 
+        />
+    );
+
     // For the Learning Session page with inline timer
     if (inline) {
         // If timer is running and we've completed transition, don't show inline
         if (isRunning && transitionState === 'minimized') {
-            return null;
+            return streakCelebrationComponent;
         }
 
         // Show the inline timer (this will also handle transition state)
         return (
-            <div className={`w-full mb-6 transition-all duration-500 ease-in-out hidden md:block ${
-                transitionState === 'transitioning' ? 
-                'opacity-0 transform scale-75 translate-x-full' : 
-                'opacity-100 transform scale-100'
-            }`}>
-                <div className="text-black rounded-lg shadow-lg p-6 transition-all duration-300 border  flex justify-around items-center">                    
-                    <div className="space-y-4 mb-6">
-                        {["work", "break"].map((type) => (
-                            <div key={type} className="flex items-center justify-between">
-                                <span className="text-sm font-medium ">
-                                    {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
-                                </span>
-                                <div className="flex space-x-2">
-                                    <button
-                                        onClick={() => adjustTime(type, -60)}
-                                        className="w-8 h-8 flex items-center justify-center text-black rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
-                                    >
-                                        -
-                                    </button>
-                                    <button
-                                        onClick={() => adjustTime(type, 60)}
-                                        className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-300 focus:outline-none transition"
-                                    >
-                                        +
-                                    </button>
+            <>
+                {streakCelebrationComponent}
+                <div className={`w-full mb-6 transition-all duration-500 ease-in-out hidden md:block ${
+                    transitionState === 'transitioning' ? 
+                    'opacity-0 transform scale-75 translate-x-full' : 
+                    'opacity-100 transform scale-100'
+                }`}>
+                    <div className="text-black rounded-lg shadow-lg p-6 transition-all duration-300 border  flex justify-around items-center">                    
+                        <div className="space-y-4 mb-6">
+                            {["work", "break"].map((type) => (
+                                <div key={type} className="flex items-center justify-between">
+                                    <span className="text-sm font-medium ">
+                                        {type === "work" ? "Work" : "Break"}: {Math.floor((type === "work" ? workTime : breakTime) / 60)} min
+                                    </span>
+                                    <div className="flex space-x-2">
+                                        <button
+                                            onClick={() => adjustTime(type, -60)}
+                                            className="w-8 h-8 flex items-center justify-center text-black rounded-full hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none transition"
+                                        >
+                                            -
+                                        </button>
+                                        <button
+                                            onClick={() => adjustTime(type, 60)}
+                                            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-300 focus:outline-none transition"
+                                        >
+                                            +
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
-                    </div>
+                            ))}
+                        </div>
 
-                    <div className="font-mono text-center text-5xl mb-6 ">
-                        {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
-                        {String(timeLeft % 60).padStart(2, "0")}
-                    </div>
-                    
-                    <div className="flex flex-col justify-center space-y-4">
-                        <button
-                            onClick={handleStart}
-                            className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition font-medium"
-                        >
-                            Start {isWorkSession ? "Work" : "Break"} Session
-                        </button>
-                        <button
-                            onClick={handleReset}
-                            className="px-6 py-2 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition"
-                        >
-                            Reset
-                        </button>
+                        <div className="font-mono text-center text-5xl mb-6 ">
+                            {String(Math.floor(timeLeft / 60)).padStart(2, "0")}:
+                            {String(timeLeft % 60).padStart(2, "0")}
+                        </div>
+                        
+                        <div className="flex flex-col justify-center space-y-4">
+                            <button
+                                onClick={handleStart}
+                                className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition font-medium"
+                            >
+                                Start {isWorkSession ? "Work" : "Break"} Session
+                            </button>
+                            <button
+                                onClick={handleReset}
+                                className="px-6 py-2 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                            >
+                                Reset
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </>
         );
     }
 
@@ -529,11 +569,7 @@ const PomodoroTimer = ({
     if (isRunning || !inline) {
         return (
             <>
-                <StreakCelebration 
-                    streak={streak} 
-                    show={showCelebration} 
-                    onAnimationComplete={() => setShowCelebration(false)} 
-                />
+                {streakCelebrationComponent}
                 
                 <div className={`fixed bottom-4 right-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
                     inline && transitionState === 'transitioning' ? 
@@ -629,8 +665,8 @@ const PomodoroTimer = ({
         );
     }
 
-    // If none of the conditions match, don't render anything
-    return null;
+    // If none of the conditions match, still render the streak celebration
+    return streakCelebrationComponent;
 };
 
 export default PomodoroTimer; 

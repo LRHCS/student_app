@@ -5,7 +5,7 @@ import { supabase } from "../utils/supabase/client";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useUser } from "../contexts/UserContext";
-import PomodoroHeatmap from "../components/PomodoroHeatmap";
+import PomodoroHeatmap from "../components/Pomodoro/PomodoroHeatmap";
 import { FiAward, FiClock, FiTarget, FiLock, FiChevronDown, FiChevronUp } from "react-icons/fi";
 import { FaTrophy, FaFire, FaBook, FaClock,FaBrain, FaMoon, FaBolt, FaBullseye, FaRunning, FaDumbbell, FaGraduationCap, FaChartLine, FaSync, FaMedal } from "react-icons/fa";
 import { useAchievement } from '../components/AchievementService';

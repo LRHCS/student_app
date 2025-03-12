@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { supabase } from '../utils/supabase/client';
+import { supabase } from '../../utils/supabase/client';
 
 const PomodoroHeatmap = ({ userId }) => {
     const [sessions, setSessions] = useState([]);

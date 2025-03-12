@@ -8,14 +8,20 @@ import { RiDeleteBin5Line } from "react-icons/ri";
 import { supabase } from "../../../../utils/supabase/client";
 import ProfileLink from "../../../../components/Header";
 import PracticeQuestionsList from "../../../../exam/[id]/PracticeQuestionsList";
+import FlashcardsList from "../../../../exam/[id]/FlashcardsList";
 import { PiCardsFill, PiExam } from "../../../../config/icons";
 import { Card } from "../../../../UI";
 import toast from "react-hot-toast";
-
+import { FaFileAlt, FaChevronUp, FaChevronDown } from "react-icons/fa";
+import { PiRobot } from "react-icons/pi";
+import Header from "../../../../components/Header";
+import { MdEdit, MdClose } from "react-icons/md";
 export default function TopicClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [relatedExams, setRelatedExams] = useState(initialData.relatedExams || []);
+    const [activeTab, setActiveTab] = useState('questions');
+    const [studyMaterialsExpanded, setStudyMaterialsExpanded] = useState(true);
     const router = useRouter();
 
     // Modal type can now be: "edit", "delete", "addLesson", "addAssignment"
@@ -186,7 +192,7 @@ export default function TopicClient({ initialData }) {
 
     return (
         <div className="mx-auto p-4 sm:p-6 relative">
-            <ProfileLink />
+            <Header />
             <div className="mb-6">
                 <Link href="../../../" className="hover:underline">
                     Dashboard
@@ -207,21 +213,77 @@ export default function TopicClient({ initialData }) {
             </div>
 
             {/* Study Tools Section */}
-            <div className="mb-8">
-                <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 relative">
-                    <h2 className="text-2xl font-semibold mb-4">Practice Questions</h2>
-
-                    <PracticeQuestionsList examId={initialData.topic.id} />                        
+            <div className="mb-6">
+                    
+                    {/* Combined Practice Questions and Flashcards Panel */}
+                    <div className="bg-gray-50 rounded-lg p-4 sm:p-5 border border-gray-400">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                            <h3 className="text-xl font-semibold">Study Materials</h3>
+                            <div className="flex flex-wrap gap-2 items-center">
+                                {studyMaterialsExpanded && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <button 
+                                            onClick={() => setActiveTab('questions')}
+                                            className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium transition-colors ${
+                                                activeTab === 'questions' 
+                                                ? 'bg-blue-500 text-white' 
+                                                : 'bg-white text-gray-700 hover:bg-gray-100'
+                                            }`}
+                                        >
+                                            Practice Questions
+                                        </button>
+                                        <button 
+                                            onClick={() => setActiveTab('flashcards')}
+                                            className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium transition-colors ${
+                                                activeTab === 'flashcards' 
+                                                ? 'bg-blue-500 text-white' 
+                                                : 'bg-white text-gray-700 hover:bg-gray-100'
+                                            }`}
+                                        >
+                                            Flashcards
+                                        </button>
+                                    </div>
+                                )}
+                                <button 
+                                    onClick={() => setStudyMaterialsExpanded(!studyMaterialsExpanded)}
+                                    className="p-1 rounded-full hover:bg-gray-200 transition-colors" 
+                                    aria-label={studyMaterialsExpanded ? "Collapse" : "Expand"}
+                                >
+                                    {studyMaterialsExpanded ? (
+                                        <FaChevronUp className="text-gray-600" />
+                                    ) : (
+                                        <FaChevronDown className="text-gray-600" />
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                        {studyMaterialsExpanded && (
+                            <div className="mt-4">
+                                {activeTab === 'questions' ? (
+                                    <PracticeQuestionsList examId={initialData.topic.id} alwaysExpanded={true} />
+                                ) : (
+                                    <FlashcardsList topicId={initialData.topic.id} alwaysExpanded={true} />
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
-            </div>
 
             {/* Related Exams Section */}
             <div className="mb-8">
-                <div className="bg-white rounded-lg   relative">
+                <div className="bg-white rounded-lg relative">
+                    <div className="flex items-center justify-between">
                     <h2 className="text-2xl font-semibold mb-4 flex items-center">
-                        Related Exams
+                        Exams
                     </h2>
-                    
+                    <Link 
+                            href={`/course/${encodeURIComponent(initialData.courseTitle)}/topic/${encodeURIComponent(initialData.topicTitle)}/practice-exam`}
+                            className="inline-flex items-center bg-violet-600 hover:bg-violet-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap flex-shrink-0"
+                        >
+                            <PiRobot className="mr-2" /> Create Practice Exam
+                        </Link>
+                    </div>
+
                     {relatedExams.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {relatedExams.map(exam => (
@@ -230,16 +292,20 @@ export default function TopicClient({ initialData }) {
                                     key={exam.id}
                                     className="block"
                                 >
-                                    <Card className="p-4 transition-all duration-300 hover:shadow-lg group">
+                                    <Card className="p-4 relative group transition-all duration-300 hover:shadow-lg">
                                         <div className="flex justify-between items-start">
                                             <h3 className="font-medium text-lg group-hover:text-blue-600 transition-colors">
                                                 {exam.title}
                                             </h3>
-                                            <div className={`px-2 py-1 text-xs font-medium rounded-full ${
-                                                exam.status === 0 ? "bg-gray-100 text-gray-800" : 
-                                                exam.status === 1 ? "bg-blue-100 text-blue-800" : 
-                                                "bg-green-100 text-green-800"
-                                            }`}>
+                                            <div className="px-2 py-1 text-xs font-medium rounded-full" 
+                                                style={{
+                                                    backgroundColor: exam.status === 0 ? "#f3f4f6" : 
+                                                                      exam.status === 1 ? "#dbeafe" : 
+                                                                      "#dcfce7",
+                                                    color: exam.status === 0 ? "#1f2937" : 
+                                                           exam.status === 1 ? "#1e40af" : 
+                                                           "#166534"
+                                                }}>
                                                 {exam.status === 0 ? "Not Started" : 
                                                 exam.status === 1 ? "In Progress" : 
                                                 "Completed"}
@@ -284,7 +350,7 @@ export default function TopicClient({ initialData }) {
                         >
                             <Link
                                 href={`${initialData.topicTitle}/notes/${lesson.id}`}
-                                className="text-lg font-medium"
+                                className="text-lg font-medium hover:text-blue-600 transition-colors"
                             >
                                 {lesson.title}
                             </Link>
@@ -297,7 +363,7 @@ export default function TopicClient({ initialData }) {
                                     }}
                                     className="p-2 text-gray-950"
                                 >
-                                    <CiEdit />
+                                    <MdEdit className="text-sm" />
                                 </button>
                                 <button
                                     onClick={() => {
@@ -306,7 +372,7 @@ export default function TopicClient({ initialData }) {
                                     }}
                                     className="p-2 text-red-700 rounded"
                                 >
-                                    <RiDeleteBin5Line />
+                                    <MdClose className="text-sm" />
                                 </button>
                             </div>
                         </Card>
@@ -331,25 +397,33 @@ export default function TopicClient({ initialData }) {
                     </button>
                 </div>
                 {upcomingAssignments.length > 0 ? (
-                    <ul className="flex gap-4">
+                    <div className="flex flex-wrap gap-4">
                         {upcomingAssignments.map(assignment => (
-                            <Card key={assignment.id} className="p-4 border border-gray-300 rounded shadow-sm relative group">
-                                <span className="font-medium">{assignment.title}</span>
-                                <span className="text-sm text-gray-500 block">
-                                    {assignment.formattedDate}
-                                </span>
-                                <div className="mt-2">
-                                    <select
-                                        value={assignment.status ?? 0}
-                                        onChange={(e) => handleInlineAssignmentStatusChange(assignment, Number(e.target.value))}
-                                        className={`text-sm border border-gray-300 p-1 rounded ${
-                                            (assignment.status ?? 0) === 0 ? "bg-gray-500" : (assignment.status ?? 0) === 1 ? "bg-blue-500" : "bg-green-500"
-                                        }`}
-                                    >
-                                        <option value={0} className="bg-gray-500">Not Started</option>
-                                        <option value={1} className="bg-blue-500">In Progress</option>
-                                        <option value={2} className="bg-green-500">Finished</option>
-                                    </select>
+                            <Card 
+                                key={assignment.id} 
+                                className="p-4 relative group transition-shadow duration-200 hover:shadow-lg w-full sm:w-auto"
+                            >
+                                <div className="flex flex-col">
+                                    <span className="font-medium text-lg hover:text-blue-600 transition-colors">{assignment.title}</span>
+                                    <span className="text-sm text-gray-500 mb-2">
+                                        {assignment.formattedDate}
+                                    </span>
+                                    <div className="mt-2">
+                                        <select
+                                            value={assignment.status ?? 0}
+                                            onChange={(e) => handleInlineAssignmentStatusChange(assignment, Number(e.target.value))}
+                                            className="text-sm border border-gray-300 p-1 rounded"
+                                            style={{
+                                                backgroundColor: (assignment.status ?? 0) === 0 ? "#f3f4f6" : 
+                                                                 (assignment.status ?? 0) === 1 ? "#dbeafe" : 
+                                                                 "#dcfce7"
+                                            }}
+                                        >
+                                            <option value={0} className="bg-gray-100">Not Started</option>
+                                            <option value={1} className="bg-blue-100">In Progress</option>
+                                            <option value={2} className="bg-green-100">Finished</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <button
                                     onClick={() => handleDeleteAssignment(assignment.id)}
@@ -359,9 +433,9 @@ export default function TopicClient({ initialData }) {
                                 </button>
                             </Card>
                         ))}
-                    </ul>
+                    </div>
                 ) : (
-                    <p>No assignments found.</p>
+                    <p className="text-gray-500">No assignments found.</p>
                 )}
             </div>
 

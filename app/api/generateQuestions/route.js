@@ -75,7 +75,7 @@ export async function POST(request) {
     let generatedQuestions;
     try {
       const msg = await anthropic.messages.create({
-        model: "claude-3-haiku-20240307",
+        model: "claude-3-5-haiku-20241022",
         max_tokens: 1000,
         temperature: 0.7,
         messages: [
@@ -89,7 +89,7 @@ Here is the student's note:
 ${content}
 </student_note>
 
-Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete.
+Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete. The Language should be the same as the student's note
 
 Format your response as valid JSON array of objects with ONLY question and answer fields. For example:
 [

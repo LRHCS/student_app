@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from 'next/navigation';
-import PomodoroTimer from './components/PomodoroTimer';
+import PomodoroTimer from './components/Pomodoro/PomodoroTimer';
 import { timerState, useTimerContext } from './contexts/TimerContext';
 
 const TimerContainer = () => {
