@@ -58,6 +58,61 @@ export async function POST(request) {
       );
     }
 
+    // Process content to extract files and images
+    let textContent = '';
+    let fileUrls = [];
+    
+    try {
+      // Parse content if it's JSON
+      const parsedContent = Array.isArray(content) 
+        ? content 
+        : typeof content === 'string' 
+          ? JSON.parse(content) 
+          : null;
+      
+      if (Array.isArray(parsedContent)) {
+        // Extract text content and file URLs from blocks
+        parsedContent.forEach(block => {
+          if (block.type === 'text' || block.type === 'heading' || 
+              block.type === 'bullet-list' || block.type === 'numbered-list' || 
+              block.type === 'checklist' || block.type === 'quote') {
+            // Add text content
+            textContent += block.content + '\n\n';
+          } else if (block.type === 'image') {
+            // Add image reference
+            fileUrls.push({
+              type: 'image',
+              url: block.content
+            });
+            textContent += `[Image: ${fileUrls.length}]\n\n`;
+          } else if (block.type === 'file' && block.properties?.fileUrl) {
+            // Check if it's a PDF
+            const fileType = block.properties.fileType || '';
+            if (fileType.includes('pdf')) {
+              fileUrls.push({
+                type: 'pdf',
+                url: block.properties.fileUrl,
+                name: block.properties.fileName || 'Document'
+              });
+              textContent += `[PDF Document: ${block.properties.fileName || 'Document'}]\n\n`;
+            } else if (fileType.includes('image')) {
+              fileUrls.push({
+                type: 'image',
+                url: block.properties.fileUrl
+              });
+              textContent += `[Image: ${block.properties.fileName || 'Image'}]\n\n`;
+            }
+          }
+        });
+      } else {
+        // If not in blocks format, use the content as is
+        textContent = String(content);
+      }
+    } catch (parseError) {
+      console.warn('Could not parse content as JSON, using as plain text:', parseError);
+      textContent = String(content);
+    }
+
     // Initialize Claude API client
     let anthropic;
     try {
@@ -74,22 +129,23 @@ export async function POST(request) {
     // Generate questions using Claude API
     let generatedQuestions;
     try {
-      const msg = await anthropic.messages.create({
-        model: "claude-3-5-haiku-20241022",
-        max_tokens: 1000,
-        temperature: 0.7,
-        messages: [
-          { 
-            role: "user", 
-            content: `You are tasked with creating 5 high-quality practice questions based on a student's note. Each question should test understanding of the key concepts in the note and have a clear, concise answer.
+      // Prepare message with or without files
+      let messageContent = [
+        { 
+          type: "text",
+          text: `You are tasked with creating 5 high-quality practice questions based on a student's note. Each question should test understanding of the key concepts in the note and have a clear, concise answer.
 
 Here is the student's note:
 
 <student_note>
-${content}
+${textContent}
 </student_note>
 
-Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete. The Language should be the same as the student's note
+Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete. 
+
+If there are any images or files in the attachments, incorporate their content into your questions as appropriate. For example, if there's an image of a diagram, you could ask about elements in the diagram.
+
+IMPORTANT: You must maintain the exact same language, terminology, vocabulary, and writing style as in the student's original content. If the student's notes or attached materials are in a language other than English, you must create the questions and answers in that same language.
 
 Format your response as valid JSON array of objects with ONLY question and answer fields. For example:
 [
@@ -104,8 +160,37 @@ Format your response as valid JSON array of objects with ONLY question and answe
 ]
 
 Make sure your response contains only the JSON array and nothing else.`
+        }
+      ];
+      
+      // Add files if present
+      if (fileUrls.length > 0) {
+        for (const file of fileUrls) {
+          if (file.type === 'image') {
+            messageContent.push({
+              type: "image",
+              source: {
+                type: "url",
+                url: file.url
+              }
+            });
+          } else if (file.type === 'pdf') {
+            messageContent.push({
+              type: "document",
+              source: {
+                type: "url",
+                url: file.url
+              }
+            });
           }
-        ]
+        }
+      }
+      
+      const msg = await anthropic.messages.create({
+        model: "claude-3-5-haiku-20241022",
+        max_tokens: 1000,
+        temperature: 0.7,
+        messages: [{ role: "user", content: messageContent }]
       });
       
       // Extract the content text and find the JSON part

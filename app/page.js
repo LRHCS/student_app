@@ -1,24 +1,27 @@
 // Modern landing page for Learnindoo
 export const metadata = {
-    title: 'Learnindoo - Modernize Your Learning Experience',
-    description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, and active recall techniques.',
+    title: 'Learnindoo - The Everything App with AI, For Students',
+    description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.',
     openGraph: {
-        title: 'Learnindoo - Modernize Your Learning Experience',
-        description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, and active recall techniques.',
+        title: 'Learnindoo - The Everything App with AI, For Students',
+        description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.',
         url: 'https://learnindoo.com',
     },
     twitter: {
         card: 'summary_large_image',
         site: '@learnindoo',
-        title: 'Learnindoo - Modernize Your Learning Experience',
-        description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, and active recall techniques.'
+        title: 'Learnindoo - The Everything App with AI, For Students',
+        description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.'
     }
 };
 
 import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
-import LandingPage from './components/Landing/LandingPage';
 import { redirect } from 'next/navigation';
+import dynamic from 'next/dynamic';
+
+// Dynamically import the LandingPage component with SSR disabled
+const LandingPage = dynamic(() => import('./components/Landing/LandingPage'), { ssr: true });
 
 export default async function Page() {
     const cookieStore = cookies();

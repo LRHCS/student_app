@@ -60,6 +60,61 @@ export async function POST(request) {
       );
     }
 
+    // Process content to extract files and images
+    let textContent = '';
+    let fileUrls = [];
+    
+    try {
+      // Parse content if it's JSON
+      const parsedContent = Array.isArray(content) 
+        ? content 
+        : typeof content === 'string' 
+          ? JSON.parse(content) 
+          : null;
+      
+      if (Array.isArray(parsedContent)) {
+        // Extract text content and file URLs from blocks
+        parsedContent.forEach(block => {
+          if (block.type === 'text' || block.type === 'heading' || 
+              block.type === 'bullet-list' || block.type === 'numbered-list' || 
+              block.type === 'checklist' || block.type === 'quote') {
+            // Add text content
+            textContent += block.content + '\n\n';
+          } else if (block.type === 'image') {
+            // Add image reference
+            fileUrls.push({
+              type: 'image',
+              url: block.content
+            });
+            textContent += `[Image: ${fileUrls.length}]\n\n`;
+          } else if (block.type === 'file' && block.properties?.fileUrl) {
+            // Check if it's a PDF
+            const fileType = block.properties.fileType || '';
+            if (fileType.includes('pdf')) {
+              fileUrls.push({
+                type: 'pdf',
+                url: block.properties.fileUrl,
+                name: block.properties.fileName || 'Document'
+              });
+              textContent += `[PDF Document: ${block.properties.fileName || 'Document'}]\n\n`;
+            } else if (fileType.includes('image')) {
+              fileUrls.push({
+                type: 'image',
+                url: block.properties.fileUrl
+              });
+              textContent += `[Image: ${block.properties.fileName || 'Image'}]\n\n`;
+            }
+          }
+        });
+      } else {
+        // If not in blocks format, use the content as is
+        textContent = String(content);
+      }
+    } catch (parseError) {
+      console.warn('Could not parse content as JSON, using as plain text:', parseError);
+      textContent = String(content);
+    }
+
     // Initialize Claude API client
     let anthropic;
     try {
@@ -76,19 +131,16 @@ export async function POST(request) {
     // Generate mindmap using Claude API
     let mindmapData;
     try {
-      const msg = await anthropic.messages.create({
-        model: "claude-3-5-haiku-20241022",
-        max_tokens: 3000,
-        temperature: 0.7,
-        messages: [
-          { 
-            role: "user", 
-            content: `You are tasked with creating a mind map structure based on a student's note. You will format your output as valid JSON that can be directly parsed without additional processing.
+      // Prepare message with or without files
+      let messageContent = [
+        { 
+          type: "text",
+          text: `You are tasked with creating a mind map structure based on a student's note. You will format your output as valid JSON that can be directly parsed without additional processing.
 
 Here is the student's note:
 
 <student_note>
-${content}
+${textContent}
 </student_note>
 
 The main topic of this note is: "${title}"
@@ -149,11 +201,41 @@ Requirements:
 5. Ensure all connections have valid start and end node IDs
 6. Do not include any comments in the JSON structure
 7. No More than 3000 tokens.(This is important, do not exceed this limit), this is about 15 Nodes
-8. The Language should be the same as the student's note
+8. IMPORTANT: Maintain the same language, terminology, vocabulary, and writing style as in the student's original content. If the student's notes are in a language other than English, use that same language for all node labels.
+9. If there are any images or files in the note, incorporate their content into the mind map nodes as appropriate.
 
 IMPORTANT: Your entire response must be a single, valid, parseable JSON object with no additional text, explanation, or markdown. The JSON should start with { and end with } with nothing before or after.`
+        }
+      ];
+      
+      // Add files if present
+      if (fileUrls.length > 0) {
+        for (const file of fileUrls) {
+          if (file.type === 'image') {
+            messageContent.push({
+              type: "image",
+              source: {
+                type: "url",
+                url: file.url
+              }
+            });
+          } else if (file.type === 'pdf') {
+            messageContent.push({
+              type: "document",
+              source: {
+                type: "url",
+                url: file.url
+              }
+            });
           }
-        ]
+        }
+      }
+      
+      const msg = await anthropic.messages.create({
+        model: "claude-3-5-haiku-20241022",
+        max_tokens: 3000,
+        temperature: 0.7,
+        messages: [{ role: "user", content: messageContent }]
       });
       
       // Extract and clean the response text

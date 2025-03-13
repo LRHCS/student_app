@@ -70,41 +70,35 @@ const LandingHeader = () => {
       initial={{ y: -100, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 100, damping: 20 }}
-      className={`fixed w-full z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 backdrop-blur-md shadow-md py-2' : 'py-4'}`}
+      className={`fixed w-full z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 text-black backdrop-blur-md shadow-md py-2' : 'py-4'}`}
     >
       <div className="container mx-auto px-4 flex justify-between items-center">
         <Link href="/" className="flex items-center gap-2">
-          <span className="text-xl md:text-2xl font-bold text-primary-600">Learnindoo</span>
+          <span className="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-black to-violet-600 ">Learnindoo</span>
         </Link>
 
         {/* Desktop Navigation */}
         <div className="hidden md:flex items-center space-x-8">
           <a 
             href="#features" 
-            className="text-gray-700 hover:text-primary-600 transition-colors cursor-pointer"
+            className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors cursor-pointer"
             onClick={(e) => handleSmoothScroll(e, 'features')}
           >
             Features
           </a>
           <a 
-            href="#methods" 
-            className="text-gray-700 hover:text-primary-600 transition-colors cursor-pointer"
-            onClick={(e) => handleSmoothScroll(e, 'methods')}
+            href="#ai-assistant" 
+            className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors cursor-pointer"
+            onClick={(e) => handleSmoothScroll(e, 'ai-assistant')}
           >
-            Study Methods
+            AI Assistant
           </a>
-          <button
-            onClick={toggleDarkMode}
-            className="p-2 rounded-full hover:bg-gray-100 transition-colors"
-            aria-label="Toggle dark mode"
-          >
-            {isDarkMode ? <SunIcon /> : <MoonIcon />}
-          </button>
+
 
           {user ? (
             <Link
               href="/dashboard"
-              className="font-bold  text-primary-600 hover:text-primary-700 font-medium transition-colors border-2 border-primary-600 rounded-full px-4 py-2"
+              className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105"
             >
               Dashboard
             </Link>
@@ -112,13 +106,13 @@ const LandingHeader = () => {
             <div className="flex items-center gap-4">
               <Link
                 href="/login"
-                className="font-bold  text-primary-600 hover:text-primary-700 font-medium transition-colors border-2 border-primary-600 rounded-full px-4 py-2"
+                className="text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-medium transition-colors"
               >
                 Log in
               </Link>
               <Link
                 href="/login"
-                className="font-bold  text-primary-600 hover:text-primary-700 font-medium transition-colors border-2 border-primary-600 rounded-full px-4 py-2"
+                className="bg-primary-600 hover:bg-primary-700  px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105"
               >
                 Sign up
               </Link>
@@ -129,7 +123,7 @@ const LandingHeader = () => {
         {/* Mobile Menu Button */}
         <button
           onClick={() => setIsMenuOpen(!isMenuOpen)}
-          className="md:hidden text-gray-700 p-2"
+          className="md:hidden text-gray-800  p-2"
           aria-label="Toggle menu"
         >
           {isMenuOpen ? (
@@ -151,37 +145,28 @@ const LandingHeader = () => {
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
           transition={{ duration: 0.3 }}
-          className="md:hidden bg-white px-4 py-2 shadow-lg"
+          className="md:hidden bg-white dark:bg-gray-900 px-4 py-2 shadow-lg"
         >
           <div className="flex flex-col space-y-4 py-4">
             <a
               href="#features"
-              className="text-gray-700 hover:text-primary-600 transition-colors"
+              className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
               onClick={(e) => handleSmoothScroll(e, 'features')}
             >
               Features
             </a>
             <a
-              href="#methods"
-              className="text-gray-700 hover:text-primary-600 transition-colors"
-              onClick={(e) => handleSmoothScroll(e, 'methods')}
+              href="#ai-assistant"
+              className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+              onClick={(e) => handleSmoothScroll(e, 'ai-assistant')}
             >
-              Study Methods
+              AI Assistant
             </a>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Dark Mode</span>
-              <button
-                onClick={toggleDarkMode}
-                className="p-2 rounded-full hover:bg-gray-100 transition-colors"
-                aria-label="Toggle dark mode"
-              >
-                {isDarkMode ? <SunIcon /> : <MoonIcon />}
-              </button>
-            </div>
+
             {user ? (
               <Link
                 href="/dashboard"
-                className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center border-2 border-primary-600"
+                className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center"
                 onClick={() => setIsMenuOpen(false)}
               >
                 Dashboard
@@ -190,14 +175,14 @@ const LandingHeader = () => {
               <div className="flex flex-col gap-4">
                 <Link
                   href="/login"
-                  className="text-primary-600 hover:text-primary-700 font-medium transition-colors text-center"
+                  className="text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-medium transition-colors text-center"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Log in
                 </Link>
                 <Link
                   href="/login"
-                  className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center border-2 border-primary-600"
+                  className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Sign up

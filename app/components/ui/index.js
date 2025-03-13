@@ -30,7 +30,7 @@ export function Card({ children, className, ...props }) {
   );
 }
 
-export function Spinner({ size = 'medium', className = '' }) {
+export function SpinnerInline({ size = 'medium', className = '' }) {
   const sizeClasses = {
     small: 'h-4 w-4',
     medium: 'h-6 w-6',

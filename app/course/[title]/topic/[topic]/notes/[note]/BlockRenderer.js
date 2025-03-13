@@ -52,11 +52,6 @@ const BLOCK_CATEGORIES = [
             { type: 'checklist', icon: MdFormatListBulleted, label: 'Check List', description: 'List with checkboxes' },
             { type: 'text', icon: MdTextFields, label: 'Paragraph', description: 'The body of your document' },
             { type: 'code', icon: MdCode, label: 'Code Block', description: 'Code block with syntax highlighting' },
-        ]
-    },
-    {
-        name: "Advanced",
-        options: [
             { type: 'table', icon: BsTable, label: 'Table', description: 'Table with editable cells' },
         ]
     },
@@ -510,11 +505,7 @@ const BlockRenderer = ({
             // Show upload progress (you can add a progress indicator in the UI)
             const { error: uploadError, data } = await supabase.storage
                 .from("file")
-                .upload(filePath, file, {
-                    cacheControl: '3600',
-                    upsert: false,
-                    contentType: file.type
-                });
+                .upload(filePath, file);
 
             if (uploadError) {
                 throw uploadError;
@@ -523,12 +514,7 @@ const BlockRenderer = ({
             // Get public URL with custom cache settings
             const { data: urlData } = supabase.storage
                 .from("file")
-                .getPublicUrl(filePath, {
-                    download: true, // Enables download header
-                    transform: {
-                        quality: 80 // Optional: compress images
-                    }
-                });
+                .getPublicUrl(filePath);
 
             // Update block with comprehensive file metadata
             onChange('', {
@@ -2013,7 +1999,7 @@ const BlockRenderer = ({
                                         onClick={() => handleOptionClick(option)}
                                                     onMouseEnter={() => setSelectedOptionIndex(flatIdx)}
                                                 >
-                                                    <div className="flex items-center justify-center w-6 h-6 bg-gray-900 rounded-md text-white">
+                                                    <div className="flex items-center justify-center w-6 h-6  rounded-md ">
                                                         <Icon className="text-lg" />
                                                     </div>
                                                     <div className="flex flex-col">
