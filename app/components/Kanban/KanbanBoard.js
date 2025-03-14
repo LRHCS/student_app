@@ -20,7 +20,7 @@ const statuses = [
     { id: 2, title: "Finished" },
 ];
 
-const KanbanBoard = ({ data, mode = "tasks" }) => {
+const KanbanBoard = ({ data, mode = "tasks", onDeleteTask, onAddTask }) => {
     const [currentUser, setCurrentUser] = useState(null);
     const [tasks, setTasks] = useState([]);
 
@@ -93,6 +93,11 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
     };
 
     const deleteTask = async (task) => {
+        if (onDeleteTask) {
+            onDeleteTask(task);
+            return;
+        }
+        
         if (confirm('Are you sure you want to delete this task?')) {
             const table = task.type === 'exam' ? 'exams' : 
                          task.type === 'assignment' ? 'assignments' : 'lessons';
@@ -149,6 +154,11 @@ const KanbanBoard = ({ data, mode = "tasks" }) => {
             uid: currentUser.id
         };
         setTasks(prevTasks => [...prevTasks, taskWithUser]);
+        
+        // Pass the new task up to the parent component if the callback exists
+        if (onAddTask && typeof onAddTask === 'function') {
+            onAddTask(taskWithUser);
+        }
     };
 
     const TaskGroup = ({ title, tasks, status }) => {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { RiFocus2Line, RiSearchLine } from "../config/icons";
+import { RiFocus2Line, RiSearchLine, RiTimeLine } from "../config/icons";
 import { CiMenuBurger } from "react-icons/ci";
 import { RxCross1 } from "react-icons/rx";
 
@@ -10,8 +10,21 @@ import { useState, useEffect, useRef } from 'react';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import SharedItemsMenu from './SharedItemsMenu';
 import { FaTasks } from "react-icons/fa";
-import { calculateLevel, getXPProgress } from '../utils/xpTracker';
+import { FiUsers } from "react-icons/fi";
+import { calculateLevel, getLevelProgress} from '../utils/xpTracker';
 import toast from 'react-hot-toast';
+import { RiAwardLine, RiTaskLine, RiUserLine } from "react-icons/ri";
+// Get color for level indicator based on level
+const getLevelColor = (level) => {
+  if (level >= 100) return 'bg-yellow-500 text-white';
+  if (level >= 80) return 'bg-orange-500 text-white';
+  if (level >= 60) return 'bg-red-500 text-white';
+  if (level >= 40) return 'bg-purple-500 text-white';
+  if (level >= 20) return 'bg-indigo-500 text-white';
+  if (level >= 10) return 'bg-blue-500 text-white';
+  if (level >= 5) return 'bg-green-500 text-white';
+  return 'bg-gray-500 text-white';
+};
 
 const Header = () => {
   const { user } = useUser();
@@ -51,8 +64,15 @@ const Header = () => {
 
   const [userXP, setUserXP] = useState(0);
   const [userLevel, setUserLevel] = useState(1);
-  const [xpProgress, setXpProgress] = useState({ level: 1, currentLevelXP: 0, levelProgress: 0 });
+  const [xpProgress, setXpProgress] = useState({ 
+    currentLevel: 1, 
+    xpInCurrentLevel: 0, 
+    xpRequiredForNextLevel: 100,
+    progressPercent: 0
+  });
   const [allTasksCompleted, setAllTasksCompleted] = useState(false);
+  const [streak, setStreak] = useState(0);
+  const [isStreakMaintained, setIsStreakMaintained] = useState(false);
 
   // Add state to track previously completed tasks
   const [previousTaskState, setPreviousTaskState] = useState({
@@ -148,15 +168,71 @@ const Header = () => {
     fetchSharingUsers();
   }, [user?.id, showDropdown, supabase]);
 
+  // Function to calculate streak from pomodoro_sessions
+  const calculateStreak = (pomodoroSessions) => {
+    pomodoroSessions = pomodoroSessions || {};
+    
+    // Get today's date
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    
+    // Get yesterday's date
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    
+    // Check if there's activity today
+    const hasTodayActivity = pomodoroSessions[todayStr] && pomodoroSessions[todayStr].count > 0;
+    // Check if there's activity yesterday
+    const hasYesterdayActivity = pomodoroSessions[yesterdayStr] && pomodoroSessions[yesterdayStr].count > 0;
+    
+    // If there's activity today, start counting from today
+    // If no activity today but activity yesterday, start counting from yesterday
+    let startDate = hasTodayActivity ? today : (hasYesterdayActivity ? yesterday : null);
+    
+    // If no activity in the last 2 days, no streak
+    if (!startDate) {
+      return 0;
+    }
+    
+    // Count consecutive days with activity
+    let currentStreak = 0;
+    let date = new Date(startDate);
+    
+    while (true) {
+      const dateStr = date.toISOString().split('T')[0];
+      if (pomodoroSessions[dateStr] && pomodoroSessions[dateStr].count > 0) {
+        currentStreak++;
+        // Move to previous day
+        date.setDate(date.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    
+    return currentStreak;
+  };
+
+  // Add a new function to check if streak is from yesterday
+  const isStreakFromYesterday = (pomodoroSessions) => {
+    if (!pomodoroSessions) return false;
+    
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    
+    // Check if there's activity today
+    return !(pomodoroSessions[todayStr] && pomodoroSessions[todayStr].count > 0);
+  };
+
   // Fetch user XP when dropdown is opened
   useEffect(() => {
     const fetchUserXP = async () => {
-      if (!user?.id || !showDropdown) return;
+      if (!user?.id) return;
       
       try {
         const { data, error } = await supabase
           .from('profiles')
-          .select('xp, claimed_tasks')
+          .select('xp, claimed_tasks, pomodoro_sessions')
           .eq('id', user.id)
           .single();
         
@@ -169,7 +245,7 @@ const Header = () => {
         setUserLevel(level);
         
         // Calculate XP progress
-        const progress = getXPProgress(xp);
+        const progress = getLevelProgress(xp);
         setXpProgress(progress);
 
         // Check if all tasks are completed
@@ -177,13 +253,19 @@ const Header = () => {
         // Basic tasks without the meta task
         const BASIC_TASK_COUNT = 8;
         setAllTasksCompleted(claimedTasks.length >= BASIC_TASK_COUNT);
+        
+        // Calculate streak from pomodoro_sessions
+        const pomodoroSessions = data?.pomodoro_sessions || {};
+        const currentStreak = calculateStreak(pomodoroSessions);
+        setStreak(currentStreak);
+        setIsStreakMaintained(isStreakFromYesterday(pomodoroSessions));
       } catch (error) {
         console.error('Error fetching user XP:', error);
       }
     };
     
     fetchUserXP();
-  }, [user?.id, showDropdown, supabase]);
+  }, [user?.id, supabase]);
 
   // Set up Supabase real-time subscription for profile updates
   useEffect(() => {
@@ -207,6 +289,17 @@ const Header = () => {
           const newFlashcardUsage = payload.new_record?.daily_activity?.[today]?.flashcard_usage || 0;
           const oldLearningTime = payload.old_record?.daily_activity?.[today]?.learning_time || 0;
           const newLearningTime = payload.new_record?.daily_activity?.[today]?.learning_time || 0;
+          
+          // Check if pomodoro_sessions changed
+          const oldPomodoroSessions = payload.old_record?.pomodoro_sessions || {};
+          const newPomodoroSessions = payload.new_record?.pomodoro_sessions || {};
+          
+          // Recalculate streak if pomodoro_sessions changed
+          if (JSON.stringify(oldPomodoroSessions) !== JSON.stringify(newPomodoroSessions)) {
+            const newStreak = calculateStreak(newPomodoroSessions);
+            setStreak(newStreak);
+            setIsStreakMaintained(isStreakFromYesterday(newPomodoroSessions));
+          }
           
           // Only show notification if either activity increased and task isn't claimed
           const dailyClaimedTasks = (payload.new_record?.daily_claimed_tasks || {})[today] || [];
@@ -711,6 +804,37 @@ const Header = () => {
           {user && (
             <div className="flex items-center space-x-4">
               <span className="hidden md:inline ">{user.display_name}</span>
+              
+              {/* XP Level and Progress - Desktop only */}
+              <div className="hidden md:flex items-center bg-gray-100 rounded-full px-3 py-1 mr-2">
+                <div className="flex items-center mr-2">
+                  <span className={`${getLevelColor(userLevel)} text-xs font-semibold  rounded-full w-5 h-5 flex items-center justify-center mr-1`}>
+                    {userLevel}
+                  </span>
+                  <div className={`w-20 bg-gray-200  rounded-full h-2 overflow-hidden`}>
+                    <div 
+                      className={` ${getLevelColor(userLevel)} h-2 rounded-full`} 
+                      style={{ width: `${xpProgress.progressPercent}%` }}
+                    ></div>
+                  </div>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-xs text-gray-600">{xpProgress.xpInCurrentLevel}/{xpProgress.xpRequiredForNextLevel} XP</span>
+                </div>
+              </div>
+              
+              {/* Streak Display - Desktop only - Always visible */}
+              <div className="hidden md:flex items-center bg-orange-100 hover:bg-orange-200 transition-colors rounded-full px-3 py-1">
+                <span className="font-bold text-orange-800">
+                  🔥 {streak} day{streak !== 1 ? 's' : ''}
+                  {isStreakMaintained && streak > 0 && (
+                    <span className="ml-1 text-orange-600" title="Streak maintained from yesterday">
+                      <RiTimeLine className="inline-block w-4 h-4" />
+                    </span>
+                  )}
+                </span>
+              </div>
+              
               <div className="flex items-center relative justify-end">
                 <Link href="/user">
                   <div className="relative h-8 w-8">
@@ -739,6 +863,33 @@ const Header = () => {
                     className="absolute top-10 right-[-10px] bg-white shadow-lg rounded-lg p-2 w-48 z-50 md:hidden border border-black"
                   >
                     <div className="py-1">
+                      {/* XP Level in mobile menu */}
+                      <div className="flex items-center px-4 py-2 border-b border-gray-200 mb-1">
+                        <div className="relative h-10 w-10 mr-3">
+                          <Image
+                            src={user.avatar} 
+                            alt="Profile" 
+                            className="h-10 w-10 rounded-full object-cover"
+                            fill={true}
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center">
+                            <p className="font-medium mr-2">{user.display_name}</p>
+                            <span className={`${getLevelColor(userLevel)} text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center`}>
+                              {userLevel}
+                            </span>
+                          </div>
+                          <p className="text-sm">{user.email}</p>
+                          <div className="w-full bg-gray-200 rounded-full h-2 mt-1">
+                            <div 
+                              className={`${getLevelColor(userLevel)} h-2 rounded-full`} 
+                              style={{ width: `${xpProgress.progressPercent}%` }}
+                            ></div>
+                          </div>
+                        </div>
+                      </div>
+                      
                       {/* Search button in mobile menu */}
                       <button
                         onClick={() => {
@@ -784,6 +935,16 @@ const Header = () => {
                           </span>
                         )}
                       </Link>
+
+                      {/* Add Friends link to mobile menu */}
+                      <Link 
+                        href="/friends" 
+                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                        onClick={() => setShowMobileMenu(false)}
+                      >
+                        <FiUsers className="w-5 h-5" />
+                        <span className="ml-2">Friends</span>
+                      </Link>
                     </div>
                   </div>
                 )}
@@ -792,7 +953,7 @@ const Header = () => {
                 <button
                   ref={dropdownButtonRef}
                   onClick={toggleDropdown}
-                  className="hidden md:block mt-1 ml-2 transition-colors"
+                  className="hidden md:block mt-1 ml-2 transition-colors "
                   aria-label="Show shared items"
                 >
                   <svg 
@@ -823,98 +984,41 @@ const Header = () => {
                           />
                         </div>
                         <div>
-                          <p className="font-medium  ">{user.display_name}</p>
-                          <p className="text-sm  ">{user.email}</p>
-                        </div>
-                      </div>
-                      
-                      {/* XP Progress */}
-                      <div className="mt-3">
-                        <div className="flex justify-between items-center text-xs mb-1">
-                          <span className="font-medium">Level {userLevel}</span>
-                          <span>{xpProgress.currentLevelXP} / {xpProgress.requiredXP} XP</span>
-                        </div>
-                        <div className="w-full bg-gray-200  rounded-full h-2">
-                          <div 
-                            className=" h-2 rounded-full" 
-                            style={{ width: `${xpProgress.levelProgress}%` }}
-                          ></div>
+                          <div className="flex items-center">
+                            <p className="font-medium mr-2">{user.display_name}</p>
+                            <span className={`${getLevelColor(userLevel)} text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center`}>
+                              {userLevel}
+                            </span>
+                          </div>
+                          <p className="text-sm">{user.email}</p>
+                          <div className="w-full bg-gray-200 rounded-full h-2 mt-1">
+                            <div 
+                              className={`${getLevelColor(userLevel)} h-2 rounded-full`} 
+                              style={{ width: `${xpProgress.progressPercent}%` }}
+                            ></div>
+                          </div>
                         </div>
                       </div>
                     </div>
-                    
-                    {/* Menu Items */}
-                    <div className="py-2">
-                      {/* Achievements Link */}
-                      <Link 
-                        href="/achievements"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700  hover:bg-gray-400  rounded-md transition-colors"
-                        onClick={() => setShowDropdown(false)}
-                      >
-                        <svg className="w-5 h-5 mr-3 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M10 2a1 1 0 011 1v1.323l3.954 1.582 1.599-.8a1 1 0 01.894 1.79l-1.233.616 1.738 5.42a1 1 0 01-.285 1.05A3.989 3.989 0 0115 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.715-5.349L11 6.477V16h2a1 1 0 110 2H7a1 1 0 110-2h2V6.477L6.237 7.582l1.715 5.349a1 1 0 01-.285 1.05A3.989 3.989 0 015 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.738-5.42-1.233-.617a1 1 0 01.894-1.788l1.599.799L9 4.323V3a1 1 0 011-1z" clipRule="evenodd" />
-                        </svg>
-                        Achievements
-                      </Link>
-                      
-                      {/* Tasks Link */}
-                      <Link 
-                        href="/tasks"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700  hover:bg-gray-400    rounded-md transition-colors relative"
-                        onClick={() => setShowDropdown(false)}
-                      >
-                        <FaTasks className="w-5 h-5 mr-3 text-green-500" />
-                        Learning Tasks
-                        {unclaimedTasks > 0 && (
-                          <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-0.5 flex items-center">
-                            {unclaimedTasks} <span className="ml-1 text-xs">+{unclaimedXP} XP</span>
-                          </span>
-                        )}
-                      </Link>
-                      
-                      {/* Shared Items Link */}
-                      <Link 
-                        href="/shared"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700  hover:bg-gray-400  rounded-md transition-colors"
-                        onClick={() => setShowDropdown(false)}
-                      >
-                        <svg className="w-5 h-5 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
-                          <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
-                        </svg>
-                        Shared Exams & Notes
-                        {sharingUsers.length > 0 && (
-                          <span className="ml-auto bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                            {sharingUsers.length}
-                          </span>
-                        )}
-                      </Link>
-                      
-                      {/* Settings Link */}
-                      <Link 
-                        href="/settings"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700  hover:bg-gray-400  rounded-md transition-colors"
-                        onClick={() => setShowDropdown(false)}
-                      >
-                        <svg className="w-5 h-5 mr-3 text-gray-500" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
-                        </svg>
-                        Settings
-                      </Link>
-                      
-                      {/* Logout Button */}
-                      <form action="/auth/signout" method="post">
-                        <button 
-                          type="submit"
-                          className="w-full flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900 dark:hover:bg-opacity-30 rounded-md transition-colors"
-                        >
-                          <svg className="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1V7.414l-5-5H3zm7 2.414L14.586 10H10V5.414z" clipRule="evenodd" />
-                            <path d="M9 14a1 1 0 100-2H4V4h5a1 1 0 100-2H4a2 2 0 00-2 2v8a2 2 0 002 2h5z" />
-                          </svg>
-                          Log out
-                        </button>
-                      </form>
+                  <Link href="/achievements">
+                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                      <RiAwardLine className="w-5 h-5 text-yellow-500" />
+                      <p className="text-sm">Achievements</p>
                     </div>
+                  </Link>                    
+                  <Link href="/tasks">
+                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                      <RiTaskLine className="w-5 h-5 text-blue-500" />
+                      <p className="text-sm">Tasks</p>
+                    </div>
+                  </Link>
+                  <Link href="/friends">
+                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                      <RiUserLine className="w-5 h-5 text-green-500" />
+                      <p className="text-sm">Friends</p>
+                    </div>
+                  </Link>
+
                   </div>
                 )}
               </div>

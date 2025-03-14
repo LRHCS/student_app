@@ -86,6 +86,8 @@ export default function RootLayout({ children }) {
         <link rel="shortcut icon" href="/favicon.ico" />
         <link rel="canonical" href="https://learnindoo.com" />
         <meta name="google-site-verification" content="your-google-site-verification-code" />
+        
+       
 
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>

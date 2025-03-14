@@ -7,7 +7,7 @@ import Link from "next/link";
 import { FaArrowLeftLong, FaShuffle } from "react-icons/fa6";
 import { trackFlashcardAchievements } from "../utils/achievementTracker";
 import { useAchievement } from "../components/AchievementService";
-import { updateFlashcardUsage } from "../utils/trackFlashcardUsage";
+import { updateFlashcardUsage, updatePracticeQuestionUsage } from "../utils/trackFlashcardUsage";
 import { useUser } from "../contexts/UserContext";
 
 // Add new utility functions for spaced repetition
@@ -334,6 +334,11 @@ function FlashcardContent() {
           
           // Initialize card results array
           setCardResults(new Array(cards.length).fill(null));
+          
+          // Track flashcard usage when a user starts a flashcard session
+          if (user && user.id) {
+            await updateFlashcardUsage(user.id, examData.id, 'exam');
+          }
         } else {
           setFlashcards([]);
           setDueCards([]);
@@ -401,6 +406,11 @@ function FlashcardContent() {
         // Initialize card results array
         setCardResults(new Array(allCards.length).fill(null));
         
+        // Track flashcard usage when a user starts a flashcard session
+        if (user && user.id && examsData.length > 0) {
+          await updateFlashcardUsage(user.id, examsData[0].id, 'exam');
+        }
+        
         setLoading(false);
         return;
       } catch (err) {
@@ -423,14 +433,24 @@ function FlashcardContent() {
       return;
     }
 
-    // Track flashcard usage when a user starts a flashcard session
+    // Track flashcard or practice question usage when a user starts a session
     if (user && user.id && lessonsData && lessonsData.some(lesson => lesson.practice_question?.questions?.length > 0)) {
-      // Only update if there are actual flashcards
-      // Get the first lesson with flashcards to update its timestamp
-      const lessonWithFlashcards = lessonsData.find(lesson => lesson.practice_question?.questions?.length > 0);
-      if (lessonWithFlashcards) {
-        await updateFlashcardUsage(user.id, lessonWithFlashcards.id);
+      // Only update if there are actual questions
+      // Get the first lesson with questions to update its timestamp
+      const lessonWithQuestions = lessonsData.find(lesson => lesson.practice_question?.questions?.length > 0);
+      if (lessonWithQuestions) {
+        // Determine if these are flashcards or practice questions based on the data structure
+        const isPracticeQuestion = lessonWithQuestions.practice_question?.questions?.some(q => 
+          q.type === 'practice' || q.type === 'quiz' || q.options || q.explanation
+        );
+        
+        if (isPracticeQuestion) {
+          await updatePracticeQuestionUsage(user.id, lessonWithQuestions.id, 'lesson');
+        } else {
+          await updateFlashcardUsage(user.id, lessonWithQuestions.id, 'lesson');
+        }
       } else {
+        // Default to flashcard usage if we can't determine
         await updateFlashcardUsage(user.id);
       }
     }
@@ -543,6 +563,11 @@ function FlashcardContent() {
           ...prev,
           [`${currentCard.examId}_${currentCard.question}`]: rating
         }));
+        
+        // Track flashcard usage
+        if (user && user.id) {
+          await updateFlashcardUsage(user.id, currentCard.examId, 'exam');
+        }
       } 
       // If card is from a lesson
       else if (currentCard.lessonId) {
@@ -584,6 +609,21 @@ function FlashcardContent() {
           ...prev,
           [`${currentCard.lessonId}_${currentCard.question}`]: rating
         }));
+        
+        // Determine if this is a practice question or flashcard
+        const isPracticeQuestion = currentCard.type === 'practice' || 
+                                  currentCard.type === 'quiz' || 
+                                  currentCard.options || 
+                                  currentCard.explanation;
+        
+        // Track the appropriate usage
+        if (user && user.id) {
+          if (isPracticeQuestion) {
+            await updatePracticeQuestionUsage(user.id, currentCard.lessonId, 'lesson');
+          } else {
+            await updateFlashcardUsage(user.id, currentCard.lessonId, 'lesson');
+          }
+        }
       }
       
       // Track achievement progress after rating a card
@@ -724,6 +764,19 @@ function FlashcardContent() {
       const examId = currentCard.examId;
       
       if (lessonId || examId) {
+        // Determine if this is a practice question or flashcard
+        const isPracticeQuestion = currentCard.type === 'practice' || 
+                                  currentCard.type === 'quiz' || 
+                                  currentCard.options || 
+                                  currentCard.explanation;
+        
+        // Track the appropriate usage
+        if (isPracticeQuestion) {
+          updatePracticeQuestionUsage(user.id, lessonId || examId, lessonId ? 'lesson' : 'exam');
+        } else {
+          updateFlashcardUsage(user.id, lessonId || examId, lessonId ? 'lesson' : 'exam');
+        }
+        
         trackFlashcardAchievements(
           user.id, 
           sessionStats.correct + (correct ? 1 : 0),
@@ -749,12 +802,36 @@ function FlashcardContent() {
 
   // Handle user decision for partial matches
   const handlePartialMatchDecision = (isCorrect) => {
+    const currentCard = flashcards[currentIndex];
+    
     if (isCorrect) {
       handleRating("Confident");
       setTestResults(prev => ({ ...prev, correct: prev.correct + 1 }));
     } else {
       handleRating("Not Good");
     }
+    
+    // Track usage based on card type
+    if (user && user.id) {
+      const lessonId = currentCard.lessonId;
+      const examId = currentCard.examId;
+      
+      if (lessonId || examId) {
+        // Determine if this is a practice question or flashcard
+        const isPracticeQuestion = currentCard.type === 'practice' || 
+                                  currentCard.type === 'quiz' || 
+                                  currentCard.options || 
+                                  currentCard.explanation;
+        
+        // Track the appropriate usage
+        if (isPracticeQuestion) {
+          updatePracticeQuestionUsage(user.id, lessonId || examId, lessonId ? 'lesson' : 'exam');
+        } else {
+          updateFlashcardUsage(user.id, lessonId || examId, lessonId ? 'lesson' : 'exam');
+        }
+      }
+    }
+    
     setAnswerFeedback(null);
     setUserAnswer("");
     handleNext();

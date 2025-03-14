@@ -53,15 +53,25 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
             return;
         }
 
+        // For lessons, we only need title and topic_id, not course_id
+        // For other types (exams, assignments), we include all fields
         const newTask = {
             title,
-            date,
             status,
-            course_id: selectedCourse,
-            topic_id: selectedTopic,
             uid: currentUser.id,
             created_at: new Date().toISOString()
         };
+
+        // Add additional fields based on task type
+        if (type === 'lessons' || type === 'lesson') {
+            // For lessons, only include topic_id (not course_id)
+            newTask.topic_id = selectedTopic;
+        } else {
+            // For exams and assignments, include date and both IDs
+            newTask.date = date;
+            newTask.course_id = selectedCourse;
+            newTask.topic_id = selectedTopic;
+        }
 
         // Add to appropriate table based on type
         const table = type === 'exam' ? 'exams' : 
@@ -120,7 +130,7 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
                             required
                         />
                     </div>
-                    {type !== 'lesson' && (
+                    {type !== 'lessons' && type !== 'lesson' && (
                         <div>
                             <label className="block text-sm font-medium text-gray-700">Due Date</label>
                             <input
@@ -133,7 +143,9 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
                         </div>
                     )}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Course</label>
+                        <label className="block text-sm font-medium text-gray-700">
+                            {type === 'lessons' || type === 'lesson' ? 'Course' : 'Course'}
+                        </label>
                         <select
                             value={selectedCourse}
                             onChange={(e) => setSelectedCourse(e.target.value)}
@@ -147,6 +159,7 @@ const AddTaskModal = ({ isOpen, onClose, status, type, onAdd }) => {
                                 </option>
                             ))}
                         </select>
+
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700">Topic</label>

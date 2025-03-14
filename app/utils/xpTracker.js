@@ -227,33 +227,110 @@ export async function isFirstStudySessionOfDay(userId) {
  * @returns {number} - The user's level
  */
 export function calculateLevel(xp) {
-  // Simple level calculation: 100 XP per level
-  // Level 1: 0-99 XP
-  // Level 2: 100-199 XP
-  // etc.
-  if (!xp) return 1;
-  return Math.floor(xp / 100) + 1;
+  // Tiered level calculation with fixed XP requirements per tier
+  if (!xp || xp < 0) return 1;
+  
+  // XP requirements per level tier
+  const tierRequirements = [
+    { maxLevel: 10, xpPerLevel: 100 },  // Levels 1-10: 100 XP each
+    { maxLevel: 20, xpPerLevel: 150 },  // Levels 11-20: 150 XP each
+    { maxLevel: 30, xpPerLevel: 200 },  // Levels 21-30: 200 XP each
+    { maxLevel: 40, xpPerLevel: 250 },  // Levels 31-40: 250 XP each
+    { maxLevel: 50, xpPerLevel: 300 },  // Levels 41-50: 300 XP each
+    // Default tier for levels beyond 50
+    { maxLevel: Infinity, xpPerLevel: 350 }
+  ];
+  
+  let remainingXP = xp;
+  let level = 1;
+  let currentTier = 0;
+  let previousTierMaxLevel = 0;
+  
+  // Calculate level based on tiered XP requirements
+  while (remainingXP > 0 && currentTier < tierRequirements.length) {
+    const tier = tierRequirements[currentTier];
+    const levelsInTier = tier.maxLevel - previousTierMaxLevel;
+    const xpForTier = levelsInTier * tier.xpPerLevel;
+    
+    // If we have enough XP to complete this tier
+    if (remainingXP >= xpForTier) {
+      level = tier.maxLevel;
+      remainingXP -= xpForTier;
+      previousTierMaxLevel = tier.maxLevel;
+      currentTier++;
+    } else {
+      // Not enough XP to complete the tier, calculate partial levels
+      level = previousTierMaxLevel + Math.floor(remainingXP / tier.xpPerLevel);
+      remainingXP = 0;
+    }
+  }
+  
+  return level;
 }
 
 /**
- * Get XP needed for next level
- * @param {number} xp - The user's current XP
- * @returns {Object} - Object containing level, current XP in level, and XP needed for next level
+ * Calculates total XP needed to reach a specific level
+ * @param {number} targetLevel - The level to calculate XP for
+ * @returns {number} Total XP needed to reach the target level
  */
-export function getXPProgress(xp) {
-  if (!xp) xp = 0;
+export function calculateXPForLevel(targetLevel) {
+  if (!targetLevel || targetLevel <= 1) return 0;
   
-  const level = calculateLevel(xp);
-  const xpForCurrentLevel = (level - 1) * 100;
-  const xpForNextLevel = level * 100;
-  const currentLevelXP = xp - xpForCurrentLevel;
-  const xpNeededForNextLevel = xpForNextLevel - xp;
-  const levelProgress = (currentLevelXP / 100) * 100; // Percentage
+  // XP requirements per level tier
+  const tierRequirements = [
+    { maxLevel: 10, xpPerLevel: 100 },  // Levels 1-10: 100 XP each
+    { maxLevel: 20, xpPerLevel: 150 },  // Levels 11-20: 150 XP each
+    { maxLevel: 30, xpPerLevel: 200 },  // Levels 21-30: 200 XP each
+    { maxLevel: 40, xpPerLevel: 250 },  // Levels 31-40: 250 XP each
+    { maxLevel: 50, xpPerLevel: 300 },  // Levels 41-50: 300 XP each
+    // Default tier for levels beyond 50
+    { maxLevel: Infinity, xpPerLevel: 350 }
+  ];
+  
+  let totalXP = 0;
+  let previousTierMaxLevel = 0;
+  
+  for (let i = 0; i < tierRequirements.length; i++) {
+    const tier = tierRequirements[i];
+    const tierMaxLevel = tier.maxLevel;
+    
+    if (targetLevel <= tierMaxLevel) {
+      // Target level is in this tier or below
+      const levelsInCurrentTier = targetLevel - previousTierMaxLevel;
+      totalXP += levelsInCurrentTier * tier.xpPerLevel;
+      break;
+    } else {
+      // Add XP for completing this entire tier
+      const levelsInTier = tierMaxLevel - previousTierMaxLevel;
+      totalXP += levelsInTier * tier.xpPerLevel;
+      previousTierMaxLevel = tierMaxLevel;
+    }
+  }
+  
+  return totalXP;
+}
+
+/**
+ * Returns information about current level and progress to next level
+ * @param {number} xp - Current XP
+ * @returns {Object} Object containing current level, progress percentage, and XP needed for next level
+ */
+export function getLevelProgress(xp) {
+  if (!xp || xp < 0) xp = 0;
+  
+  const currentLevel = calculateLevel(xp);
+  const xpForCurrentLevel = calculateXPForLevel(currentLevel);
+  const xpForNextLevel = calculateXPForLevel(currentLevel + 1);
+  
+  const xpInCurrentLevel = xp - xpForCurrentLevel;
+  const xpRequiredForNextLevel = xpForNextLevel - xpForCurrentLevel;
+  const progressPercent = Math.min(100, Math.floor((xpInCurrentLevel / xpRequiredForNextLevel) * 100));
   
   return {
-    level,
-    currentLevelXP,
-    xpNeededForNextLevel,
-    levelProgress: Math.min(levelProgress, 100)
+    currentLevel,
+    xpInCurrentLevel,
+    xpRequiredForNextLevel,
+    progressPercent,
+    totalXP: xp
   };
 } 

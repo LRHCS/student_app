@@ -33,7 +33,7 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
       try {
         const { data, error } = await supabase
           .from("lessons")
-          .select("summary")
+          .select("summary, last_summary_update")
           .eq("id", lessonId)
           .maybeSingle();
 
@@ -74,17 +74,25 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
   }, [isTyping, typingIndex, summary]);
 
   const handleSave = async () => {
+    // Get current timestamp in ISO format
+    const now = new Date().toISOString();
+    
     const { error } = await supabase
       .from("lessons")
-      .update({ summary: tempSummary })
+      .update({ 
+        summary: tempSummary,
+        last_summary_update: now
+      })
       .eq("id", lessonId);
 
     if (error) {
       console.error("Error updating summary:", error);
+      toast.error("Failed to save summary. Please try again.");
     } else {
       setSummary(tempSummary);
       setDisplayedSummary(tempSummary);
       setIsEditing(false);
+      toast.success("Summary saved successfully!");
     }
   };
 
@@ -125,10 +133,16 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
         setIsTyping(true);
         toast.success("Summary generated successfully!");
         
-        // Also save to database
+        // Get current timestamp in ISO format
+        const now = new Date().toISOString();
+        
+        // Also save to database with timestamp
         const { error } = await supabase
           .from("lessons")
-          .update({ summary: data.summary })
+          .update({ 
+            summary: data.summary,
+            last_summary_update: now
+          })
           .eq("id", lessonId);
           
         if (error) {

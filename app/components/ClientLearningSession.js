@@ -13,6 +13,7 @@ import { MdMergeType } from "react-icons/md";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import PracticeQuestionsList from './PracticeQuestionsList';
+import DeleteModal from './DeleteModal';
 
 const ClientLearningSession = ({ initialData }) => {
     const [sessionStarted, setSessionStarted] = useState(false);
@@ -31,7 +32,10 @@ const ClientLearningSession = ({ initialData }) => {
     const [selectedExam, setSelectedExam] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [examsLoading, setExamsLoading] = useState(true);
+    const [practiceQuestionsLoading, setPracticeQuestionsLoading] = useState(true);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [itemToDelete, setItemToDelete] = useState(null);
     const timerContext = useTimerContext();
     const isTimerRunning = timerContext?.isActive || false;
     const router = useRouter();
@@ -161,6 +165,7 @@ const ClientLearningSession = ({ initialData }) => {
 
         const fetchPracticeQuestionLessons = async () => {
             try {
+                setPracticeQuestionsLoading(true);
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
                     .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title), created_at, status")
@@ -216,6 +221,8 @@ const ClientLearningSession = ({ initialData }) => {
                 
             } catch (error) {
                 console.error("Error fetching practice question lessons:", error);
+            } finally {
+                setPracticeQuestionsLoading(false);
             }
         };
 
@@ -375,23 +382,8 @@ const ClientLearningSession = ({ initialData }) => {
         const firstTopic = topics[0];
         
         try {
-            const response = await fetch("/api/generatePracticeExam", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    topicId: firstTopic.id,
-                    topicTitle: firstTopic.title,
-                }),
-            });
+
             
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || "Failed to generate practice exam");
-            }
-            
-            toast.success("Practice exam generated!");
             
             // Redirect to the practice exam page
             router.push(`/course/${encodeURIComponent(exam.exam_topics[0].topics.courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`);
@@ -404,15 +396,84 @@ const ClientLearningSession = ({ initialData }) => {
         }
     };
 
+    // Handle open delete modal
+    const handleDeleteItem = (item) => {
+        setItemToDelete(item);
+        setDeleteModalOpen(true);
+    };
+
+    // Handle confirm delete
+    const handleConfirmDelete = async () => {
+        if (!itemToDelete) return;
+        
+        try {
+            const table = itemToDelete.type === 'exam' ? 'exams' : 
+                        itemToDelete.type === 'assignment' ? 'assignments' : 'lessons';
+            
+            const { error } = await supabase
+                .from(table)
+                .delete()
+                .match({ id: itemToDelete.id });
+
+            if (error) {
+                throw error;
+            }
+
+            // Update the appropriate state list
+            if (itemToDelete.type === 'lesson') {
+                setTodayLessons(prevLessons => prevLessons.filter(lesson => lesson.id !== itemToDelete.id));
+                toast.success("Lesson deleted successfully");
+            } else if (itemToDelete.type === 'exam') {
+                // Handle exam deletion
+                if (data && data.exams) {
+                    // Update the data object if it contains exams
+                    data.exams = data.exams.filter(exam => exam.id !== itemToDelete.id);
+                }
+                setPracticeExams(prevExams => prevExams.filter(exam => exam.id !== itemToDelete.id));
+                toast.success("Exam deleted successfully");
+            } else if (itemToDelete.type === 'assignment') {
+                // Handle assignment deletion
+                if (data && data.assignments) {
+                    // Update the data object if it contains assignments
+                    data.assignments = data.assignments.filter(assignment => assignment.id !== itemToDelete.id);
+                }
+                toast.success("Assignment deleted successfully");
+            }
+            
+            // Close the modal
+            setDeleteModalOpen(false);
+            setItemToDelete(null);
+            
+        } catch (error) {
+            console.error("Error deleting item:", error);
+            toast.error("Failed to delete. Please try again.");
+        }
+    };
+
+    // Close delete modal
+    const closeDeleteModal = () => {
+        setDeleteModalOpen(false);
+        setItemToDelete(null);
+    };
+
     return (
         <div className="p-4">
             <div className="absolute top-4 left-4">
-                <Link href={"../"} className="font-bold hover:underline h-12 w-12">
+                <Link href={"./dashboard"} className="font-bold hover:underline h-12 w-12">
                     Dashboard
                 </Link>
                 <span> / </span>
             </div>
             <Header />
+
+            {/* Delete Modal */}
+            <DeleteModal 
+                isOpen={deleteModalOpen}
+                onClose={closeDeleteModal}
+                onConfirm={handleConfirmDelete}
+                itemName={itemToDelete?.title || "this item"}
+                itemType={itemToDelete?.type || "item"}
+            />
 
             {/* Inline Pomodoro Timer at the top */}
             <div className="mt-16 mb-6">
@@ -587,16 +648,39 @@ const ClientLearningSession = ({ initialData }) => {
                             <div className="flex justify-center py-8">
                                 <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
                             </div>
-                        ) : todayLessons.length > 0 ? (
+                        ) : (
                             <div>
+                                {/* Always show KanbanBoard even when there are no lessons */}
                                 <KanbanBoard 
                                     data={{ lessons: todayLessons }} 
                                     mode="lessons"
+                                    onDeleteTask={handleDeleteItem}
+                                    onAddTask={(newLesson) => {
+                                        // Get the current date range (Monday to Sunday of current week)
+                                        const today = new Date();
+                                        const monday = new Date(today);
+                                        monday.setDate(today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1));
+                                        monday.setHours(0, 0, 0, 0);
+                                        
+                                        const sunday = new Date(monday);
+                                        sunday.setDate(monday.getDate() + 6);
+                                        sunday.setHours(23, 59, 59, 999);
+                                        
+                                        // Get the lesson's creation date
+                                        const lessonDate = new Date(newLesson.created_at);
+                                        
+                                        // Only add the lesson if it's within the current week
+                                        if (lessonDate >= monday && lessonDate <= sunday) {
+                                            setTodayLessons(prevLessons => [...prevLessons, newLesson]);
+                                            toast.success("Lesson added successfully");
+                                        }
+                                    }}
                                 />
-                            </div>
-                        ) : (
-                            <div className="text-center py-8 text-gray-500">
-                                <p>No lessons created this week.</p>
+                                {todayLessons.length === 0 && (
+                                    <div className="text-center py-4 text-gray-500">
+                                        <p>No lessons created this week. Add a new lesson using the '+' button in each column.</p>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -606,7 +690,11 @@ const ClientLearningSession = ({ initialData }) => {
                 {activeTab === "tasks" && (
                     <div>
                         <h2 className="text-xl font-semibold mb-4">Assignments & Exams</h2>
-                        <KanbanBoard data={data} mode="tasks" />
+                        <KanbanBoard 
+                            data={data} 
+                            mode="tasks"
+                            onDeleteTask={handleDeleteItem} 
+                        />
                     </div>
                 )}
 
@@ -740,13 +828,143 @@ const ClientLearningSession = ({ initialData }) => {
                 {/* Practice Questions Tab */}
                 {activeTab === "practicequestions" && (
                     <div>
-                        {practiceQuestionLessons && practiceQuestionLessons.length > 0 ? (
-                            <PracticeQuestionsList practiceQuestionLessons={practiceQuestionLessons} />
-                        ) : (
-                            <div className="text-center py-8 text-gray-500">
-                                <p>No practice questions found.</p>
+                        <h2 className="text-xl font-semibold mb-4">Practice Questions</h2>
+                        
+                        {/* Practice Question Modes - Made responsive for mobile */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
+                            <Link 
+                                href={getMergedPracticeQuestionsUrl("normal")}
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
+                                }`}
+                                onClick={e => {
+                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                }}
+                            >
+                                <FaClipboardCheck className="text-2xl sm:text-3xl mb-2 text-blue-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Normal Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
+                                    Review questions as flashcards at your own pace
+                                </p>
+                            </Link>
+                            
+                            <Link 
+                                href={getMergedPracticeQuestionsUrl("learning")}
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
+                                }`}
+                                onClick={e => {
+                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                }}
+                            >
+                                <FaGraduationCap className="text-2xl sm:text-3xl mb-2 text-green-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Learning Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
+                                    Space-repetition flashcards for effective learning
+                                </p>
+                            </Link>
+                            
+                            <Link 
+                                href={getMergedPracticeQuestionsUrl("test")}
+                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
+                                }`}
+                                onClick={e => {
+                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                }}
+                            >
+                                <FaQuestion className="text-2xl sm:text-3xl mb-2 text-purple-500" />
+                                <h3 className="font-medium text-sm sm:text-base">Test Mode</h3>
+                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
+                                    Test your knowledge with timed flashcards
+                                </p>
+                            </Link>
+                        </div>
+
+                        {/* Merge Practice Questions Section */}
+                        <div className="bg-white p-3 sm:p-4 rounded-lg shadow-md border mb-6">
+                            <div className="flex items-center mb-4">
+                                <MdMergeType className="text-xl sm:text-2xl mr-2 text-blue-500" />
+                                <h3 className="text-base sm:text-lg font-medium">Merge & Practice</h3>
                             </div>
-                        )}
+                            <p className="text-xs sm:text-sm text-gray-600 mb-4">
+                                Select multiple lessons to merge their practice questions and review them as flashcards.
+                            </p>
+                            
+                            <div className="overflow-y-auto">
+                                {practiceQuestionsLoading ? (
+                                    <div className="flex justify-center py-8">
+                                        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+                                    </div>
+                                ) : Object.keys(groupedPracticeQuestions).length > 0 ? (
+                                    <div className="space-y-4">
+                                        {Object.entries(groupedPracticeQuestions).map(([courseName, examGroups]) => (
+                                            <div key={courseName} className="border rounded-md overflow-hidden">
+                                                {/* Course Header - Clickable to expand/collapse */}
+                                                <div 
+                                                    className="bg-gray-100 p-3 flex items-center justify-between cursor-pointer hover:bg-gray-200"
+                                                    onClick={() => togglePracticeCourseExpansion(courseName)}
+                                                >
+                                                    <div className="font-medium flex items-center">
+                                                        {expandedPracticeCourses[courseName] ? 
+                                                            <FaChevronDown className="mr-2 text-blue-500" /> : 
+                                                            <FaChevronRight className="mr-2 text-blue-500" />
+                                                        }
+                                                        {courseName}
+                                                    </div>
+                                                    <div className="text-sm text-gray-500">
+                                                        {Object.values(examGroups).flat().length} lessons
+                                                    </div>
+                                                </div>
+                                                
+                                                {/* Course Content - Exams and their lessons */}
+                                                {expandedPracticeCourses[courseName] && (
+                                                    <div className="divide-y">
+                                                        {Object.entries(examGroups).map(([examName, lessons]) => (
+                                                            <div key={`${courseName}-${examName}`} className="px-3 py-2 bg-gray-50">
+                                                                <div className="font-medium text-sm text-gray-700 mb-1">{examName}</div>
+                                                                <div className="divide-y">
+                                                                    {lessons.map(lesson => (
+                                                                        <div 
+                                                                            key={lesson.id}
+                                                                            className={`p-3 border-b flex items-center justify-between cursor-pointer transition ${
+                                                                                selectedPracticeLessons.includes(lesson.id) 
+                                                                                    ? "bg-blue-50" 
+                                                                                    : "bg-white hover:bg-gray-50"
+                                                                            }`}
+                                                                            onClick={() => togglePracticeLessonSelection(lesson.id)}
+                                                                        >
+                                                                            <div className="flex items-center">
+                                                                                {selectedPracticeLessons.includes(lesson.id) && (
+                                                                                    <FaPlayCircle className="mr-2 text-blue-500" />
+                                                                                )}
+                                                                                {lesson.title}
+                                                                            </div>
+                                                                            <div className="text-sm text-gray-500">
+                                                                                {lesson.questionCount || 0} questions
+                                                                            </div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-8 bg-gray-50 rounded-lg border border-gray-200">
+                                        <FaQuestion className="mx-auto text-gray-400 text-3xl mb-2" />
+                                        <p className="text-gray-600 font-medium">No practice questions available</p>
+                                        <p className="text-sm text-gray-500 mt-1 px-4">
+                                            Practice questions will appear here when you complete lessons with practice questions.
+                                            You can select multiple lessons to merge their questions for flashcard review.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
                 )}
 

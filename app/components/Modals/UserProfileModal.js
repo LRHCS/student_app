@@ -4,7 +4,19 @@ import Image from "next/image";
 import { AiOutlineClose, AiOutlineTrophy } from "react-icons/ai";
 import { FaBolt, FaMedal, FaChartLine } from "react-icons/fa";
 import { supabase } from "../../utils/supabase/client";
-import { calculateLevel, getXPProgress } from '../../utils/xpTracker';
+import { calculateLevel, getLevelProgress} from '../../utils/xpTracker';
+
+// Get color for level indicator based on level
+const getLevelColor = (level) => {
+  if (level >= 100) return 'bg-yellow-500';
+  if (level >= 80) return 'bg-orange-500';
+  if (level >= 60) return 'bg-red-500';
+  if (level >= 40) return 'bg-purple-500';
+  if (level >= 20) return 'bg-indigo-500';
+  if (level >= 10) return 'bg-blue-500';
+  if (level >= 5) return 'bg-green-500';
+  return 'bg-gray-500';
+};
 
 export default function UserProfileModal({ userId, onClose }) {
   const [loading, setLoading] = useState(true);
@@ -31,7 +43,7 @@ export default function UserProfileModal({ userId, onClose }) {
         
         // Calculate XP progress
         const xp = userData?.xp || 0;
-        const xpProgress = getXPProgress(xp);
+        const xpProgress = getLevelProgress(xp);
         
         setProfileData({
           ...userData,
@@ -121,19 +133,10 @@ export default function UserProfileModal({ userId, onClose }) {
             />
             {/* Level indicator */}
             <div 
-              className={`absolute backdrop-blur-2xl -bottom-2 -right-2 text-white text-sm font-bold rounded-full w-8 h-8 flex items-center justify-center border-2 border-white shadow-md transition-all
-                ${profileData.xpProgress.level >= 100 ? 'bg-yellow-500' : 
-                  profileData.xpProgress.level >= 80 ? 'bg-orange-500' : 
-                  profileData.xpProgress.level >= 60 ? 'bg-red-500' : 
-                  profileData.xpProgress.level >= 40 ? 'bg-purple-500' : 
-                  profileData.xpProgress.level >= 20 ? 'bg-indigo-500' : 
-                  profileData.xpProgress.level >= 10 ? 'bg-blue-500' : 
-                  profileData.xpProgress.level >= 5 ? 'bg-green-500' : 
-                  'bg-gray-500'}
-              `}
-              title={`Level ${profileData.xpProgress.level}`}
+              className={`absolute backdrop-blur-2xl -bottom-2 -right-2 text-white text-sm font-bold rounded-full w-8 h-8 flex items-center justify-center border-2 border-white shadow-md transition-all ${getLevelColor(profileData.xpProgress.currentLevel)}`}
+              title={`Level ${profileData.xpProgress.currentLevel}`}
             >
-              {profileData.xpProgress.level}
+              {profileData.xpProgress.currentLevel}
             </div>
           </div>
           <div>
@@ -145,10 +148,10 @@ export default function UserProfileModal({ userId, onClose }) {
         {/* Stats cards */}
         <div className="grid grid-cols-3 gap-3 mb-6">
           {/* Level card */}
-          <div className="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col items-center">
-            <FaChartLine className="text-blue-500 text-2xl mb-2" />
+          <div className={`${getLevelColor(profileData.xpProgress.currentLevel).replace('bg-', 'bg-').replace('500', '50')} p-4 rounded-lg border ${getLevelColor(profileData.xpProgress.currentLevel).replace('bg-', 'border-').replace('500', '100')} flex flex-col items-center`}>
+            <FaChartLine className={`${getLevelColor(profileData.xpProgress.currentLevel).replace('bg-', 'text-')} text-2xl mb-2`} />
             <span className="text-sm text-gray-600">Level</span>
-            <span className="text-2xl font-bold text-blue-600">{profileData.xpProgress.level}</span>
+            <span className={`text-2xl font-bold ${getLevelColor(profileData.xpProgress.currentLevel).replace('bg-', 'text-')}`}>{profileData.xpProgress.currentLevel}</span>
           </div>
           
           {/* XP card */}
@@ -170,16 +173,16 @@ export default function UserProfileModal({ userId, onClose }) {
         <div className="mb-6">
           <div className="flex justify-between text-sm text-gray-600 mb-1">
             <span>Level Progress</span>
-            <span>{profileData.xpProgress.currentLevelXP}/100 XP</span>
+            <span>{profileData.xpProgress.xpInCurrentLevel}/{profileData.xpProgress.xpRequiredForNextLevel} XP</span>
           </div>
           <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
             <div 
-              className="h-full bg-blue-500 rounded-full"
-              style={{ width: `${profileData.xpProgress.levelProgress}%` }}
+              className={`h-full ${getLevelColor(profileData.xpProgress.currentLevel)} rounded-full`}
+              style={{ width: `${profileData.xpProgress.progressPercent}%` }}
             ></div>
           </div>
           <div className="text-xs text-gray-500 mt-1">
-            {profileData.xpProgress.xpNeededForNextLevel} XP needed for level {profileData.xpProgress.level + 1}
+            {profileData.xpProgress.xpRequiredForNextLevel} XP needed for level {profileData.xpProgress.currentLevel + 1}
           </div>
         </div>
         

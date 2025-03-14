@@ -9,7 +9,7 @@ import { MdNotes } from "react-icons/md";
 import { FaArrowLeftLong } from "react-icons/fa6";
 import { RiChatSmile3Line } from "react-icons/ri";
 import { FaLaptop, FaRegLightbulb as FaLightbulbOutline } from "react-icons/fa";
-
+import { RiTimeLine } from "react-icons/ri";
 
 
 export {
@@ -26,5 +26,6 @@ export {
   RiSearchLine,
   RiChatSmile3Line,
   FaLaptop,
-  FaLightbulbOutline
+  FaLightbulbOutline,
+  RiTimeLine
 }; 

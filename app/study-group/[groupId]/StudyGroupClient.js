@@ -1463,20 +1463,28 @@ export default function StudyGroupClient({
       m.uid !== currentUser?.id
     );
 
+    // Sort other members by XP level in descending order
+    const sortedOtherMembers = [...otherMembers].sort((a, b) => {
+      // If XP is undefined, treat it as 0
+      const xpA = a.xp || 0;
+      const xpB = b.xp || 0;
+      return xpB - xpA; // Sort in descending order
+    });
+    
     let sortedList = [];
+    
+    // Add current user first if they're not the owner
+    if (currentUserMember && currentUserMember.uid !== group.created_by) {
+      sortedList.push(currentUserMember);
+    }
     
     // Add owner first if they're not the current user
     if (owner && owner.uid !== currentUser?.id) {
       sortedList.push(owner);
     }
     
-    // Add current user if they're not the owner
-    if (currentUserMember && currentUserMember.uid !== group.created_by) {
-      sortedList.push(currentUserMember);
-    }
-    
-    // Add other members
-    sortedList = [...sortedList, ...otherMembers];
+    // Add other members sorted by XP
+    sortedList = [...sortedList, ...sortedOtherMembers];
     
     return sortedList;
   };
@@ -1505,6 +1513,18 @@ export default function StudyGroupClient({
     if (level >= 10) return 'bg-blue-500';
     if (level >= 5) return 'bg-green-500';
     return 'bg-gray-500';
+  };
+
+  // Get text color for level display
+  const getLevelTextColor = (level) => {
+    if (level >= 100) return 'text-yellow-600';
+    if (level >= 80) return 'text-orange-600';
+    if (level >= 60) return 'text-red-600';
+    if (level >= 40) return 'text-purple-600';
+    if (level >= 20) return 'text-indigo-600';
+    if (level >= 10) return 'text-blue-600';
+    if (level >= 5) return 'text-green-600';
+    return 'text-gray-600';
   };
 
   // Update message subscription to handle competition messages
@@ -1632,7 +1652,7 @@ export default function StudyGroupClient({
         {/* Desktop header */}
         <div className="hidden md:flex items-center justify-between gap-2 p-4 border-b">
           <div className="flex items-center gap-2">
-            <Link href="../" className="hover:underline font-bold">
+            <Link href="/dashboard" className="hover:underline font-bold">
               Dashboard
             </Link>
             <span>/</span>
@@ -2113,6 +2133,13 @@ export default function StudyGroupClient({
             {/* Members list */}
             <div className="p-4 overflow-y-auto h-full">
               <h2 className="text-2xl font-semibold mb-4">Members</h2>
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm text-gray-600">Sorted by XP level</p>
+                <div className="flex items-center text-xs text-gray-500">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 mr-1"></span>
+                  <span>You</span>
+                </div>
+              </div>
               <ul className="space-y-3">
                 {sortedMembers().map((member) => (
                   <li 
@@ -2181,12 +2208,14 @@ export default function StudyGroupClient({
                   <tr className="border-b">
                     <th className="text-left py-3 px-4">Member</th>
                     <th className="text-left py-3 px-4">Email</th>
+                    <th className="text-left py-3 px-4">XP / Level</th>
                     <th className="text-right py-3 px-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {members
                     .filter(member => member.uid !== group.created_by && member.uid !== currentUser?.id)
+                    .sort((a, b) => (b.xp || 0) - (a.xp || 0)) // Sort by XP in descending order
                     .map((member) => (
                       <tr 
                         key={member.uid}

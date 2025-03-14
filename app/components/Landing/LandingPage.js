@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import LandingHeader from '../LandingHeader';
 import { 
   FiBookOpen, 
@@ -21,6 +23,21 @@ import { LuBrain, LuLightbulb } from 'react-icons/lu';
 import { TbChartDots3, TbBulb } from 'react-icons/tb';
 
 const LandingPage = () => {
+  const router = useRouter();
+  const supabase = createClientComponentClient();
+  
+  // Check if user is authenticated and redirect to dashboard if they are
+  useEffect(() => {
+    const checkSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        router.push('/dashboard');
+      }
+    };
+    
+    checkSession();
+  }, [router, supabase]);
+  
   // Animation variants
   const fadeIn = {
     initial: { opacity: 0, y: 20 },
@@ -35,6 +52,8 @@ const LandingPage = () => {
     }
   };
   
+ 
+  
   return (
     <div className="text-black min-h-screen">
       <LandingHeader />
@@ -44,7 +63,7 @@ const LandingPage = () => {
         <div className="absolute inset-0 bg-gradient-to-br from-purple-50 to-white z-0"></div>
         <div className="container mx-auto px-4 relative z-10">
           <motion.div 
-            className="flex flex-col items-center text-center max-w-4xl mx-auto"
+            className="flex flex-col items-center text-center max-w-6xl mx-auto"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.8 }}
@@ -82,102 +101,288 @@ const LandingPage = () => {
             </motion.div>
             
             <motion.div 
-              className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl w-full"
+              className="grid grid-cols-1 md:grid-cols-4 gap-8 mx-auto w-full max-w-6xl"
               initial={{ y: 30, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.8, duration: 0.6 }}
             >
-              <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
-                <div className="flex items-center mb-3">
-                  <FiStar className="text-primary-600 text-xl mr-2" />
-                  <h3 className="font-semibold text-lg">All-in-One Platform</h3>
+              <Link href="#features" className="block group">
+                <div className="shadow-xl hover:shadow-violet-300 bg-white p-6 rounded-2xl  shadow-md border border-gray-100 h-full transition-all duration-300 hover:shadow-lg hover:border-primary-300 hover:scale-105 cursor-pointer group-hover:bg-primary-50">
+                  <div className="flex items-center mb-3">
+                    <FiStar className="text-primary-600 text-xl mr-2 transition-all duration-300 group-hover:text-primary-700 group-hover:scale-110" />
+                    <h3 className="font-semibold text-lg group-hover:text-primary-700">All-in-One Platform</h3>
+                  </div>
+                  <p className="text-gray-600 group-hover:text-primary-900">Everything you need for academic success in one place</p>
                 </div>
-                <p className="text-gray-600">Everything you need for academic success in one place</p>
-              </div>
+              </Link>
               
-              <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
-                <div className="flex items-center mb-3">
-                  <LuBrain className="text-primary-600 text-xl mr-2" />
-                  <h3 className="font-semibold text-lg">AI-Powered Learning</h3>
+              <Link href="#ai-assistant" className="block group">
+                <div className="shadow-xl hover:shadow-violet-300 bg-white p-6 rounded-2xl shadow-md border border-gray-100 h-full transition-all duration-300 hover:shadow-lg hover:border-primary-300 hover:scale-105 cursor-pointer group-hover:bg-primary-50">
+                  <div className="flex items-center mb-3">
+                    <LuBrain className="text-primary-600 text-xl mr-2 transition-all duration-300 group-hover:text-primary-700 group-hover:scale-110" />
+                    <h3 className="font-semibold text-lg group-hover:text-primary-700">AI-Powered Learning</h3>
+                  </div>
+                  <p className="text-gray-600 group-hover:text-primary-900">Smart tools that adapt to your learning style</p>
                 </div>
-                <p className="text-gray-600">Smart tools that adapt to your learning style</p>
-              </div>
+              </Link>
               
-              <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
-                <div className="flex items-center mb-3">
-                  <BiCheckShield className="text-primary-600 text-xl mr-2" />
-                  <h3 className="font-semibold text-lg">Proven Methods</h3>
+              <Link href="#features" className="block group">
+                <div className="shadow-xl hover:shadow-violet-300 bg-white p-6 rounded-2xl shadow-md border border-gray-100 h-full transition-all duration-300 hover:shadow-lg hover:border-primary-300 hover:scale-105 cursor-pointer group-hover:bg-primary-50">
+                  <div className="flex items-center mb-3">
+                    <BiCheckShield className="text-primary-600 text-xl mr-2 transition-all duration-300 group-hover:text-primary-700 group-hover:scale-110" />
+                    <h3 className="font-semibold text-lg group-hover:text-primary-700">Proven Methods</h3>
+                  </div>
+                  <p className="text-gray-600 group-hover:text-primary-900">Built on scientific learning principles</p>
                 </div>
-                <p className="text-gray-600">Built on scientific learning principles</p>
-              </div>
+              </Link>
+              
+              <Link href="#gamification" className="block group">
+                <div className="shadow-xl hover:shadow-yellow-200 bg-white p-6 rounded-2xl shadow-md border border-gray-100 h-full transition-all duration-300 hover:shadow-lg hover:border-yellow-300 hover:scale-105 cursor-pointer group-hover:bg-yellow-50">
+                  <div className="flex items-center mb-3">
+                    <FiStar className="text-yellow-500 text-xl mr-2 transition-all duration-300 group-hover:text-yellow-600 group-hover:scale-110" />
+                    <h3 className="font-semibold text-lg group-hover:text-yellow-700">Gamification</h3>
+                  </div>
+                  <p className="text-gray-600 group-hover:text-yellow-900">Makes your learning more fun and engaging</p>
+                </div>
+              </Link>
             </motion.div>
           </motion.div>
         </div>
       </section>
 
       {/* Problem Section */}
-      <section className="py-20 bg-gray-50">
+      <section className="py-20 bg-white overflow-hidden">
         <div className="container mx-auto px-4">
           <motion.div 
-            className="max-w-4xl mx-auto text-center mb-16"
-            {...fadeIn}
+            className="max-w-4xl mx-auto text-center mb-24"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
           >
-            <h2 className="text-3xl md:text-4xl font-bold mb-6">Too Many Apps, Too Little Learning</h2>
+            <h2 className="text-3xl md:text-5xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-violet-500 to-violet-800">Too Many Apps, Too Little Learning</h2>
             <p className="text-xl text-gray-700">
               The education app market is fragmented. Students juggle between note-taking apps, flashcard tools, 
               task managers, and calendar apps - wasting valuable study time and creating digital chaos.
             </p>
           </motion.div>
 
-          <motion.div 
-            className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto"
-            variants={staggerChildren}
-            initial="initial"
-            whileInView="animate"
-            viewport={{ once: true }}
-          >
+          {/* Scroll Story */}
+          <div className="max-w-6xl mx-auto relative">
+            {/* Timeline Line */}
+            <div className="absolute left-1/2 top-0 bottom-0 w-1 bg-gradient-to-b from-violet-300 via-violet-500 to-violet-700 transform -translate-x-1/2"></div>
+
+            {/* Story Point 1 */}
             <motion.div 
-              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
-              variants={fadeIn}
+              className="flex flex-col md:flex-row items-center mb-40 relative"
+              initial={{ opacity: 0, y: 100 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.1 }}
+              viewport={{ once: true, margin: "-100px" }}
             >
-              <div className="h-12 w-12 bg-red-100 rounded-full flex items-center justify-center mb-6">
-                <FiLayers className="text-red-600 text-2xl" />
+              {/* Timeline Node */}
+              <div className="absolute left-1/2 w-12 h-12 bg-violet-600 rounded-full transform -translate-x-1/2 z-10 hidden md:flex items-center justify-center">
+                <FiLayers className="text-white text-2xl" />
               </div>
-              <h3 className="text-xl font-bold mb-3">App Overload</h3>
-              <p className="text-gray-600">Switching between multiple apps creates cognitive load and wastes time</p>
+              
+              {/* Left Content - Visual */}
+              <div className="w-full md:w-1/2 mb-8 md:mb-0 md:pr-12 md:text-right order-2 md:order-1">
+                <div className="bg-gray-100 p-6 rounded-2xl shadow-xl border border-gray-200 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-violet-100 rounded-full opacity-40 transform translate-x-16 -translate-y-16"></div>
+                  <h3 className="text-2xl font-bold mb-4 text-violet-700">The App Chaos</h3>
+                  <div className="grid grid-cols-3 gap-4 mb-6">
+                    <div className="bg-white p-4 rounded-lg flex flex-col items-center justify-center shadow-md">
+                      <BiFile className="text-violet-600 text-3xl mb-2" />
+                      <span className="text-sm text-gray-700">Notes</span>
+                    </div>
+                    <div className="bg-white p-4 rounded-lg flex flex-col items-center justify-center shadow-md">
+                      <FiCheckCircle className="text-violet-600 text-3xl mb-2" />
+                      <span className="text-sm text-gray-700">Tasks</span>
+                    </div>
+                    <div className="bg-white p-4 rounded-lg flex flex-col items-center justify-center shadow-md">
+                      <BiNetworkChart className="text-violet-600 text-3xl mb-2" />
+                      <span className="text-sm text-gray-700">Mind Maps</span>
+                    </div>
+                  </div>
+                  <p className="text-gray-600 italic text-sm">It feels like running between different apps constantly...</p>
+                </div>
+              </div>
+              
+              {/* Right Content - Text */}
+              <div className="w-full md:w-1/2 md:pl-12 order-1 md:order-2">
+                <div className="md:hidden flex items-center justify-center mb-6">
+                  <div className="w-12 h-12 bg-violet-600 rounded-full flex items-center justify-center">
+                    <FiLayers className="text-white text-2xl" />
+                  </div>
+                </div>
+                <h3 className="text-2xl font-bold mb-4 text-gray-900">App Overload</h3>
+                <p className="text-gray-700 mb-4">Switching between multiple apps creates cognitive load and wastes valuable study time. Each app requires:</p>
+                <ul className="space-y-2 mb-6">
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Different login credentials</span>
+                  </li>
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Different user interfaces to learn</span>
+                  </li>
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Context switching that breaks focus</span>
+                  </li>
+                </ul>
+                <div className="p-4 bg-gray-900 rounded-lg">
+                  <p className="text-white italic">
+                    "I used to spend nearly 40% of my study time just organizing between apps and platforms."
+                  </p>
+                  <p className="text-gray-300 mt-2">— Sarah, Medical Student</p>
+                </div>
+              </div>
             </motion.div>
             
+            {/* Story Point 2 */}
             <motion.div 
-              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
-              variants={fadeIn}
+              className="flex flex-col md:flex-row items-center mb-40 relative"
+              initial={{ opacity: 0, y: 100 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.1 }}
+              viewport={{ once: true, margin: "-100px" }}
             >
-              <div className="h-12 w-12 bg-orange-100 rounded-full flex items-center justify-center mb-6">
-                <FiShare2 className="text-orange-600 text-2xl" />
+              {/* Timeline Node */}
+              <div className="absolute left-1/2 w-12 h-12 bg-violet-600 rounded-full transform -translate-x-1/2 z-10 hidden md:flex items-center justify-center">
+                <FiShare2 className="text-white text-2xl" />
               </div>
-              <h3 className="text-xl font-bold mb-3">Disconnected Data</h3>
-              <p className="text-gray-600">Your notes, flashcards, and tasks live in separate silos, making it hard to connect ideas</p>
+              
+              {/* Left Content - Text */}
+              <div className="w-full md:w-1/2 mb-8 md:mb-0 md:pr-12 md:text-right">
+                <div className="md:hidden flex items-center justify-center mb-6">
+                  <div className="w-12 h-12 bg-violet-600 rounded-full flex items-center justify-center">
+                    <FiShare2 className="text-white text-2xl" />
+                  </div>
+                </div>
+                <h3 className="text-2xl font-bold mb-4 text-gray-900">Disconnected Data</h3>
+                <p className="text-gray-700 mb-4">Your learning materials are trapped in silos, making it difficult to connect ideas and see the big picture:</p>
+                <ul className="space-y-2 mb-6 md:ml-auto md:mr-0">
+                  <li className="flex items-start md:justify-end">
+                    <span className="md:order-2 text-gray-700">Notes isolated from task management</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 md:ml-3 mr-3 md:mr-0 flex-shrink-0 md:order-1" />
+                  </li>
+                  <li className="flex items-start md:justify-end">
+                    <span className="md:order-2 text-gray-700">Flashcards disconnected from your notes</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 md:ml-3 mr-3 md:mr-0 flex-shrink-0 md:order-1" />
+                  </li>
+                  <li className="flex items-start md:justify-end">
+                    <span className="md:order-2 text-gray-700">No automatic connections between related concepts</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 md:ml-3 mr-3 md:mr-0 flex-shrink-0 md:order-1" />
+                  </li>
+                </ul>
+                <div className="p-4 bg-gray-900 rounded-lg">
+                  <p className="text-white italic">
+                    "I'd take notes in one app but couldn't easily turn them into flashcards or practice questions."
+                  </p>
+                  <p className="text-gray-300 mt-2">— Jason, Computer Science Major</p>
+                </div>
+              </div>
+              
+              {/* Right Content - Visual */}
+              <div className="w-full md:w-1/2 md:pl-12">
+                <div className="bg-gray-100 p-6 rounded-2xl shadow-xl border border-gray-200 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-violet-100 rounded-full opacity-40 transform translate-x-16 -translate-y-16"></div>
+                  <h3 className="text-2xl font-bold mb-4 text-violet-700">The Data Disconnect</h3>
+                  <div className="relative h-48 mb-4">
+                    {/* Visual representation of disconnected data */}
+                    <div className="absolute top-1/4 left-1/4 w-20 h-20 bg-white rounded-lg flex items-center justify-center shadow-lg">
+                      <FiFileText className="text-violet-600 text-3xl" />
+                    </div>
+                    <div className="absolute top-1/2 right-1/4 w-20 h-20 bg-white rounded-lg flex items-center justify-center shadow-lg">
+                      <FiBookOpen className="text-violet-600 text-3xl" />
+                    </div>
+                    <div className="absolute bottom-1/4 left-1/3 w-20 h-20 bg-white rounded-lg flex items-center justify-center shadow-lg">
+                      <BiNetworkChart className="text-violet-600 text-3xl" />
+                    </div>
+                    {/* Dotted lines showing disconnection */}
+                    <div className="absolute top-1/3 left-1/3 w-1/3 h-1/3 border-2 border-dashed border-gray-400 rounded-lg opacity-60"></div>
+                  </div>
+                  <p className="text-gray-600 italic text-sm">Islands of information with no bridges between them...</p>
+                </div>
+              </div>
             </motion.div>
             
+            {/* Story Point 3 */}
             <motion.div 
-              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
-              variants={fadeIn}
+              className="flex flex-col md:flex-row items-center mb-24 relative"
+              initial={{ opacity: 0, y: 100 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.1 }}
+              viewport={{ once: true, margin: "-100px" }}
             >
-              <div className="h-12 w-12 bg-amber-100 rounded-full flex items-center justify-center mb-6">
-                <TbBulb className="text-amber-600 text-2xl" />
+              {/* Timeline Node */}
+              <div className="absolute left-1/2 w-12 h-12 bg-violet-600 rounded-full transform -translate-x-1/2 z-10 hidden md:flex items-center justify-center">
+                <TbBulb className="text-white text-2xl" />
               </div>
-              <h3 className="text-xl font-bold mb-3">No AI Assistance</h3>
-              <p className="text-gray-600">Most study apps don't leverage AI to enhance your learning experience</p>
+              
+              {/* Left Content - Visual */}
+              <div className="w-full md:w-1/2 mb-8 md:mb-0 md:pr-12 md:text-right order-2 md:order-1">
+                <div className="bg-gray-100 p-6 rounded-2xl shadow-xl border border-gray-200 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-violet-100 rounded-full opacity-40 transform translate-x-16 -translate-y-16"></div>
+                  <h3 className="text-2xl font-bold mb-4 text-violet-700">Missing Intelligence</h3>
+                  <div className="relative h-48 mb-4 flex items-center justify-center">
+                    <div className="w-32 h-32 bg-white rounded-full flex items-center justify-center mb-4 relative shadow-lg">
+                      <LuBrain className="text-violet-600 text-5xl" />
+                      <div className="absolute -top-2 -right-2 w-8 h-8 bg-gray-800 rounded-full flex items-center justify-center shadow-md">
+                        <div className="text-white font-bold text-sm">✕</div>
+                      </div>
+                    </div>
+                    <div className="absolute top-0 left-0 w-full h-full flex items-center justify-center opacity-30">
+                      <div className="w-full h-16 border-2 border-dashed border-gray-400"></div>
+                    </div>
+                  </div>
+                  <p className="text-gray-600 italic text-sm">Traditional apps don't learn from your study patterns...</p>
+                </div>
+              </div>
+              
+              {/* Right Content - Text */}
+              <div className="w-full md:w-1/2 md:pl-12 order-1 md:order-2">
+                <div className="md:hidden flex items-center justify-center mb-6">
+                  <div className="w-12 h-12 bg-violet-600 rounded-full flex items-center justify-center">
+                    <TbBulb className="text-white text-2xl" />
+                  </div>
+                </div>
+                <h3 className="text-2xl font-bold mb-4 text-gray-900">No AI Assistance</h3>
+                <p className="text-gray-700 mb-4">Most study apps don't leverage AI to enhance your learning experience, leaving you to:</p>
+                <ul className="space-y-2 mb-6">
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Manually create summaries and study guides</span>
+                  </li>
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Spend hours creating your own practice questions</span>
+                  </li>
+                  <li className="flex items-start">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span className="text-gray-700">Miss personalized insights about your learning patterns</span>
+                  </li>
+                </ul>
+                <div className="p-4 bg-gray-900 rounded-lg">
+                  <p className="text-white italic">
+                    "I wish my apps could analyze my notes and automatically create flashcards and practice tests."
+                  </p>
+                  <p className="text-gray-300 mt-2">— Maya, Law Student</p>
+                </div>
+              </div>
             </motion.div>
-          </motion.div>
+          </div>
 
           <motion.div 
-            className="mt-16 text-center"
+            className="text-center mt-16"
             variants={fadeIn}
             initial="initial"
             whileInView="animate"
             viewport={{ once: true }}
           >
-            <Link href="/login" className="bg-violet-600 hover:bg-violet-700 text-white px-8 py-4 rounded-full font-bold text-lg transition-all inline-block">
+            <h3 className="text-2xl md:text-3xl font-bold mb-8 text-gray-900">There's a better way to learn</h3>
+            <Link href="/login" className="bg-violet-600 hover:bg-violet-700 text-white px-8 py-4 rounded-full font-bold text-lg transition-all inline-block transform hover:scale-105 shadow-lg">
               Solve These Problems Now
             </Link>
           </motion.div>
@@ -316,7 +521,7 @@ const LandingPage = () => {
             viewport={{ once: true }}
           >
             <h2 className="text-3xl md:text-4xl font-bold mb-6">AI-Powered Learning Assistant</h2>
-            <p className="text-xl text-gray-300">
+            <p className="text-xl   ">
               Our advanced AI helps you study smarter, not harder. Generate summaries, practice materials,
               and visualizations that adapt to your learning needs.
             </p>
@@ -334,12 +539,12 @@ const LandingPage = () => {
                 <FiFileText className="text-primary-300 text-3xl" />
               </div>
               <h3 className="text-2xl font-bold mb-4">Smart Summaries</h3>
-              <p className="text-gray-300 mb-6">
+              <p className="   mb-6">
                 Struggling to condense lengthy material? Our AI generates concise, personalized summaries
                 of your notes and readings, helping you grasp key concepts faster.
               </p>
               <div className="p-4 bg-gray-800 rounded-lg mb-6">
-                <p className="text-gray-300 italic">
+                <p className="   italic">
                   "I used to spend hours creating summaries of my biology textbook. The AI summary tool 
                   does it in seconds and never misses important details."
                 </p>
@@ -361,12 +566,12 @@ const LandingPage = () => {
                 <FiCheckCircle className="text-primary-300 text-3xl" />
               </div>
               <h3 className="text-2xl font-bold mb-4">Practice Questions</h3>
-              <p className="text-gray-300 mb-6">
+              <p className="   mb-6">
                 Turn any set of notes into customized practice questions. Our AI analyzes your material
                 and creates questions that target key concepts and potential test topics.
               </p>
               <div className="p-4 bg-gray-800 rounded-lg mb-6">
-                <p className="text-gray-300 italic">
+                <p className="   italic">
                   "The AI-generated practice questions helped me identify gaps in my understanding that I 
                   wouldn't have caught otherwise. My exam grades improved dramatically."
                 </p>
@@ -388,12 +593,12 @@ const LandingPage = () => {
                 <FiBookOpen className="text-primary-300 text-3xl" />
               </div>
               <h3 className="text-2xl font-bold mb-4">Practice Exams</h3>
-              <p className="text-gray-300 mb-6">
+              <p className="   mb-6">
                 Prepare for tests with confidence. Our AI creates realistic practice exams based on your course 
                 materials, with detailed explanations for every answer.
               </p>
               <div className="p-4 bg-gray-800 rounded-lg mb-6">
-                <p className="text-gray-300 italic">
+                <p className="   italic">
                   "The practice exams were almost identical in style to my actual midterms. I felt so much 
                   more confident going into test day."
                 </p>
@@ -415,12 +620,12 @@ const LandingPage = () => {
                 <TbChartDots3 className="text-primary-300 text-3xl" />
               </div>
               <h3 className="text-2xl font-bold mb-4">AI Mind Maps</h3>
-              <p className="text-gray-300 mb-6">
+              <p className="   mb-6">
                 Visualize complex topics easily. Our AI transforms your notes into intuitive mind maps that 
                 help you see the big picture and connections between ideas.
               </p>
               <div className="p-4 bg-gray-800 rounded-lg mb-6">
-                <p className="text-gray-300 italic">
+                <p className="   italic">
                   "I'm a visual learner, and the AI mind maps completely changed how I understand complex topics. 
                   I can now see connections I would have missed."
                 </p>
@@ -441,6 +646,99 @@ const LandingPage = () => {
           >
             <Link href="/login" className="bg-primary-600 hover:bg-primary-700 text-white px-8 py-4 rounded-full font-bold text-lg transition-all inline-block">
               Experience AI-Powered Learning
+            </Link>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Gamification Section */}
+      <section id="gamification" className="py-20 bg-gradient-to-br from-yellow-50 to-white">
+        <div className="container mx-auto px-4">
+          <motion.div 
+            className="max-w-4xl mx-auto text-center mb-16"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <h2 className="text-3xl md:text-4xl font-bold mb-6">Learning Made Fun With Gamification</h2>
+            <p className="text-xl text-gray-700">
+              Our platform incorporates game elements to keep you motivated and engaged throughout your learning journey.
+              Earn points, unlock achievements, and track your progress in a fun and rewarding way.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
+            <motion.div 
+              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
+              variants={fadeIn}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true }}
+            >
+              <div className="h-16 w-16 bg-yellow-100 rounded-full flex items-center justify-center mb-6">
+                <FiStar className="text-yellow-500 text-3xl" />
+              </div>
+              <h3 className="text-2xl font-bold mb-4">Achievement System</h3>
+              <p className="text-gray-700 mb-6">
+                Unlock achievements as you hit study milestones. From completing your first study session
+                to mastering difficult subjects, each achievement marks your growth as a learner.
+              </p>
+              <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                Start Earning Achievements <FiPlay className="ml-2" />
+              </Link>
+            </motion.div>
+
+            <motion.div 
+              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
+              variants={fadeIn}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true }}
+            >
+              <div className="h-16 w-16 bg-yellow-100 rounded-full flex items-center justify-center mb-6">
+                <FiCheckCircle className="text-yellow-500 text-3xl" />
+              </div>
+              <h3 className="text-2xl font-bold mb-4">Daily Streaks</h3>
+              <p className="text-gray-700 mb-6">
+                Build a study habit that sticks with daily streaks. Consecutive study days build your streak, 
+                creating a visual reminder of your commitment to learning.
+              </p>
+              <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                Start Your Streak <FiPlay className="ml-2" />
+              </Link>
+            </motion.div>
+
+            <motion.div 
+              className="bg-white p-8 rounded-2xl shadow-md border border-gray-100"
+              variants={fadeIn}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true }}
+            >
+              <div className="h-16 w-16 bg-yellow-100 rounded-full flex items-center justify-center mb-6">
+                <FiShare2 className="text-yellow-500 text-3xl" />
+              </div>
+              <h3 className="text-2xl font-bold mb-4">Study Competitions</h3>
+              <p className="text-gray-700 mb-6">
+                Challenge your friends or join group competitions. Friendly competition adds
+                excitement to your studies and creates accountability.
+              </p>
+              <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                Join a Challenge <FiPlay className="ml-2" />
+              </Link>
+            </motion.div>
+          </div>
+
+          <motion.div 
+            className="text-center mt-16"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <Link href="/login" className="bg-yellow-500 hover:bg-yellow-600 text-white px-8 py-4 rounded-full font-bold text-lg transition-all inline-block">
+              Make Learning Fun Today
             </Link>
           </motion.div>
         </div>

@@ -12,8 +12,12 @@ import {
   FaNoteSticky, 
   FaClipboardCheck, 
   FaBrain,
-  FaHourglassHalf
+  FaHourglassHalf,
+  FaBook,
+  FaQuestion,
 } from 'react-icons/fa6';
+import { FaFileAlt } from "react-icons/fa";
+
 import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
 
@@ -34,6 +38,13 @@ const DailyTasks = () => {
       xp: 15
     },
     {
+      id: 'create_summary',
+      name: 'Create a Summary',
+      description: 'Create a summary for any of your lessons or study materials',
+      icon: <FaFileAlt className="text-indigo-500" />,
+      xp: 20
+    },
+    {
       id: 'finish_assignment',
       name: 'Finish an Assignment',
       description: 'Complete an assignment by changing its status',
@@ -42,15 +53,22 @@ const DailyTasks = () => {
     },
     {
       id: 'use_flashcards',
-      name: 'Learn with Study Materials',
-      description: 'Study using flashcards or practice questions in your exams or lessons',
-      icon: <FaBrain className="text-purple-500" />,
+      name: 'Learn with Flashcards',
+      description: 'Study using flashcards in your exams or lessons',
+      icon: <FaBook className="text-purple-500" />,
+      xp: 20
+    },
+    {
+      id: 'use_practice_questions',
+      name: 'Learn with Practice Questions',
+      description: 'Study using practice questions in your exams or lessons',
+      icon: <FaQuestion className="text-pink-500" />,
       xp: 20
     },
     {
       id: 'complete_pomodoro',
-      name: 'Complete a Pomodoro Session',
-      description: 'Finish at least one pomodoro study session',
+      name: 'Complete Pomodoro Sessions',
+      description: 'Finish at least one pomodoro study session for min. 30min',
       icon: <FaHourglassHalf className="text-orange-500" />,
       xp: 30
     }
@@ -65,139 +83,72 @@ const DailyTasks = () => {
   const fetchDailyTasks = async () => {
     setLoading(true);
     try {
-      const completedTasks = [];
-      
       // Get today's date in ISO format (YYYY-MM-DD)
       const today = new Date().toISOString().split('T')[0];
       
-      // Check for notes created today
-      const { count: noteCount, error: noteError } = await supabase
-        .from('lessons')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', user.id)
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`)
+      // First fetch user profile data (needed for several checks)
+      const { data: profile, error: profileError } = await fetchUserProfile(user.id);
       
-      if (!noteError && noteCount && noteCount > 0) {
-        completedTasks.push('create_note');
+      if (profileError) {
+        console.error('Error fetching user profile:', profileError);
+        return;
       }
-
-      // Check for assignments completed today
-      const { count: assignmentCount, error: assignmentError } = await supabase
-        .from('assignments')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', user.id)
-        .eq('status', 2) // Assuming 2 is the "completed" status
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`);
       
-      if (!assignmentError && assignmentCount && assignmentCount > 0) {
-        completedTasks.push('finish_assignment');
-      }
-
-      // Check for learning activities (flashcards or practice questions) today
-      let hasCompletedLearningTask = false;
-
-      // 1. Check for flashcard usage in profile's daily_activity
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('daily_activity, pomodoro_sessions')
-        .eq('id', user.id)
-        .single();
-      
-      if (!profileError && profile && profile.daily_activity) {
-        const dailyActivity = profile.daily_activity || {};
-        if (dailyActivity[today]?.flashcard_usage > 0) {
-          hasCompletedLearningTask = true;
-        }
-      }
-
-      // 2. Check for flashcard usage in exams table
-      if (!hasCompletedLearningTask) {
-        const { data: examsData, error: examsError } = await supabase
-          .from('exams')
-          .select('flashcards')
-          .eq('uid', user.id)
-          .gte('updated_at', `${today}T00:00:00`)
-          .lt('updated_at', `${today}T23:59:59`);
-          
-        if (!examsError && examsData && examsData.length > 0) {
-          // Check if any exam has flashcards that were modified today
-          const hasFlashcardActivity = examsData.some(exam => 
-            exam.flashcards && 
-            exam.flashcards.questions && 
-            exam.flashcards.questions.some(q => 
-              q.lastRated && 
-              q.lastRated.startsWith(today)
-            )
-          );
-          
-          if (hasFlashcardActivity) {
-            hasCompletedLearningTask = true;
-          }
-        }
-      }
-
-      // 3. Check for practice questions usage in lessons table
-      if (!hasCompletedLearningTask) {
-        const { data: lessonsData, error: lessonsError } = await supabase
-          .from('lessons')
-          .select('practice_question')
-          .eq('uid', user.id)
-          .gte('updated_at', `${today}T00:00:00`)
-          .lt('updated_at', `${today}T23:59:59`);
-          
-        if (!lessonsError && lessonsData && lessonsData.length > 0) {
-          // Check if any lesson has practice questions that were modified today
-          const hasPracticeActivity = lessonsData.some(lesson => 
-            lesson.practice_question && 
-            lesson.practice_question.questions && 
-            lesson.practice_question.questions.some(q => 
-              q.lastRated && 
-              q.lastRated.startsWith(today)
-            )
-          );
-          
-          if (hasPracticeActivity) {
-            hasCompletedLearningTask = true;
-          }
-        }
-      }
-
-      // Add the task if any learning activity was detected
-      if (hasCompletedLearningTask) {
-        completedTasks.push('use_flashcards');
-      }
-
-      // Check for completed pomodoro sessions today
-      try {
-        // Make sure we have a valid profile object
-        if (profile) {
-          // Safely access pomodoro_sessions with fallbacks
-          const pomodoroSessions = profile.pomodoro_sessions || {};
-          // Safely access today's sessions with a default empty object
-          const todaysSessions = pomodoroSessions[today] || { count: 0 };
-          
-          // Check if any pomodoro sessions were completed today
-          if (todaysSessions.count > 0) {
-            completedTasks.push('complete_pomodoro');
-          }
-        }
-      } catch (error) {
-        console.error('Error checking pomodoro sessions:', error);
-        // Continue execution even if there's an error
-      }
-
-      // Check if user has already claimed these tasks today
+      // 4. Check if user has already claimed these tasks today
       const { data: claimedData, error: claimedError } = await supabase
         .from('profiles')
         .select('daily_claimed_tasks')
         .eq('id', user.id)
         .single();
       
+      if (claimedError) {
+        console.error('Error fetching claimed tasks:', claimedError);
+      }
+      
       const dailyClaimedTasks = (claimedData?.daily_claimed_tasks || {})[today] || [];
-
-      // Create tasks with completed status
+      
+      // Initialize task completion tracking
+      const completedTasks = [];
+      const taskCompletionStatus = {
+        create_note: false,
+        create_summary: false,
+        finish_assignment: false,
+        use_flashcards: false,
+        use_practice_questions: false,
+        complete_pomodoro: false
+      };
+      
+      // Check basic tasks (notes and assignments)
+      await checkBasicTasks(user.id, today, taskCompletionStatus);
+      
+      // 1. Check profile's daily activity for tracking data
+      checkProfileDailyActivity(profile, today, taskCompletionStatus);
+      
+      // 2. If learning tasks not completed, check the lessons and exams tables
+      if (!taskCompletionStatus.use_flashcards || 
+          !taskCompletionStatus.use_practice_questions || 
+          !taskCompletionStatus.create_summary) {
+        await checkLessonsAndExams(user.id, today, taskCompletionStatus);
+      }
+      
+      // 3. Check pomodoro sessions
+      checkPomodoroSessions(profile, today, taskCompletionStatus);
+      
+      // IMPORTANT: Any task that was already claimed should be considered completed
+      // This ensures consistency between claimed and completed states
+      for (const taskId of dailyClaimedTasks) {
+        if (DAILY_TASKS.some(t => t.id === taskId)) {
+          taskCompletionStatus[taskId] = true;
+        }
+      }
+      
+      // Build the final tasks array with completion status
+      for (const [taskId, isCompleted] of Object.entries(taskCompletionStatus)) {
+        if (isCompleted) {
+          completedTasks.push(taskId);
+        }
+      }
+      
       const tasksWithStatus = DAILY_TASKS.map(task => {
         return { 
           ...task, 
@@ -205,13 +156,368 @@ const DailyTasks = () => {
           claimed: dailyClaimedTasks.includes(task.id)
         };
       });
-
-      setTasks(tasksWithStatus);
+      
+      // Extra validation step: ensure any claimed task is also marked as completed
+      const validatedTasks = tasksWithStatus.map(task => {
+        if (task.claimed && !task.completed) {
+          console.log(`Task ${task.id} was claimed but not marked as completed - fixing inconsistency`);
+          return {
+            ...task,
+            completed: true
+          };
+        }
+        return task;
+      });
+      
+      setTasks(validatedTasks);
       setCompletedTaskIds(completedTasks);
     } catch (error) {
       console.error('Error fetching daily tasks:', error);
     } finally {
       setLoading(false);
+    }
+  };
+  
+  // Helper function to fetch user profile
+  const fetchUserProfile = async (userId) => {
+    try {
+      return await supabase
+        .from('profiles')
+        .select('daily_activity, pomodoro_sessions')
+        .eq('id', userId)
+        .single();
+    } catch (error) {
+      console.error('Error in fetchUserProfile:', error);
+      return { error };
+    }
+  };
+  
+  // Helper function to check basic tasks (notes and assignments)
+  const checkBasicTasks = async (userId, today, taskStatus) => {
+    try {
+      // Check for notes created today
+      const { count: noteCount, error: noteError } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', userId)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+      
+      if (!noteError && noteCount && noteCount > 0) {
+        taskStatus.create_note = true;
+      }
+
+      // Check for assignments completed today
+      const { count: assignmentCount, error: assignmentError } = await supabase
+        .from('assignments')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', userId)
+        .eq('status', 2) // Assuming 2 is the "completed" status
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+      
+      if (!assignmentError && assignmentCount && assignmentCount > 0) {
+        taskStatus.finish_assignment = true;
+      }
+    } catch (error) {
+      console.error('Error in checkBasicTasks:', error);
+    }
+  };
+  
+  // Helper function to check profile's daily activity for task completion
+  const checkProfileDailyActivity = (profile, today, taskStatus) => {
+    try {
+      if (profile?.daily_activity) {
+        const dailyActivity = profile.daily_activity[today] || {};
+        
+        // Check for flashcard usage
+        if (dailyActivity.flashcard_usage > 0) {
+          taskStatus.use_flashcards = true;
+        }
+        
+        // Check for practice questions usage
+        if (dailyActivity.practice_question_usage > 0) {
+          taskStatus.use_practice_questions = true;
+        }
+        
+        // If any activity at all was recorded today, mark both as complete for compatibility
+        if (Object.keys(dailyActivity).length > 0) {
+          taskStatus.use_flashcards = true;
+          taskStatus.use_practice_questions = true;
+        }
+      }
+    } catch (error) {
+      console.error('Error in checkProfileDailyActivity:', error);
+    }
+  };
+  
+  // Helper function to check lessons and exams for learning activities
+  const checkLessonsAndExams = async (userId, today, taskStatus) => {
+    try {
+      // Only check if needed (tasks not already completed)
+      const needToCheckFlashcards = !taskStatus.use_flashcards;
+      const needToCheckPracticeQuestions = !taskStatus.use_practice_questions;
+      const needToCheckSummary = !taskStatus.create_summary;
+      
+      // 1. Check exams if needed
+      if (needToCheckFlashcards || needToCheckPracticeQuestions) {
+        await checkExams(userId, today, taskStatus);
+      }
+      
+      // 2. Check lessons if still needed
+      if (needToCheckFlashcards || needToCheckPracticeQuestions || needToCheckSummary) {
+        await checkLessons(userId, today, taskStatus);
+      }
+    } catch (error) {
+      console.error('Error in checkLessonsAndExams:', error);
+    }
+  };
+  
+  // Helper function to check exams for flashcards and practice questions
+  const checkExams = async (userId, today, taskStatus) => {
+    try {
+      // Skip if both tasks are already completed
+      if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
+        return;
+      }
+      
+      const { data: examsData, error: examsError } = await supabase
+        .from('exams')
+        .select('flashcards, updated_at')
+        .eq('uid', userId)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+        
+      if (examsError || !examsData || examsData.length === 0) {
+        return;
+      }
+      
+      // Check each exam
+      for (const exam of examsData) {
+        // Skip if both tasks are already completed
+        if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
+          break;
+        }
+        
+        if (!exam.flashcards?.questions) {
+          continue;
+        }
+        
+        // First, check if there are any interactions with questions today (for either type)
+        const todaysInteractions = exam.flashcards.questions.filter(q => 
+          q.lastRated && q.lastRated.startsWith(today)
+        );
+        
+        if (todaysInteractions.length === 0) {
+          continue; // No interactions today with this exam's questions
+        }
+        
+        // If the exam was updated today and has questions with lastRated today,
+        // we'll mark both flashcards and practice questions as completed
+        // This ensures better compatibility with existing data structures
+        if (todaysInteractions.length > 0) {
+          taskStatus.use_flashcards = true;
+          taskStatus.use_practice_questions = true;
+          break;
+        }
+        
+        // Original logic (keeping as fallback)
+        // Check for flashcards
+        if (!taskStatus.use_flashcards) {
+          const hasFlashcardActivity = exam.flashcards.questions.some(q => 
+            q.lastRated && 
+            q.lastRated.startsWith(today) &&
+            (!q.type || q.type === 'flashcard' || q.type === 'basic')
+          );
+          
+          if (hasFlashcardActivity) {
+            taskStatus.use_flashcards = true;
+          }
+        }
+        
+        // Check for practice questions
+        if (!taskStatus.use_practice_questions) {
+          const hasPracticeActivity = exam.flashcards.questions.some(q => 
+            q.lastRated && 
+            q.lastRated.startsWith(today) &&
+            (q.type === 'practice' || q.type === 'quiz' || q.options || q.explanation)
+          );
+          
+          if (hasPracticeActivity) {
+            taskStatus.use_practice_questions = true;
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error in checkExams:', error);
+    }
+  };
+  
+  // Helper function to check lessons for flashcards, practice questions, and summaries
+  const checkLessons = async (userId, today, taskStatus) => {
+    try {
+      // Skip if all tasks are already completed
+      if (taskStatus.use_flashcards && 
+          taskStatus.use_practice_questions && 
+          taskStatus.create_summary) {
+        return;
+      }
+      
+      const selectFields = [];
+      
+      // Only select what we need
+      if (!taskStatus.use_flashcards || !taskStatus.use_practice_questions) {
+        selectFields.push('practice_question', 'flashcards');
+      }
+      
+      if (!taskStatus.create_summary) {
+        selectFields.push('summary', 'last_summary_update');
+      }
+      
+      const { data: lessonsData, error: lessonsError } = await supabase
+        .from('lessons')
+        .select(selectFields.join(', ') + ', updated_at')
+        .eq('uid', userId)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+        
+      if (lessonsError || !lessonsData || lessonsData.length === 0) {
+        return;
+      }
+      
+      for (const lesson of lessonsData) {
+        // If we find any lesson with questions that have lastRated today,
+        // mark both flashcards and practice questions as used
+        const hasFlashcardQuestions = lesson.flashcards?.questions?.some(q => 
+          q.lastRated && q.lastRated.startsWith(today)
+        );
+        
+        const hasPracticeQuestions = lesson.practice_question?.questions?.some(q => 
+          q.lastRated && q.lastRated.startsWith(today)
+        );
+        
+        if (hasFlashcardQuestions) {
+          taskStatus.use_flashcards = true;
+          // If we rate any questions today, mark practice questions as complete too
+          taskStatus.use_practice_questions = true;
+        }
+        
+        if (hasPracticeQuestions) {
+          // If we've interacted with practice_question, mark both as complete
+          taskStatus.use_practice_questions = true;
+          taskStatus.use_flashcards = true;
+        }
+        
+        // If we've marked both tasks as complete, move on to check for summaries
+        if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
+          break;
+        }
+      }
+      
+      // Original logic as fallback (keeping it but won't usually need to run)
+      // Check for flashcards
+      if (!taskStatus.use_flashcards) {
+        taskStatus.use_flashcards = lessonsData.some(lesson => {
+          // Check in flashcards field
+          if (lesson.flashcards?.questions?.some(q => 
+              q.lastRated && 
+              q.lastRated.startsWith(today) &&
+              (!q.type || q.type === 'flashcard' || q.type === 'basic')
+            )) {
+            return true;
+          }
+          
+          // Check in practice_question field for basic flashcards
+          if (lesson.practice_question?.questions?.some(q =>
+              q.lastRated && 
+              q.lastRated.startsWith(today) &&
+              (!q.type || q.type === 'flashcard' || q.type === 'basic') &&
+              !q.options && !q.explanation
+            )) {
+            return true;
+          }
+          
+          // Check alternative format
+          return lesson.flashcard_activity?.[today] > 0;
+        });
+      }
+      
+      // Check for practice questions
+      if (!taskStatus.use_practice_questions) {
+        taskStatus.use_practice_questions = lessonsData.some(lesson => {
+          // Check in practice_question field
+          if (lesson.practice_question?.questions?.some(q =>
+              q.lastRated && 
+              q.lastRated.startsWith(today)
+            )) {
+            return true;
+          }
+          
+          // Check alternative format
+          return lesson.practice_activity?.[today] > 0;
+        });
+      }
+      
+      // Check for summaries
+      if (!taskStatus.create_summary) {
+        taskStatus.create_summary = lessonsData.some(lesson => {
+          // Skip empty summaries
+          if (!lesson.summary || lesson.summary.trim() === '') {
+            return false;
+          }
+          
+          // Check if summary was updated today
+          if (lesson.last_summary_update) {
+            return lesson.last_summary_update.startsWith(today);
+          }
+          
+          // If no last_summary_update field but the lesson was updated today,
+          // assume the summary was also updated
+          return true;
+        });
+      }
+    } catch (error) {
+      console.error('Error in checkLessons:', error);
+    }
+  };
+  
+  // Helper function to check pomodoro sessions
+  const checkPomodoroSessions = (profile, today, taskStatus) => {
+    try {
+      if (!profile) return;
+      
+      // Safely access pomodoro_sessions with fallbacks
+      const pomodoroSessions = profile.pomodoro_sessions || {};
+      const todaysSessions = pomodoroSessions[today] || { count: 0, totalMinutes: 0 };
+      
+      // Calculate total minutes if not already available
+      let totalMinutes = todaysSessions.totalMinutes || 0;
+      
+      // If totalMinutes is not available but we have sessions data, calculate it
+      if (totalMinutes === 0 && todaysSessions.sessions) {
+        totalMinutes = todaysSessions.sessions.reduce((total, session) => {
+          return total + (session.duration || 0);
+        }, 0);
+      }
+      
+      // Log Pomodoro session data for debugging
+      console.log('Pomodoro data for today:', {
+        pomodoroSessions,
+        todaysSessions,
+        totalMinutes,
+        hasValidSession: todaysSessions.count > 0 && totalMinutes >= 30
+      });
+      
+      // Check if any pomodoro sessions were completed today with at least 30 minutes
+      if (todaysSessions.count > 0 && totalMinutes >= 30) {
+        taskStatus.complete_pomodoro = true;
+      }
+      
+      // Also check daily_claimed_tasks to see if it was claimed today
+      // If it was claimed, it must have been completed
+      // This ensures that claimed tasks remain marked as completed
+    } catch (error) {
+      console.error('Error in checkPomodoroSessions:', error);
     }
   };
 

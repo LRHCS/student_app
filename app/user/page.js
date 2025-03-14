@@ -6,11 +6,24 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useUser } from "../contexts/UserContext";
 import PomodoroHeatmap from "../components/Pomodoro/PomodoroHeatmap";
-import { FiAward, FiClock, FiTarget, FiLock, FiChevronDown, FiChevronUp } from "react-icons/fi";
-import { FaTrophy, FaFire, FaBook, FaClock,FaBrain, FaMoon, FaBolt, FaBullseye, FaRunning, FaDumbbell, FaGraduationCap, FaChartLine, FaSync, FaMedal } from "react-icons/fa";
+import { FiAward, FiClock, FiTarget, FiLock, FiChevronDown, FiChevronUp, FiCalendar, FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FaTrophy, FaFire, FaBook, FaClock,FaBrain, FaMoon, FaBolt, FaBullseye, FaRunning, FaDumbbell, FaGraduationCap, FaChartLine, FaSync, FaMedal, FaStar, FaUsers, FaShare, FaUserFriends, FaCalendarAlt, FaHourglass } from "react-icons/fa";
 import { useAchievement } from '../components/AchievementService';
-import { calculateLevel, getXPProgress, initializeUserXP } from '../utils/xpTracker';
+import { calculateLevel, getLevelProgress, initializeUserXP } from '../utils/xpTracker';
 import Link from 'next/link';
+
+// Get color for level indicator based on level
+const getLevelColor = (level) => {
+  if (level >= 100) return 'bg-yellow-500';
+  if (level >= 80) return 'bg-orange-500';
+  if (level >= 60) return 'bg-red-500';
+  if (level >= 40) return 'bg-purple-500';
+  if (level >= 20) return 'bg-indigo-500';
+  if (level >= 10) return 'bg-blue-500';
+  if (level >= 5) return 'bg-green-500';
+  return 'bg-gray-500';
+};
+
 export default function UserProfile() {
     const router = useRouter();
     const { user, setUser } = useUser()
@@ -31,11 +44,14 @@ export default function UserProfile() {
     const [userXP, setUserXP] = useState(0);
     const [xpProgress, setXpProgress] = useState({
         level: 1,
-        currentLevelXP: 0,
-        xpNeededForNextLevel: 100,
-        levelProgress: 0
+        xpInCurrentLevel: 0,
+        xpRequiredForNextLevel: 100,
+        progressPercent: 0,
+        currentLevel: 1
     });
     const [xpHistory, setXpHistory] = useState([]);
+    const [isActivityExpanded, setIsActivityExpanded] = useState(false);
+    const [viewTiers, setViewTiers] = useState({});
 
     useEffect(() => {
         async function fetchProfileData() {
@@ -70,7 +86,7 @@ export default function UserProfile() {
                         // Set user XP and calculate level progress
                         const xp = data?.xp || 0;
                         setUserXP(xp);
-                        setXpProgress(getXPProgress(xp));
+                        setXpProgress(getLevelProgress(xp));
                         
                         // Set XP history
                         const history = data?.xp_history || [];
@@ -88,7 +104,91 @@ export default function UserProfile() {
                     if (achievementsError) {
                         console.error("Error fetching achievements:", achievementsError);
                     } else {
-                        setAchievements(achievementsData || []);
+                        // Process achievements to extract the appropriate tier information
+                        const processedAchievements = achievementsData.map(achievement => {
+                            // Get the user's progress for this achievement
+                            const userProgress = data?.achievement?.find(ua => ua.id === achievement.id);
+                            
+                            // Determine current tier based on progress
+                            const currentTier = userProgress?.currentTier || 'tier1';
+                            
+                            // Extract the name and description for the current tier
+                            const name = achievement.name[currentTier] || achievement.name.tier1;
+                            const description = achievement.description[currentTier] || achievement.description.tier1;
+                            
+                            return {
+                                ...achievement,
+                                displayName: name,
+                                displayDescription: description,
+                                currentTier: currentTier,
+                                nextTier: userProgress?.nextTier || 'tier1'
+                            };
+                        });
+                        
+                        setAchievements(processedAchievements || []);
+                    }
+
+                    // Initialize viewTiers state with next incomplete tier (or highest tier if all completed)
+                    if (achievementsData) {
+                        const initialViewTiers = {};
+                        achievementsData.forEach(achievement => {
+                            const userProgress = data?.achievement?.find(ua => ua.id === achievement.id);
+                            const currentTier = userProgress?.currentTier;
+                            
+                            // Get all available tiers for this achievement
+                            let tiers = [];
+                            if (achievement.criteria?.tiers) {
+                                tiers = Object.keys(achievement.criteria.tiers).sort((a, b) => {
+                                    const numA = parseInt(a.replace('tier', ''));
+                                    const numB = parseInt(b.replace('tier', ''));
+                                    return numA - numB; // Sort in ascending order (tier1, tier2, tier3)
+                                });
+                            } else if (achievement.name) {
+                                tiers = Object.keys(achievement.name).sort((a, b) => {
+                                    const numA = parseInt(a.replace('tier', ''));
+                                    const numB = parseInt(b.replace('tier', ''));
+                                    return numA - numB;
+                                });
+                            }
+                            
+                            if (!tiers.length) {
+                                initialViewTiers[achievement.id] = 'tier1';
+                                return;
+                            }
+                            
+                            // If no tier achieved yet, show tier1
+                            if (!currentTier) {
+                                initialViewTiers[achievement.id] = 'tier1';
+                                return;
+                            }
+                            
+                            // Get current user value
+                            const currentValue = userProgress?.currentValue || 0;
+                            
+                            // Find the next incomplete tier
+                            let nextIncompleteTier = null;
+                            let highestTier = tiers[tiers.length - 1];
+                            
+                            for (const tier of tiers) {
+                                // Get target value for this tier
+                                let targetValue;
+                                if (achievement.criteria?.type === 'period') {
+                                    targetValue = achievement.criteria.tiers?.[tier]?.count || 0;
+                                } else {
+                                    targetValue = achievement.criteria.tiers?.[tier] || 0;
+                                }
+                                
+                                // If user hasn't reached this tier's target, this is the next tier to work on
+                                if (currentValue < targetValue) {
+                                    nextIncompleteTier = tier;
+                                    break;
+                                }
+                            }
+                            
+                            // If found a next incomplete tier, show that. Otherwise show highest tier
+                            initialViewTiers[achievement.id] = nextIncompleteTier || highestTier;
+                        });
+                        setViewTiers(initialViewTiers);
                     }
                 } catch (error) {
                     console.error("Error in fetchProfileData:", error);
@@ -216,18 +316,38 @@ export default function UserProfile() {
     }
 
     const getAchievementIcon = (icon, category) => {
-        if (icon) return icon;
-        
-        // Default icons by category
-        switch (category) {
-            case 'study_consistency':
-                return <FaFire className="text-orange-500" />;
-            case 'pomodoro_timer':
-                return <FaClock className="text-blue-500" />;
-            case 'flashcard_mastery':
-                return <FaBrain className="text-purple-500" />;
+        // Convert icon string to actual React icon component
+        switch (icon) {
+            case 'FaFire': return <FaFire className="text-orange-500" />;
+            case 'FaClock': return <FaClock className="text-blue-500" />;
+            case 'FaCalendarCheck': return <FiCalendar className="text-green-500" />;
+            case 'FaBrain': return <FaBrain className="text-purple-500" />;
+            case 'FaPlus': return <FaBolt className="text-indigo-500" />;
+            case 'FaStar': return <FaStar className="text-yellow-500" />;
+            case 'FaUsers': return <FaUsers className="text-pink-500" />;
+            case 'FaShare': return <FaBolt className="text-cyan-500" />;
+            case 'FaUserFriends': return <FaUsers className="text-teal-500" />;
+            case 'FaTrophy': return <FaTrophy className="text-yellow-500" />;
+            case 'FaCalendarAlt': return <FiCalendar className="text-blue-500" />;
+            case 'FaGraduationCap': return <FaGraduationCap className="text-indigo-500" />;
+            case 'FaHourglass': return <FaClock className="text-amber-500" />;
+            case 'FaBook': return <FaBook className="text-emerald-500" />;
             default:
-                return <FiAward className="text-gray-500" />;
+                // Default icons by category
+                switch (category) {
+                    case 'study_consistency':
+                        return <FaFire className="text-orange-500" />;
+                    case 'pomodoro_timer':
+                        return <FaClock className="text-blue-500" />;
+                    case 'flashcard_mastery':
+                        return <FaBrain className="text-purple-500" />;
+                    case 'social_learning':
+                        return <FaUsers className="text-pink-500" />;
+                    case 'milestones':
+                        return <FaTrophy className="text-yellow-500" />;
+                    default:
+                        return <FiAward className="text-gray-500" />;
+                }
         }
     };
 
@@ -239,6 +359,10 @@ export default function UserProfile() {
                 return <FaClock className="text-blue-500" />;
             case 'flashcard_mastery':
                 return <FaBrain className="text-purple-500" />;
+            case 'social_learning':
+                return <FaUsers className="text-pink-500" />;
+            case 'milestones':
+                return <FaTrophy className="text-yellow-500" />;
             default:
                 return <FiAward className="text-gray-500" />;
         }
@@ -252,6 +376,10 @@ export default function UserProfile() {
                 return 'Pomodoro Timer';
             case 'flashcard_mastery':
                 return 'Flashcard Mastery';
+            case 'social_learning':
+                return 'Social Learning';
+            case 'milestones':
+                return 'Milestones';
             default:
                 return 'Other Achievements';
         }
@@ -259,63 +387,74 @@ export default function UserProfile() {
 
     const hasUserAchieved = (achievementId) => {
         const userAch = userAchievements.find(ach => ach.id === achievementId);
+        return userAch?.completed || false;
+    };
+
+    // Function to check if a specific tier is achieved
+    const isTierAchieved = (achievementId, tier) => {
+        const userAch = userAchievements.find(ach => ach.id === achievementId);
+        if (!userAch || !userAch.currentValue) return false;
         
-        // Consider an achievement completed if it's explicitly marked as completed
-        // or if the current streak equals or exceeds the required streak
-        if (userAch) {
-            if (userAch.completed) {
-                return true;
-            }
-            
-            // For streak achievements, check the streak values
-            if (userAch.currentStreak !== undefined && userAch.requiredStreak !== undefined) {
-                return userAch.currentStreak >= userAch.requiredStreak;
-            }
+        const achievement = achievements.find(a => a.id === achievementId);
+        if (!achievement || !achievement.criteria) return false;
+        
+        // Get target value for this tier
+        let targetValue;
+        if (achievement.criteria.type === 'period') {
+            targetValue = achievement.criteria.tiers?.[tier]?.count || 0;
+        } else {
+            targetValue = achievement.criteria.tiers?.[tier] || 0;
         }
         
-        return false;
+        // Check if current value meets or exceeds target value
+        return userAch.currentValue >= targetValue;
     };
 
     const getProgress = (achievementId) => {
         const userAch = userAchievements.find(ach => ach.id === achievementId);
-        
-        if (!userAch) return 0;
-        
-        // If the achievement has explicit progress, use that
-        if (userAch.progress !== undefined) {
-            return userAch.progress;
-        }
-        
-        // For streak achievements, calculate progress based on current vs required streak
-        if (userAch.currentStreak !== undefined && userAch.requiredStreak !== undefined) {
-            if (userAch.currentStreak >= userAch.requiredStreak) {
-                return 100;
-            } else {
-                // Calculate precise percentage with 2 decimal places
-                const rawProgress = (userAch.currentStreak / userAch.requiredStreak) * 100;
-                return Math.min(Math.round(rawProgress * 100) / 100, 99.99);
-            }
-        }
-        
-        return 0;
+        return userAch?.progress || 0;
     };
 
     const formatProgressDisplay = (achievementId) => {
         const userAch = userAchievements.find(ach => ach.id === achievementId);
-        
         if (!userAch) return null;
         
-        // For streak achievements, show current/required format
-        if (userAch.currentStreak !== undefined && userAch.requiredStreak !== undefined) {
-            return `${userAch.currentStreak}/${userAch.requiredStreak} days`;
+        const achievement = achievements.find(a => a.id === achievementId);
+        if (!achievement) return null;
+        
+        // Get viewed tier
+        const viewedTier = viewTiers[achievementId] || userAch.currentTier || 'tier1';
+        
+        // Get criteria type
+        const criteriaType = achievement.criteria?.type;
+        
+        // Get current value from user achievement data
+        const currentValue = userAch.currentValue || 0;
+        
+        // Get target value based on viewed tier
+        let targetValue;
+        if (criteriaType === 'period') {
+            targetValue = achievement.criteria.tiers?.[viewedTier]?.count || 0;
+        } else {
+            targetValue = achievement.criteria.tiers?.[viewedTier] || 0;
         }
         
-        // For other achievements with progress
-        if (userAch.progress !== undefined) {
-            return `${userAch.progress}%`;
+        // Calculate progress percentage for the viewed tier
+        let progressPercent = 0;
+        if (targetValue > 0) {
+            progressPercent = Math.min(Math.round((currentValue / targetValue) * 100), 100);
         }
         
-        return null;
+        if (criteriaType === 'streak') {
+            return `${currentValue}/${targetValue} days`;
+        } else if (criteriaType === 'count' || criteriaType === 'cumulative') {
+            return `${currentValue} / ${targetValue} (${progressPercent}%)`;
+        } else if (criteriaType === 'period') {
+            const period = achievement.criteria?.tiers?.[viewedTier]?.period || 'day';
+            return `${currentValue} / ${targetValue} in one ${period}`;
+        }
+        
+        return `${progressPercent}% complete`;
     };
 
     const groupedAchievements = achievements.reduce((acc, achievement) => {
@@ -333,96 +472,56 @@ export default function UserProfile() {
         setAchievementNotification(null);
         
         try {
-            // Get all streak achievements
-            const { data: streakAchievements, error: streakError } = await supabase
-                .from('achievements')
-                .select('*')
-                .eq('category', 'study_consistency');
-                
-            if (streakError) throw streakError;
+            // Refresh achievements
+            await refreshAchievements();
             
-            // Get current user achievements
-            const { data: profile, error: profileError } = await supabase
-                .from('profiles')
-                .select('achievement, pomodoro_sessions')
-                .eq('id', user.id)
+            // Reload achievement data
+            const { data, error } = await supabase
+                .from("profiles")
+                .select("achievement")
+                .eq("id", user.id)
                 .single();
                 
-            if (profileError) throw profileError;
+            if (error) throw error;
             
-            const userAchs = profile?.achievement || [];
-            const pomodoroSessions = profile?.pomodoro_sessions || {};
+            setUserAchievements(data?.achievement || []);
             
-            // Calculate actual streak from pomodoro sessions
-            let streak = 0;
-            let currentDate = new Date();
-            
-            // Count days with pomodoro sessions
-            while (true) {
-                const dateStr = currentDate.toISOString().split('T')[0];
-                if (pomodoroSessions[dateStr]) {
-                    streak++;
-                    currentDate.setDate(currentDate.getDate() - 1);
-                } else {
-                    break;
-                }
-            }
-            
-            // Fix each streak achievement
-            let updatedUserAchievements = [...userAchs];
-            let hasChanges = false;
-            
-            for (const achievement of streakAchievements) {
-                const requiredStreak = achievement.criteria?.streak_days || 0;
-                const achievementIndex = updatedUserAchievements.findIndex(a => a.id === achievement.id);
+            // Fetch all achievements again
+            const { data: achievementsData, error: achievementsError } = await supabase
+                .from("achievements")
+                .select("*")
+                .order('id', { ascending: true });
                 
-                if (achievementIndex >= 0) {
-                    // Achievement exists, update it with correct data
-                    const isCompleted = streak >= requiredStreak;
-                    
-                    // Calculate precise percentage with 2 decimal places
-                    const rawProgress = (streak / requiredStreak) * 100;
-                    const progress = isCompleted ? 100 : Math.min(Math.round(rawProgress * 100) / 100, 99.99);
-                    
-                    if (Math.abs(updatedUserAchievements[achievementIndex].progress - progress) > 0.1 || 
-                        updatedUserAchievements[achievementIndex].completed !== isCompleted) {
-                        
-                        hasChanges = true;
-                        updatedUserAchievements[achievementIndex] = {
-                            ...updatedUserAchievements[achievementIndex],
-                            progress,
-                            completed: isCompleted,
-                            currentStreak: streak,
-                            requiredStreak,
-                            lastUpdated: new Date().toISOString()
-                        };
-                    }
-                }
-            }
+            if (achievementsError) throw achievementsError;
             
-            // Update profile if changes were made
-            if (hasChanges) {
-                const { error: updateError } = await supabase
-                    .from('profiles')
-                    .update({ achievement: updatedUserAchievements })
-                    .eq('id', user.id);
-                    
-                if (updateError) throw updateError;
+            // Process achievements to extract the appropriate tier information
+            const processedAchievements = achievementsData.map(achievement => {
+                // Get the user's progress for this achievement
+                const userProgress = data?.achievement?.find(ua => ua.id === achievement.id);
                 
-                // Update local state
-                setUserAchievements(updatedUserAchievements);
+                // Determine current tier based on progress
+                const currentTier = userProgress?.currentTier || 'tier1';
                 
-                // Show success notification
-                setAchievementNotification({
-                    type: 'success',
-                    message: `Updated achievements based on your current streak of ${streak} days.`
-                });
-            } else {
-                setAchievementNotification({
-                    type: 'info',
-                    message: `No updates needed. Your current streak is ${streak} days.`
-                });
-            }
+                // Extract the name and description for the current tier
+                const name = achievement.name[currentTier] || achievement.name.tier1;
+                const description = achievement.description[currentTier] || achievement.description.tier1;
+                
+                return {
+                    ...achievement,
+                    displayName: name,
+                    displayDescription: description,
+                    currentTier: currentTier,
+                    nextTier: userProgress?.nextTier || 'tier1'
+                };
+            });
+            
+            setAchievements(processedAchievements || []);
+            
+            // Show success notification
+            setAchievementNotification({
+                type: 'success',
+                message: `Achievements refreshed successfully.`
+            });
             
         } catch (error) {
             console.error("Error fixing achievement data:", error);
@@ -433,6 +532,71 @@ export default function UserProfile() {
         } finally {
             setFixingAchievements(false);
         }
+    };
+
+    // Function to toggle between tiers
+    const toggleTier = (achievementId, direction) => {
+        const achievement = achievements.find(a => a.id === achievementId);
+        if (!achievement) return;
+        
+        // Get tiers from criteria if available
+        let tiers = [];
+        if (achievement.criteria?.tiers) {
+            tiers = Object.keys(achievement.criteria.tiers).sort((a, b) => {
+                const numA = parseInt(a.replace('tier', ''));
+                const numB = parseInt(b.replace('tier', ''));
+                return numA - numB; // Sort in ascending order (tier1, tier2, tier3)
+            });
+        } else if (achievement.name) {
+            // Fallback to name object keys if criteria tiers not available
+            tiers = Object.keys(achievement.name).sort((a, b) => {
+                const numA = parseInt(a.replace('tier', ''));
+                const numB = parseInt(b.replace('tier', ''));
+                return numA - numB;
+            });
+        }
+        
+        if (tiers.length <= 1) return; // No need to toggle if only one tier
+        
+        const currentIndex = tiers.indexOf(viewTiers[achievementId] || 'tier1');
+        let newIndex;
+
+        if (direction === 'next') {
+            newIndex = (currentIndex + 1) % tiers.length;
+        } else {
+            newIndex = (currentIndex - 1 + tiers.length) % tiers.length;
+        }
+
+        // Get user data for this achievement
+        const userAch = userAchievements.find(ach => ach.id === achievementId);
+        const userValue = userAch?.currentValue || 0;
+        
+        // Update the view tier
+        const newTier = tiers[newIndex];
+        
+        setViewTiers(prev => ({
+            ...prev,
+            [achievementId]: newTier
+        }));
+    };
+
+    // Function to get display name and description for the currently viewed tier
+    const getTierContent = (achievement, tierId) => {
+        const tier = tierId || viewTiers[achievement.id] || achievement.currentTier || 'tier1';
+        
+        // Get name and description for the viewed tier
+        const name = achievement.name[tier] || achievement.name.tier1;
+        const description = achievement.description[tier] || achievement.description.tier1;
+        
+        // Get target value for the tier
+        let targetValue = 0;
+        if (achievement.criteria?.type === 'period') {
+            targetValue = achievement.criteria.tiers?.[tier]?.count || 0;
+        } else if (achievement.criteria?.tiers?.[tier]) {
+            targetValue = achievement.criteria.tiers[tier];
+        }
+        
+        return { name, description, targetValue, tier };
     };
 
     if (loading) {
@@ -506,17 +670,17 @@ export default function UserProfile() {
                                 
                                 {/* XP Level Badge */}
                                 <div className="mb-4 relative flex flex-col items-center">
-                                    <div className="bg-blue-600 text-white px-3 py-1 rounded-full text-sm font-medium mb-2 flex items-center">
-                                        <FaBolt className="mr-1" /> Level {xpProgress.level}
+                                    <div className={`text-white px-3 py-1 rounded-full text-sm font-medium mb-2 flex items-center ${getLevelColor(xpProgress.currentLevel)}`}>
+                                        <FaBolt className="mr-1" /> Level {xpProgress.currentLevel}
                                     </div>
                                     <div className="w-full max-w-xs bg-gray-200 rounded-full h-2.5 mb-1">
                                         <div 
-                                            className="bg-blue-600 h-2.5 rounded-full" 
-                                            style={{ width: `${xpProgress.levelProgress}%` }}
+                                            className={`${getLevelColor(xpProgress.currentLevel)} h-2.5 rounded-full`} 
+                                            style={{ width: `${xpProgress.progressPercent}%` }}
                                         ></div>
                                     </div>
                                     <div className="text-xs text-gray-500">
-                                        {xpProgress.currentLevelXP} / 100 XP to next level
+                                        {xpProgress.xpInCurrentLevel} / {xpProgress.xpRequiredForNextLevel} XP to next level
                                     </div>
                                     <div className="text-sm font-semibold text-gray-700 mt-1">
                                         Total XP: {userXP}
@@ -584,19 +748,19 @@ export default function UserProfile() {
                                 <div className="mb-4 md:mb-0">
                                     <span className="text-gray-700 font-medium">Level Progress</span>
                                     <div className="flex items-center mt-1">
-                                        <div className="bg-blue-600 text-white h-8 w-8 rounded-full flex items-center justify-center font-bold mr-3">
-                                            {xpProgress.level}
+                                        <div className={`${getLevelColor(xpProgress.currentLevel)} text-white h-8 w-8 rounded-full flex items-center justify-center font-bold mr-3`}>
+                                            {xpProgress.currentLevel}
                                         </div>
                                         <div className="flex-1">
                                             <div className="w-full bg-gray-200 rounded-full h-4">
                                                 <div 
-                                                    className="bg-blue-600 h-4 rounded-full" 
-                                                    style={{ width: `${xpProgress.levelProgress}%` }}
+                                                    className={`${getLevelColor(xpProgress.currentLevel)} h-4 rounded-full`} 
+                                                    style={{ width: `${xpProgress.progressPercent}%` }}
                                                 ></div>
                                             </div>
                                             <div className="flex justify-between text-xs mt-1">
-                                                <span>{xpProgress.currentLevelXP} XP</span>
-                                                <span>100 XP</span>
+                                                <span>{xpProgress.xpInCurrentLevel} XP</span>
+                                                <span>{xpProgress.xpRequiredForNextLevel} XP</span>
                                             </div>
                                         </div>
                                     </div>
@@ -609,45 +773,58 @@ export default function UserProfile() {
                         </div>
                         
                         {/* Recent XP Activity */}
-                        <div>
-                            <h3 className="text-lg font-semibold mb-3">Recent Activity</h3>
-                            
-                            {xpHistory.length === 0 ? (
-                                <div className="text-center py-6 text-gray-500">
-                                    No XP activity to display yet. Complete tasks to earn XP!
+                        <div className="border-t border-gray-100 pt-4 mt-4">
+                            <button 
+                                onClick={() => setIsActivityExpanded(!isActivityExpanded)}
+                                className="w-full flex justify-between items-center text-lg font-semibold mb-3 hover:text-blue-600 transition-colors duration-200 focus:outline-none"
+                            >
+                                <div className="flex items-center">
+                                    <FaChartLine className="mr-2 text-blue-500" />
+                                    <span>Recent Activity</span>
                                 </div>
-                            ) : (
-                                <div className="space-y-3">
-                                    {xpHistory.slice(0, 10).map((entry, index) => {
-                                        // Safety check for valid entry structure
-                                        if (!entry || !entry.timestamp) {
-                                            return (
-                                                <div key={index} className="text-center py-2 text-gray-500">
-                                                    Invalid entry data
-                                                </div>
-                                            );
-                                        }
-                                        
-                                        const date = new Date(entry.timestamp);
-                                        return (
-                                            <div key={index} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
-                                                <div className="flex items-center space-x-3">
-                                                    <div className="bg-blue-100 text-blue-600 h-10 w-10 rounded-full flex items-center justify-center">
-                                                        <FaBolt />
+                                <div className={`transform transition-transform duration-300 ${isActivityExpanded ? 'rotate-180' : 'rotate-0'}`}>
+                                    <FiChevronDown />
+                                </div>
+                            </button>
+                            
+                            <div className={`overflow-hidden transition-all duration-300 ease-in-out ${isActivityExpanded ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                                {xpHistory.length === 0 ? (
+                                    <div className="text-center py-6 text-gray-500">
+                                        No XP activity to display yet. Complete tasks to earn XP!
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {xpHistory.slice(0, 10).map((entry, index) => {
+                                            // Safety check for valid entry structure
+                                            if (!entry || !entry.timestamp) {
+                                                return (
+                                                    <div key={index} className="text-center py-2 text-gray-500">
+                                                        Invalid entry data
                                                     </div>
-                                                    <div>
-                                                        <div className="font-medium">{entry.description || 'Activity'}</div>
-                                                        <div className="text-sm text-gray-500">
-                                                            {date.toLocaleDateString()} at {date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                                );
+                                            }
+                                            
+                                            const date = new Date(entry.timestamp);
+                                            return (
+                                                <div key={index} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
+                                                    <div className="flex items-center space-x-3">
+                                                        <div className="bg-blue-100 text-blue-600 h-10 w-10 rounded-full flex items-center justify-center">
+                                                            <FaBolt />
+                                                        </div>
+                                                        <div>
+                                                            <div className="font-medium">{entry.description || 'Activity'}</div>
+                                                            <div className="text-sm text-gray-500">
+                                                                {date.toLocaleDateString()} at {date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                                            </div>
                                                         </div>
                                                     </div>
+                                                    <div className="text-green-600 font-bold">+{entry.amount || 0} XP</div>
                                                 </div>
-                                                <div className="text-green-600 font-bold">+{entry.amount || 0} XP</div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -663,8 +840,8 @@ export default function UserProfile() {
                             
                             {/* XP Section for Mobile */}
                             <div className="flex flex-col items-end md:hidden">
-                                <div className="bg-blue-600 text-white px-2 py-1 rounded-full text-xs font-medium mb-1 flex items-center">
-                                    <FaBolt className="mr-1 text-xs" /> Level {xpProgress.level}
+                                <div className={`${getLevelColor(xpProgress.currentLevel)} text-white px-2 py-1 rounded-full text-xs font-medium mb-1 flex items-center`}>
+                                    <FaBolt className="mr-1 text-xs" /> Level {xpProgress.currentLevel}
                                 </div>
                                 <div className="text-xs text-gray-700">
                                     XP: {userXP}
@@ -701,53 +878,118 @@ export default function UserProfile() {
                                             {groupedAchievements[category].map(achievement => {
                                                 const achieved = hasUserAchieved(achievement.id);
                                                 const progress = getProgress(achievement.id);
+                                                const { name, description, targetValue, tier } = getTierContent(achievement);
+                                                
+                                                // Check if achievement has multiple tiers
+                                                const hasTiers = (achievement.criteria?.tiers && 
+                                                    Object.keys(achievement.criteria.tiers).length > 1) || 
+                                                    (achievement.name && Object.keys(achievement.name).length > 1);
+                                                
+                                                // Get available tiers for this achievement
+                                                const availableTiers = achievement.criteria?.tiers 
+                                                    ? Object.keys(achievement.criteria.tiers) 
+                                                    : Object.keys(achievement.name);
+                                                
+                                                // Check if the currently viewed tier is achieved
+                                                const currentTierAchieved = isTierAchieved(achievement.id, tier);
                                                 
                                                 return (
                                                     <div 
                                                         key={achievement.id} 
-                                                        className={`relative p-4 border rounded-lg flex items-center ${
-                                                            achieved 
+                                                        className={`relative p-4 border rounded-lg ${
+                                                            currentTierAchieved 
                                                                 ? 'border-green-300 bg-green-50' 
-                                                                : 'border-gray-200 bg-white'
+                                                                : progress > 0
+                                                                    ? 'border-blue-200 bg-blue-50'
+                                                                    : 'border-gray-200 bg-white'
                                                         }`}
                                                     >
-                                                        <div className={`flex-shrink-0 h-12 w-12 flex items-center justify-center rounded-full ${
-                                                            achieved 
-                                                                ? 'bg-green-100 text-green-600' 
-                                                                : 'bg-gray-100 text-gray-400'
-                                                        }`}>
-                                                            {achievement.icon ? (
-                                                                <span className="text-2xl">{achievement.icon}</span>
-                                                            ) : (
-                                                                getAchievementIcon(null, achievement.category)
-                                                            )}
-                                                        </div>
-                                                        <div className="ml-4 flex-1">
-                                                            <h4 className="font-medium text-gray-900">{achievement.name}</h4>
-                                                            <p className="text-sm text-gray-500">{achievement.description}</p>
-                                                            
-                                                            {!achieved && (
-                                                                <div className="mt-2">
-                                                                    <div className="w-full bg-gray-200 rounded-full h-2.5">
-                                                                        <div 
-                                                                            className="bg-blue-600 h-2.5 rounded-full" 
-                                                                            style={{ width: `${progress}%` }}
-                                                                        ></div>
-                                                                    </div>
-                                                                    <p className="text-sm text-gray-500 mt-1">{formatProgressDisplay(achievement.id) || `${progress}% complete`}</p>
+                                                        <div className="flex items-center">
+                                                            <div className={`flex-shrink-0 h-12 w-12 flex items-center justify-center rounded-full ${
+                                                                currentTierAchieved 
+                                                                    ? 'bg-green-100 text-green-600' 
+                                                                    : progress > 0
+                                                                        ? 'bg-blue-100 text-blue-600'
+                                                                        : 'bg-gray-100 text-gray-400'
+                                                            }`}>
+                                                                {getAchievementIcon(achievement.icon, achievement.category)}
+                                                            </div>
+                                                            <div className="ml-4 flex-1">
+                                                                <div className="flex items-center justify-between">
+                                                                    <h4 className="font-medium text-gray-900">{name}</h4>
+                                                                    
+                                                                    {/* Tier navigation buttons */}
+                                                                    {hasTiers && (
+                                                                        <div className="flex items-center space-x-1 bg-gray-100 rounded-full px-1 py-0.5">
+                                                                            <button 
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    toggleTier(achievement.id, 'prev');
+                                                                                }}
+                                                                                className="p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-100 transition rounded-full"
+                                                                                aria-label="Previous tier"
+                                                                            >
+                                                                                <FiChevronLeft className="h-5 w-5" />
+                                                                            </button>
+                                                                            <span className="text-xs font-medium text-gray-700 bg-white px-2 py-1 rounded-full border border-gray-200">
+                                                                                {tier.replace('tier', 'Tier ')}
+                                                                            </span>
+                                                                            <button 
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    toggleTier(achievement.id, 'next');
+                                                                                }}
+                                                                                className="p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-100 transition rounded-full"
+                                                                                aria-label="Next tier"
+                                                                            >
+                                                                                <FiChevronRight className="h-5 w-5" />
+                                                                            </button>
+                                                                        </div>
+                                                                    )}
                                                                 </div>
-                                                            )}
+                                                                
+                                                                <p className="text-sm text-gray-500">{description}</p>
+                                                                
+                                                                {!currentTierAchieved && (
+                                                                    <div className="mt-2">
+                                                                        <div className="w-full bg-gray-200 rounded-full h-2.5">
+                                                                            <div 
+                                                                                className={`${getLevelColor(xpProgress.currentLevel)} h-2.5 rounded-full`} 
+                                                                                style={{ width: `${progress}%` }}
+                                                                            ></div>
+                                                                        </div>
+                                                                        <div className="flex justify-between items-center mt-1">
+                                                                            <p className="text-sm text-gray-500">
+                                                                                {formatProgressDisplay(achievement.id) || `${progress}% complete`}
+                                                                            </p>
+                                                                            {progress > 0 && tier !== achievement.currentTier && (
+                                                                                <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
+                                                                                    {achievement.currentTier ? 'Current: ' + achievement.currentTier.replace('tier', 'Tier ') : 'Not started'}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                         
-                                                        {achieved && (
+                                                        {currentTierAchieved && (
                                                             <div className="absolute top-2 right-2">
                                                                 <FaMedal className="text-yellow-500" />
                                                             </div>
                                                         )}
                                                         
-                                                        {!achieved && (
+                                                        {!currentTierAchieved && progress === 0 && !hasTiers && (
                                                             <div className="absolute top-2 right-2 text-gray-300">
                                                                 <FiLock />
+                                                            </div>
+                                                        )}
+                                                        
+                                                        {hasTiers && !currentTierAchieved && (
+                                                            <div className="absolute top-2 right-2 flex items-center">
+                                                                <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full mr-1">
+                                                                    {availableTiers.length} tiers
+                                                                </span>
                                                             </div>
                                                         )}
                                                     </div>

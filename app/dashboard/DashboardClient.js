@@ -15,11 +15,13 @@ import { useRouter } from "next/navigation";
 import { Head } from "next/head";
 import { createHash } from 'crypto';
 import { useUser } from '../contexts/UserContext';
+import { useDarkMode } from '../contexts/DarkModeContext';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import CalendarWrapper from "../components/Calendar/CalendarWrapper";
 import { MdOutlineGroupAdd } from '../config/icons'
 import { FaTrophy } from 'react-icons/fa';
 import { MdEdit, MdClose } from 'react-icons/md';
+import { FiSun, FiMoon } from 'react-icons/fi';
 
 const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -32,11 +34,26 @@ const formatDate = (dateString) => {
 
 export default function DashboardClient({ initialData, calendarData }) {
     const { user, setUser } = useUser();
+    const { isDarkMode, toggleDarkMode } = useDarkMode();
     const supabase = createClientComponentClient();
     
     // Add logging for initial data
     console.log('Initial Data:', initialData);
     console.log('Pending Invitations:', initialData.pendingInvitations);
+    
+    // Ensure dark mode is properly applied on dashboard
+    useEffect(() => {
+        // Remove any landing page overrides
+        document.documentElement.removeAttribute('data-darkreader-mode');
+        document.documentElement.removeAttribute('data-darkreader-scheme');
+        
+        // Apply dark mode class based on current state
+        if (isDarkMode) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+    }, [isDarkMode]);
     
     const [orderedCourses, setOrderedCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);

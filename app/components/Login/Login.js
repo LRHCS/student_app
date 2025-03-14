@@ -52,8 +52,14 @@ export default function Login() {
         setUser(userData)
       }
       
+      // Add cache busting to prevent stale redirects
+      const dashboardUrl = new URL('/dashboard', getBaseUrl())
+      dashboardUrl.searchParams.set('ts', Date.now().toString())
+      dashboardUrl.searchParams.set('auth', 'true')
+      dashboardUrl.searchParams.set('_', Math.random().toString(36).substring(2, 15))
+      
       // Force a hard navigation instead of client-side navigation
-      window.location.href = '/dashboard'
+      window.location.href = dashboardUrl.toString()
     } catch (error) {
       console.error('Redirection error:', error)
       setError('Authentication successful but redirection failed. Please try again.')
@@ -84,7 +90,7 @@ export default function Login() {
             password,
             options: {
               captchaToken,
-              emailRedirectTo: `${getBaseUrl()}/auth/callback`,
+              emailRedirectTo: `${getBaseUrl()}/auth/callback?next=/dashboard`,
             }
           })
         : await supabase.auth.signInWithPassword({
@@ -180,6 +186,9 @@ export default function Login() {
         options: {
           captchaToken,
           redirectTo: `${getBaseUrl()}/auth/callback`,
+          queryParams: {
+            next: '/dashboard'
+          }
         }
       });
       

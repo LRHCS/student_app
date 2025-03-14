@@ -78,7 +78,7 @@ export default function TasksPage() {
 
   return (
     <div className="min-h-screen  py-12 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/dashboard" className="flex items-center gap-2">
           <FaArrowLeft className="" /> 
           <p >Dashboard</p>
         </Link>
