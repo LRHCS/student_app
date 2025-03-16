@@ -158,7 +158,7 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
         </div>
         
         {/* Modal content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="overflow-auto flex-1">
           {selectedUser ? (
             <div className="p-4">
               {loading ? (
@@ -208,7 +208,7 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
                   </div>
                   
                   {/* Exams Column */}
-                  <div className="bg-white bg-opacity-50 rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+                  <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
                     <div className="bg-indigo-50 px-4 py-3 border-b border-gray-200">
                       <div className="flex items-center gap-2">
                         <FaCalendarAlt className="text-indigo-600" />
@@ -270,29 +270,35 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
             <div className="p-4">
               <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
                 <div className="px-4 py-3 border-b border-gray-200 bg-white bg-opacity-50">
-                  <h3 className="font-medium ">Select a User</h3>
+                  <h3 className="font-medium">Select a User</h3>
                 </div>
                 <div className="p-2 max-h-[60vh] overflow-y-auto">
-                  {users.map(user => (
-                    <button
-                      key={user.id}
-                      onClick={() => handleUserClick(user)}
-                      className="w-full flex items-center gap-3 p-3 hover:bg-gray-50 transition-colors rounded-md"
-                    >
-                      <div className="relative h-10 w-10 flex-shrink-0">
-                        <Image 
-                          src={user.avatar || '/default-avatar.png'} 
-                          alt={user.display_name || 'User'} 
-                          className="rounded-full border border-gray-200"
-                          fill={true}
-                        />
-                      </div>
-                      <div className="text-left overflow-hidden">
-                        <div className="font-medium text-gray-800 truncate">{user.display_name}</div>
-                        <div className="text-xs text-gray-500 truncate">{user.email}</div>
-                      </div>
-                    </button>
-                  ))}
+                  {users.length > 0 ? (
+                    users.map(user => (
+                      <button
+                        key={user.id}
+                        onClick={() => handleUserClick(user)}
+                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-50 transition-colors rounded-md"
+                      >
+                        <div className="relative h-10 w-10 flex-shrink-0">
+                          <Image 
+                            src={user.avatar || '/default-avatar.png'} 
+                            alt={user.display_name || 'User'} 
+                            className="rounded-full border border-gray-200"
+                            fill={true}
+                          />
+                        </div>
+                        <div className="text-left overflow-hidden">
+                          <div className="font-medium text-gray-800 truncate">{user.display_name}</div>
+                          <div className="text-xs text-gray-500 truncate">{user.email}</div>
+                        </div>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="text-center text-gray-500 p-6">
+                      No users have shared items with you
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

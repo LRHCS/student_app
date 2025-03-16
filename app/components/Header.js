@@ -10,7 +10,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import SharedItemsMenu from './SharedItemsMenu';
 import { FaTasks } from "react-icons/fa";
-import { FiUsers } from "react-icons/fi";
+import { FiUsers, FiShare2 } from "react-icons/fi";
 import { calculateLevel, getLevelProgress} from '../utils/xpTracker';
 import toast from 'react-hot-toast';
 import { RiAwardLine, RiTaskLine, RiUserLine } from "react-icons/ri";
@@ -41,6 +41,17 @@ const Header = () => {
   // Update state to only track unclaimed tasks
   const [unclaimedTasks, setUnclaimedTasks] = useState(0);
   const [unclaimedXP, setUnclaimedXP] = useState(0);
+  
+  // Add state for daily tasks progress
+  const [dailyTasksProgress, setDailyTasksProgress] = useState(0);
+  
+  // Add state for tasks completion streak
+  const [tasksStreak, setTasksStreak] = useState(0);
+  const [isTaskStreakMaintained, setIsTaskStreakMaintained] = useState(false);
+  
+  // Add state for daily claimed tasks and task count
+  const [dailyClaimedTasks, setDailyClaimedTasks] = useState([]);
+  const [dailyTaskCount, setDailyTaskCount] = useState(6);
   
   // Search state
   const [showSearch, setShowSearch] = useState(false);
@@ -80,6 +91,9 @@ const Header = () => {
     assignmentCount: 0,
     flashcardUsage: 0
   });
+
+  // Add state for shared items modal
+  const [showSharedItemsModal, setShowSharedItemsModal] = useState(false);
 
   const SunIcon = () => (
     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
@@ -417,9 +431,20 @@ const Header = () => {
       
       if (error) throw error;
       
-      const dailyClaimedTasks = (data?.daily_claimed_tasks || {})[today] || [];
+      const claimedTasksToday = (data?.daily_claimed_tasks || {})[today] || [];
+      setDailyClaimedTasks(claimedTasksToday);
+      
       let unclaimedTasksCount = 0;
       let totalUnclaimedXP = 0;
+      
+      // Calculate daily tasks progress (fixed at 6 total tasks)
+      const dailyTaskCount = 6;
+      setDailyTaskCount(dailyTaskCount);
+      const dailyProgress = Math.round((claimedTasksToday.length / dailyTaskCount) * 100);
+      setDailyTasksProgress(dailyProgress);
+      
+      // Calculate tasks completion streak
+      calculateTasksStreak();
       
       // Check for notes created today
       const { count: noteCount } = await supabase
@@ -429,7 +454,7 @@ const Header = () => {
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
 
-      if (noteCount > 0 && !dailyClaimedTasks.includes('create_note')) {
+      if (noteCount > 0 && !claimedTasksToday.includes('create_note')) {
         unclaimedTasksCount++;
         totalUnclaimedXP += 15;
       }
@@ -443,7 +468,7 @@ const Header = () => {
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
 
-      if (assignmentCount > 0 && !dailyClaimedTasks.includes('finish_assignment')) {
+      if (assignmentCount > 0 && !claimedTasksToday.includes('finish_assignment')) {
         unclaimedTasksCount++;
         totalUnclaimedXP += 25;
       }
@@ -454,7 +479,7 @@ const Header = () => {
       
       // We already have daily_claimed_tasks from the previous query
       // Check if learning_activity task has already been claimed today
-      const alreadyClaimed = dailyClaimedTasks.includes('use_flashcards');
+      const alreadyClaimed = claimedTasksToday.includes('use_flashcards');
 
       if (!alreadyClaimed) {
         // 1. Check for flashcard usage in profile's daily_activity
@@ -536,7 +561,7 @@ const Header = () => {
             // Safely access today's sessions with a default empty object
             const todaysSessions = pomodoroData.pomodoro_sessions[today] || {};
             
-            if (todaysSessions.count > 0 && !dailyClaimedTasks.includes('complete_pomodoro')) {
+            if (todaysSessions.count > 0 && !claimedTasksToday.includes('complete_pomodoro')) {
               unclaimedTasksCount++;
               totalUnclaimedXP += 30;
             }
@@ -550,6 +575,66 @@ const Header = () => {
     } catch (error) {
       console.error('Error fetching tasks data:', error);
       toast.error('Failed to update task status');
+    }
+  };
+
+  // Add function to calculate tasks completion streak
+  const calculateTasksStreak = async () => {
+    if (!user?.id) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('daily_claimed_tasks')
+        .eq('id', user.id)
+        .single();
+        
+      if (error) throw error;
+      
+      if (!data?.daily_claimed_tasks) {
+        setTasksStreak(0);
+        return;
+      }
+      
+      const taskData = data.daily_claimed_tasks;
+      const taskCount = 6; // Total daily tasks
+      let streak = 0;
+      let date = new Date();
+      let yesterday = false;
+      
+      // Check if today has all tasks completed
+      const today = date.toISOString().split('T')[0];
+      const todayTasks = taskData[today] || [];
+      setDailyClaimedTasks(todayTasks); // Update state with today's tasks
+      const isTodayComplete = todayTasks.length >= taskCount;
+      
+      // If today is not complete, check if yesterday was
+      if (!isTodayComplete) {
+        date.setDate(date.getDate() - 1);
+        yesterday = true;
+      }
+      
+      // Start counting streak from yesterday or today
+      let keepCounting = true;
+      while (keepCounting) {
+        const currentDate = date.toISOString().split('T')[0];
+        const tasks = taskData[currentDate] || [];
+        
+        if (tasks.length >= taskCount) {
+          streak++;
+          date.setDate(date.getDate() - 1);
+        } else {
+          keepCounting = false;
+        }
+      }
+      
+      // Set the streak maintenance flag (streak continued from yesterday)
+      setIsTaskStreakMaintained(yesterday && streak > 0);
+      setTasksStreak(streak);
+      
+    } catch (error) {
+      console.error('Error calculating tasks streak:', error);
+      setTasksStreak(0);
     }
   };
 
@@ -756,9 +841,20 @@ const Header = () => {
            recentItems.exams.length > 0;
   };
 
+  // Add a function to open the shared items modal
+  const openSharedItemsModal = () => {
+    setShowSharedItemsModal(true);
+    setShowDropdown(false); // Close the dropdown when modal opens
+  };
+
+  // Add a function to close the shared items modal
+  const closeSharedItemsModal = () => {
+    setShowSharedItemsModal(false);
+  };
+
   return (
     <>
-      <header className="absolute right-4 top-4 z-50 p-4 bg-transparent">
+      <header className="absolute right-4 top-2 z-50 p-4 bg-transparent">
         <div className="flex items-center gap-3 rounded-lg px-3 py-2">
           {/* Desktop-only buttons */}
           <button
@@ -792,6 +888,8 @@ const Header = () => {
             )}
           </Link>
           
+         
+          
           {/* Search Button - Desktop only */}
           <button
             onClick={toggleSearch}
@@ -803,38 +901,63 @@ const Header = () => {
       
           {user && (
             <div className="flex items-center space-x-4">
-              <span className="hidden md:inline ">{user.display_name}</span>
-              
-              {/* XP Level and Progress - Desktop only */}
-              <div className="hidden md:flex items-center bg-gray-100 rounded-full px-3 py-1 mr-2">
-                <div className="flex items-center mr-2">
-                  <span className={`${getLevelColor(userLevel)} text-xs font-semibold  rounded-full w-5 h-5 flex items-center justify-center mr-1`}>
-                    {userLevel}
-                  </span>
-                  <div className={`w-20 bg-gray-200  rounded-full h-2 overflow-hidden`}>
-                    <div 
-                      className={` ${getLevelColor(userLevel)} h-2 rounded-full`} 
-                      style={{ width: `${xpProgress.progressPercent}%` }}
-                    ></div>
+              {/* Combined Stats Display - Desktop only */}
+              <div className="hidden md:flex flex-col gap-1 ">
+                {/* Top Row - Tasks Progress and Task Streak */}
+                <div className="flex items-center gap-2">
+                  {/* Daily Tasks Progress */}
+                  <Link href="/tasks" className=" w-full flex items-center bg-gray-100 rounded-full px-2 py-0.5 hover:bg-gray-200 transition-colors">
+                    <RiTaskLine className="w-4 h-4 text-gray-600" />
+                    <div className="w-12 bg-gray-200 rounded-full h-1.5 ml-1 overflow-hidden">
+                      <div 
+                        className="bg-green-500 h-1.5 rounded-full transition-all duration-500" 
+                        style={{ width: `${dailyTasksProgress}%` }}
+                      ></div>
+                    </div>
+                    <span className="ml-1 text-xs text-gray-600">{dailyClaimedTasks ? dailyClaimedTasks.length : 0}/{dailyTaskCount}</span>
+                  </Link>
+
+                  {/* Tasks Streak */}
+                  <Link href="/tasks" className={` w-fit flex items-center bg-gray-100 ${isTaskStreakMaintained ? 'hover:bg-gray-200' : 'hover:bg-orange-400'} ${isTaskStreakMaintained ? 'bg-gray-100' : 'bg-orange-200'} transition-colors rounded-full px-2 py-0.5`}>
+                    <FaTasks className="w-3.5 h-3.5 text-gray-600" />
+                    <span className="ml-1 text-xs text-gray-600 font-medium flex items-center">
+                      {tasksStreak}
+                      {isTaskStreakMaintained && tasksStreak > 0 && (
+                        <RiTimeLine className="inline-block w-3 h-3 ml-0.5 text-gray-500" />
+                      )}
+                    </span>
+                  </Link>
+                </div>
+
+                {/* Bottom Row - XP Level and Streak */}
+                <div className="flex items-center gap-2">
+                  {/* XP Level and Progress */}
+                  <div className="flex items-center bg-gray-100 rounded-full px-2 py-0.5  ">
+                    <span className={`${getLevelColor(userLevel)} text-xs font-medium rounded-full w-4 h-4 flex items-center justify-center`}>
+                      {userLevel}
+                    </span>
+                    <div className="w-12 bg-gray-200 rounded-full h-1.5 mx-1 overflow-hidden">
+                      <div 
+                        className={`${getLevelColor(userLevel)} h-1.5 rounded-full`} 
+                        style={{ width: `${xpProgress.progressPercent}%` }}
+                      ></div>
+                    </div>
+                    <span className="text-xs text-gray-600">{xpProgress.progressPercent}%</span>
+                  </div>
+
+                  {/* Streak Display */}
+                  <div className={`w-fit flex items-center  ${isStreakMaintained ? 'hover:bg-gray-200' : 'hover:bg-orange-400'} ${isStreakMaintained ? 'bg-gray-100' : 'bg-orange-200'} transition-colors rounded-full px-2 py-0.5`}>
+                    <span className="text-xs text-gray-600 font-medium flex items-center">
+                      🔥 {streak}
+                      {isStreakMaintained && streak > 0 && (
+                        <RiTimeLine className="inline-block w-3 h-3 ml-0.5 text-gray-500" />
+                      )}
+                    </span>
                   </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-xs text-gray-600">{xpProgress.xpInCurrentLevel}/{xpProgress.xpRequiredForNextLevel} XP</span>
-                </div>
               </div>
-              
-              {/* Streak Display - Desktop only - Always visible */}
-              <div className="hidden md:flex items-center bg-orange-100 hover:bg-orange-200 transition-colors rounded-full px-3 py-1">
-                <span className="font-bold text-orange-800">
-                  🔥 {streak} day{streak !== 1 ? 's' : ''}
-                  {isStreakMaintained && streak > 0 && (
-                    <span className="ml-1 text-orange-600" title="Streak maintained from yesterday">
-                      <RiTimeLine className="inline-block w-4 h-4" />
-                    </span>
-                  )}
-                </span>
-              </div>
-              
+
+              <span className="hidden md:inline">{user.display_name}</span>
               <div className="flex items-center relative justify-end">
                 <Link href="/user">
                   <div className="relative h-8 w-8">
@@ -860,7 +983,7 @@ const Header = () => {
                 {showMobileMenu && (
                   <div 
                     ref={mobileMenuRef}
-                    className="absolute top-10 right-[-10px] bg-white shadow-lg rounded-lg p-2 w-48 z-50 md:hidden border border-black"
+                    className="absolute top-10 right-[-10px] bg-white shadow-lg rounded-lg p-2 w-48 z-50 md:hidden border border-black backdrop-blur-md"
                   >
                     <div className="py-1">
                       {/* XP Level in mobile menu */}
@@ -898,9 +1021,48 @@ const Header = () => {
                         }}
                         className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
                       >
-                        <RiSearchLine className="w-5 h-5" />
-                        <span className="ml-2">Search</span>
+                        <RiSearchLine className="w-4 h-4 mr-3" />
+                        Search
                       </button>
+                      
+                      {/* Daily Tasks Progress in mobile menu */}
+                      <Link
+                        href="/tasks"
+                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                        onClick={() => setShowMobileMenu(false)}
+                      >
+                        <RiTaskLine className="w-4 h-4 mr-3 text-green-600" />
+                        <span className="ml-1">Tasks</span>
+                        <div className="ml-auto flex items-center">
+                          <div className="w-10 bg-gray-200 rounded-full h-2 overflow-hidden mr-1">
+                            <div 
+                              className="bg-green-500 h-2 rounded-full" 
+                              style={{ width: `${dailyTasksProgress}%` }}
+                            ></div>
+                          </div>
+                          <span className="text-xs text-gray-600">{dailyClaimedTasks ? dailyClaimedTasks.length : 0}/{dailyTaskCount}</span>
+                        </div>
+                      </Link>
+                      
+                      {/* Tasks Streak in mobile menu */}
+                      <Link
+                        href="/tasks"
+                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                        onClick={() => setShowMobileMenu(false)}
+                      >
+                        <FaTasks className="w-4 h-4 mr-3 text-purple-600" />
+                        <span>Tasks Streak</span>
+                        <div className="ml-auto flex items-center text-purple-700">
+                          <span className="font-medium">
+                            {tasksStreak}
+                            {isTaskStreakMaintained && tasksStreak > 0 && (
+                              <span className="ml-1 text-purple-500" title="Streak maintained from yesterday">
+                                <RiTimeLine className="inline-block w-3 h-3" />
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </Link>
                       
                       <button
                         onClick={() => {
@@ -945,6 +1107,23 @@ const Header = () => {
                         <FiUsers className="w-5 h-5" />
                         <span className="ml-2">Friends</span>
                       </Link>
+
+                      {/* Add Shared Items option to mobile menu after Friends */}
+                      <button
+                        onClick={() => {
+                          openSharedItemsModal();
+                          setShowMobileMenu(false);
+                        }}
+                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                      >
+                        <FiShare2 className="w-4 h-4 mr-3 text-purple-600" />
+                        <span>Shared Items</span>
+                        {sharingUsers.length > 0 && (
+                          <span className="ml-auto bg-purple-100 text-purple-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                            {sharingUsers.length}
+                          </span>
+                        )}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -1000,24 +1179,41 @@ const Header = () => {
                         </div>
                       </div>
                     </div>
-                  <Link href="/achievements">
-                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
-                      <RiAwardLine className="w-5 h-5 text-yellow-500" />
-                      <p className="text-sm">Achievements</p>
-                    </div>
-                  </Link>                    
-                  <Link href="/tasks">
-                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
-                      <RiTaskLine className="w-5 h-5 text-blue-500" />
-                      <p className="text-sm">Tasks</p>
-                    </div>
-                  </Link>
-                  <Link href="/friends">
-                    <div className="p-3 border-b border-gray-200 flex items-center gap-2">
-                      <RiUserLine className="w-5 h-5 text-green-500" />
-                      <p className="text-sm">Friends</p>
-                    </div>
-                  </Link>
+
+                    {/* Shared Items Section */}
+                    <button 
+                      onClick={openSharedItemsModal}
+                      className="w-full"
+                    >
+                      <div className="p-3 border-b border-gray-200 flex items-center gap-2 hover:bg-gray-50 transition-colors">
+                        <FiShare2 className="w-5 h-5 text-purple-500" />
+                        <p className="text-sm">Shared Items</p>
+                        {sharingUsers.length > 0 && (
+                          <span className="ml-auto bg-purple-100 text-purple-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                            {sharingUsers.length}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    <Link href="/achievements">
+                      <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                        <RiAwardLine className="w-5 h-5 text-yellow-500" />
+                        <p className="text-sm">Achievements</p>
+                      </div>
+                    </Link>                    
+                    <Link href="/tasks">
+                      <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                        <RiTaskLine className="w-5 h-5 text-blue-500" />
+                        <p className="text-sm">Tasks</p>
+                      </div>
+                    </Link>
+                    <Link href="/friends">
+                      <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                        <RiUserLine className="w-5 h-5 text-green-500" />
+                        <p className="text-sm">Friends</p>
+                      </div>
+                    </Link>
 
                   </div>
                 )}
@@ -1318,6 +1514,15 @@ const Header = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* Shared Items Modal */}
+      {showSharedItemsModal && user && (
+        <SharedItemsMenu 
+          users={sharingUsers}
+          currentUserId={user.id}
+          onClose={closeSharedItemsModal}
+        />
       )}
     </>
   );

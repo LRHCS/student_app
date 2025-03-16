@@ -35,8 +35,8 @@ export const DarkModeProvider = ({ children }) => {
         if (isDarkMode) {
           darkreader.enable({
             brightness: 100,
-            contrast: 90,
-            sepia: 10,
+            contrast: 100,
+            sepia: 5,
           });
         } else {
           darkreader.disable();

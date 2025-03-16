@@ -45,6 +45,13 @@ const DailyTasks = () => {
       xp: 20
     },
     {
+      id: 'create_practice_question',
+      name: 'Create a Practice Question',
+      description: 'Create a practice question for any of your lessons',
+      icon: <FaBrain className="text-yellow-500" />,
+      xp: 20
+    },
+    {
       id: 'finish_assignment',
       name: 'Finish an Assignment',
       description: 'Complete an assignment by changing its status',
@@ -85,6 +92,15 @@ const DailyTasks = () => {
     try {
       // Get today's date in ISO format (YYYY-MM-DD)
       const today = new Date().toISOString().split('T')[0];
+      console.log(`Checking daily tasks for date: ${today}`);
+      
+      // Verify user information
+      if (!user || !user.id) {
+        console.error('Missing user information - user:', user);
+        setLoading(false);
+        return;
+      }
+      console.log(`Checking daily tasks for user: ${user.id}`);
       
       // First fetch user profile data (needed for several checks)
       const { data: profile, error: profileError } = await fetchUserProfile(user.id);
@@ -106,12 +122,14 @@ const DailyTasks = () => {
       }
       
       const dailyClaimedTasks = (claimedData?.daily_claimed_tasks || {})[today] || [];
+      console.log('Previously claimed tasks for today:', dailyClaimedTasks);
       
       // Initialize task completion tracking
       const completedTasks = [];
       const taskCompletionStatus = {
         create_note: false,
         create_summary: false,
+        create_practice_question: false,
         finish_assignment: false,
         use_flashcards: false,
         use_practice_questions: false,
@@ -127,7 +145,9 @@ const DailyTasks = () => {
       // 2. If learning tasks not completed, check the lessons and exams tables
       if (!taskCompletionStatus.use_flashcards || 
           !taskCompletionStatus.use_practice_questions || 
-          !taskCompletionStatus.create_summary) {
+          !taskCompletionStatus.create_summary ||
+          !taskCompletionStatus.create_practice_question) {
+        console.log('Some tasks not yet marked as completed, checking lessons and exams');
         await checkLessonsAndExams(user.id, today, taskCompletionStatus);
       }
       
@@ -141,6 +161,12 @@ const DailyTasks = () => {
           taskCompletionStatus[taskId] = true;
         }
       }
+      
+      // Log the final task completion status for debugging
+      console.log('Final task completion status:', { ...taskCompletionStatus });
+      
+      // Special log for create_practice_question task, which is our focus
+      console.log(`create_practice_question task status: ${taskCompletionStatus.create_practice_question ? 'COMPLETED' : 'NOT COMPLETED'}`);
       
       // Build the final tasks array with completion status
       for (const [taskId, isCompleted] of Object.entries(taskCompletionStatus)) {
@@ -258,6 +284,15 @@ const DailyTasks = () => {
       const needToCheckFlashcards = !taskStatus.use_flashcards;
       const needToCheckPracticeQuestions = !taskStatus.use_practice_questions;
       const needToCheckSummary = !taskStatus.create_summary;
+      const needToCheckPracticeQuestionsCreation = !taskStatus.create_practice_question;
+      
+      console.log('Checking learning activities with status:', {
+        needToCheckFlashcards,
+        needToCheckPracticeQuestions,
+        needToCheckSummary,
+        needToCheckPracticeQuestionsCreation,
+        userId
+      });
       
       // 1. Check exams if needed
       if (needToCheckFlashcards || needToCheckPracticeQuestions) {
@@ -265,7 +300,9 @@ const DailyTasks = () => {
       }
       
       // 2. Check lessons if still needed
-      if (needToCheckFlashcards || needToCheckPracticeQuestions || needToCheckSummary) {
+      if (needToCheckFlashcards || needToCheckPracticeQuestions || 
+          needToCheckSummary || needToCheckPracticeQuestionsCreation) {
+        console.log(`Calling checkLessons with userId: ${userId}`);
         await checkLessons(userId, today, taskStatus);
       }
     } catch (error) {
@@ -356,10 +393,12 @@ const DailyTasks = () => {
   // Helper function to check lessons for flashcards, practice questions, and summaries
   const checkLessons = async (userId, today, taskStatus) => {
     try {
+      console.log('Checking lessons for practice questions creation (create_practice_question task)');
       // Skip if all tasks are already completed
       if (taskStatus.use_flashcards && 
           taskStatus.use_practice_questions && 
-          taskStatus.create_summary) {
+          taskStatus.create_summary &&
+          taskStatus.create_practice_question) {
         return;
       }
       
@@ -374,6 +413,11 @@ const DailyTasks = () => {
         selectFields.push('summary', 'last_summary_update');
       }
       
+      if (!taskStatus.create_practice_question) {
+        selectFields.push('last_practice_questions_update');
+        console.log('Adding last_practice_questions_update to query fields');
+      }
+      
       const { data: lessonsData, error: lessonsError } = await supabase
         .from('lessons')
         .select(selectFields.join(', ') + ', updated_at')
@@ -382,10 +426,75 @@ const DailyTasks = () => {
         .lt('updated_at', `${today}T23:59:59`);
         
       if (lessonsError || !lessonsData || lessonsData.length === 0) {
+        // If no lessons were found with updated_at today, try to find lessons with last_summary_update today
+        if (!taskStatus.create_summary) {
+          const { data: summaryLessons, error: summaryError } = await supabase
+            .from('lessons')
+            .select('summary, last_summary_update')
+            .eq('uid', userId)
+            .gte('last_summary_update', `${today}T00:00:00`)
+            .lt('last_summary_update', `${today}T23:59:59`);
+            
+          if (!summaryError && summaryLessons && summaryLessons.length > 0) {
+            // Check if any of these lessons have a non-empty summary
+            taskStatus.create_summary = summaryLessons.some(lesson => 
+              lesson.summary && lesson.summary.trim() !== ''
+            );
+            
+            if (taskStatus.create_summary) {
+              console.log('Found summary created today based on last_summary_update field');
+            }
+          }
+        }
+        
+        // Also try to find lessons with last_practice_questions_update today
+        if (!taskStatus.create_practice_question) {
+          const { data: practiceQuestionLessons, error: practiceQuestionError } = await supabase
+            .from('lessons')
+            .select('last_practice_questions_update')
+            .eq('uid', userId)
+            .gte('last_practice_questions_update', `${today}T00:00:00`)
+            .lt('last_practice_questions_update', `${today}T23:59:59`);
+            
+          if (!practiceQuestionError && practiceQuestionLessons && practiceQuestionLessons.length > 0) {
+            taskStatus.create_practice_question = true;
+            console.log('Found practice question created today based on last_practice_questions_update field in additional check');
+          }
+        }
+        
+        // If both checks were performed and at least one was successful, return
+        if ((taskStatus.create_summary && !taskStatus.create_practice_question) || 
+            (!taskStatus.create_summary && taskStatus.create_practice_question) ||
+            (taskStatus.create_summary && taskStatus.create_practice_question)) {
+          return;
+        }
+        
         return;
       }
       
       for (const lesson of lessonsData) {
+        // Check for practice questions created today by looking at last_practice_questions_update field
+        if (!taskStatus.create_practice_question && lesson.last_practice_questions_update) {
+          console.log(`Found lesson with last_practice_questions_update: ${lesson.last_practice_questions_update}`);
+          try {
+            const lastUpdateDate = new Date(lesson.last_practice_questions_update);
+            const todayDate = new Date(today);
+            
+            const isSameDay = lastUpdateDate.getFullYear() === todayDate.getFullYear() &&
+                lastUpdateDate.getMonth() === todayDate.getMonth() &&
+                lastUpdateDate.getDate() === todayDate.getDate();
+                
+            console.log(`Comparing dates - lastUpdateDate: ${lastUpdateDate.toISOString()}, todayDate: ${todayDate.toISOString()}, isSameDay: ${isSameDay}`);
+            
+            if (isSameDay) {
+              taskStatus.create_practice_question = true;
+              console.log('Found practice question created today based on last_practice_questions_update field from initial query');
+            }
+          } catch (e) {
+            console.error('Error parsing last_practice_questions_update date:', e);
+          }
+        }
+        
         // If we find any lesson with questions that have lastRated today,
         // mark both flashcards and practice questions as used
         const hasFlashcardQuestions = lesson.flashcards?.questions?.some(q => 
@@ -468,13 +577,86 @@ const DailyTasks = () => {
           
           // Check if summary was updated today
           if (lesson.last_summary_update) {
-            return lesson.last_summary_update.startsWith(today);
+            // First check if it exactly starts with today's date
+            if (lesson.last_summary_update.startsWith(today)) {
+              return true;
+            }
+            
+            // If not, try to parse the date and compare just the date parts to handle timezone differences
+            try {
+              const lastSummaryDate = new Date(lesson.last_summary_update);
+              const todayDate = new Date(today);
+              
+              return lastSummaryDate.getFullYear() === todayDate.getFullYear() &&
+                     lastSummaryDate.getMonth() === todayDate.getMonth() &&
+                     lastSummaryDate.getDate() === todayDate.getDate();
+            } catch (e) {
+              console.error('Error parsing date:', e);
+              return false;
+            }
           }
           
           // If no last_summary_update field but the lesson was updated today,
           // assume the summary was also updated
           return true;
         });
+      }
+      
+      // If we still haven't found a summary created today, check for lessons with last_summary_update today
+      if (!taskStatus.create_summary) {
+        // Query again focusing on last_summary_update
+        const { data: summaryLessons, error: summaryError } = await supabase
+          .from('lessons')
+          .select('summary, last_summary_update')
+          .eq('uid', userId)
+          .not('last_summary_update', 'is', null);
+          
+        if (!summaryError && summaryLessons && summaryLessons.length > 0) {
+          taskStatus.create_summary = summaryLessons.some(lesson => {
+            if (!lesson.summary || lesson.summary.trim() === '' || !lesson.last_summary_update) {
+              return false;
+            }
+            
+            try {
+              const lastSummaryDate = new Date(lesson.last_summary_update);
+              const todayDate = new Date(today);
+              
+              return lastSummaryDate.getFullYear() === todayDate.getFullYear() &&
+                     lastSummaryDate.getMonth() === todayDate.getMonth() &&
+                     lastSummaryDate.getDate() === todayDate.getDate();
+            } catch (e) {
+              console.error('Error parsing date:', e);
+              return false;
+            }
+          });
+          
+          if (taskStatus.create_summary) {
+            console.log('Found summary created today in additional check');
+          }
+        }
+      }
+      
+      // Check for practice questions created today
+      if (!taskStatus.create_practice_question) {
+        console.log('Attempting additional query for last_practice_questions_update');
+        // Query again focusing on last_practice_questions_update
+        const { data: practiceQuestionLessons, error: practiceQuestionError } = await supabase
+          .from('lessons')
+          .select('last_practice_questions_update')
+          .eq('uid', userId)
+          .gte('last_practice_questions_update', `${today}T00:00:00`)
+          .lt('last_practice_questions_update', `${today}T23:59:59`);
+          
+        if (practiceQuestionError) {
+          console.error('Error querying for last_practice_questions_update:', practiceQuestionError);
+        }
+        
+        console.log(`Found ${practiceQuestionLessons?.length || 0} lessons with last_practice_questions_update in today's range`);
+          
+        if (!practiceQuestionError && practiceQuestionLessons && practiceQuestionLessons.length > 0) {
+          taskStatus.create_practice_question = true;
+          console.log('Found practice question created today based on last_practice_questions_update field in additional check');
+        }
       }
     } catch (error) {
       console.error('Error in checkLessons:', error);
@@ -488,19 +670,27 @@ const DailyTasks = () => {
       
       // Safely access pomodoro_sessions with fallbacks
       const pomodoroSessions = profile.pomodoro_sessions || {};
-      const todaysSessions = pomodoroSessions[today] || { count: 0, totalMinutes: 0 };
+      const todaysSessions = pomodoroSessions[today] || { count: 0, minutes: 0 };
       
-      // Calculate total minutes if not already available
-      let totalMinutes = todaysSessions.totalMinutes || 0;
+      // Calculate total minutes using the available data structure
+      // First try to use the minutes field directly if available
+      let totalMinutes = todaysSessions.minutes || todaysSessions.totalMinutes || 0;
       
-      // If totalMinutes is not available but we have sessions data, calculate it
-      if (totalMinutes === 0 && todaysSessions.sessions) {
-        totalMinutes = todaysSessions.sessions.reduce((total, session) => {
-          return total + (session.duration || 0);
+      // If totalMinutes is still 0 but we have periods data, calculate from periods
+      if (totalMinutes === 0 && todaysSessions.periods && Array.isArray(todaysSessions.periods)) {
+        totalMinutes = todaysSessions.periods.reduce((total, period) => {
+          return total + (period.minutes || 0);
         }, 0);
       }
       
-      // Log Pomodoro session data for debugging
+      // If we still have 0 and have old sessions format, try that as fallback
+      if (totalMinutes === 0 && todaysSessions.sessions) {
+        totalMinutes = todaysSessions.sessions.reduce((total, session) => {
+          return total + (session.duration || session.minutes || 0);
+        }, 0);
+      }
+      
+      // Log Pomodoro data for debugging
       console.log('Pomodoro data for today:', {
         pomodoroSessions,
         todaysSessions,

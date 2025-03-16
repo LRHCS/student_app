@@ -28,6 +28,53 @@ function getItemStyles(initialOffset, currentOffset) {
 const KanbanCardPreview = ({ task }) => {
   const examUrl = task.type === "exam" ? `/exam/${task.id}` : "#";
   const dueDate = task.date ? new Date(task.date) : null;
+  
+  // Calculate days until due date
+  const getDueDateText = () => {
+    if (!dueDate) return "";
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const dueDay = new Date(dueDate);
+    dueDay.setHours(0, 0, 0, 0);
+    
+    const diffTime = dueDay - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) {
+      return "Overdue";
+    } else if (diffDays === 0) {
+      return "Due today";
+    } else if (diffDays === 1) {
+      return "Due tomorrow";
+    } else {
+      return `Due in ${diffDays} days`;
+    }
+  };
+
+  // Get the appropriate color for the due date text
+  const getDueDateColor = () => {
+    if (!dueDate) return "text-gray-500";
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const dueDay = new Date(dueDate);
+    dueDay.setHours(0, 0, 0, 0);
+    
+    const diffTime = dueDay - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) {
+      return "text-red-600 font-medium";
+    } else if (diffDays <= 2) {
+      return "text-amber-600 font-medium";
+    } else {
+      return "text-green-600";
+    }
+  };
+  
   return (
     <div className="bg-white p-4 rounded shadow mb-2">
       <div className="flex justify-between items-start">
@@ -45,8 +92,8 @@ const KanbanCardPreview = ({ task }) => {
             </div>
           )}
           {dueDate && (
-            <div className="text-xs md:text-sm text-gray-500">
-              Due: {dueDate.toLocaleDateString()}
+            <div className={`text-xs md:text-sm mt-1 ${getDueDateColor()}`}>
+              {getDueDateText()}
             </div>
           )}
           {(task.topic_name || task.course_name) && (

@@ -311,6 +311,7 @@ export default function ExamClient({ initialData }) {
     const [showShareDialog, setShowShareDialog] = useState(false);
     const [isSharing, setIsSharing] = useState(false);
     const [shareUserIds, setShareUserIds] = useState('');
+    const [flashcardCount, setFlashcardCount] = useState(initialData.exam.flashcards?.questions?.length || 0);
 
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
@@ -355,6 +356,38 @@ export default function ExamClient({ initialData }) {
         getCurrentUser();
         fetchTopicData();
     }, [exam.id, topicId]);
+
+    // Add a useEffect specifically for loading and updating the flashcard count correctly
+    useEffect(() => {
+        const fetchFlashcardData = async () => {
+            try {
+                if (exam && exam.id) {
+                    const { data, error } = await supabase
+                        .from("exams")
+                        .select("flashcards")
+                        .eq("id", exam.id)
+                        .single();
+                    
+                    if (error) throw error;
+                    
+                    if (data && data.flashcards && data.flashcards.questions) {
+                        // Update the exam flashcards data
+                        setExam(prev => ({
+                            ...prev,
+                            flashcards: data.flashcards
+                        }));
+                        
+                        // Update the flashcard count
+                        setFlashcardCount(data.flashcards.questions.length);
+                    }
+                }
+            } catch (err) {
+                console.error("Error fetching flashcard data:", err);
+            }
+        };
+        
+        fetchFlashcardData();
+    }, [exam.id]);
 
     // Group lessons by topic
     const lessonsByTopic = useMemo(() => {
@@ -558,16 +591,7 @@ export default function ExamClient({ initialData }) {
                 <ProfileLink />
                 <div className="mb-6">
                     <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-2xl font-bold mb-2">
-                                {exam.title}
-                                {exam.flashcards?.questions?.length > 0 && (
-                                    <span className="ml-2 text-sm bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
-                                        {exam.flashcards.questions.length} flashcards
-                                    </span>
-                                )}
-                            </h1>
-                        </div>
+                        <h1 className="text-2xl font-bold">{exam.title}</h1>
                         <button
                             onClick={handleShareClick}
                             className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
@@ -628,18 +652,36 @@ export default function ExamClient({ initialData }) {
                     </div>
                     {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
                         <div className="text-gray-700">
-                            Topic: <Link 
-                                href={`/course/${encodeURIComponent((exam.topic?.course?.title || exam.topics?.[0]?.course?.title || ''))}/topic/${encodeURIComponent(exam.topic?.title || exam.topics?.[0]?.title || '')}`}
-                                className="text-blue-600 hover:underline"
-                            >
-                                {exam.topic?.title || exam.topics?.[0]?.title}
-                            </Link>
+                            <p>Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
+                            {exam.topics && exam.topics.length > 0 ? (
+                                <div className="inline">
+                                    {exam.topics.map((topic, index) => (
+                                        <p key={topic.id}>
+                                            <span className="mx-1">•</span>
+                                            <Link 
+                                                href={`/course/${encodeURIComponent(topic.course?.title || '')}/topic/${encodeURIComponent(topic.title || '')}`}
+                                                className="text-blue-600 hover:underline"
+                                            >
+                                                {topic.title}
+                                            </Link>
+
+                                        </ p>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Link 
+                                    href={`/course/${encodeURIComponent(exam.topic?.course?.title || '')}/topic/${encodeURIComponent(exam.topic?.title || '')}`}
+                                    className="text-blue-600 hover:underline"
+                                >
+                                    {exam.topic?.title}
+                                </Link>
+                            )}
                         </div>
                     )}
                 </div>
 
                 {/* Study Materials Section (combines Flashcards and Practice Questions) */}
-                <StudyMaterialsSection topicId={topicId} examId={exam?.id} />
+                <StudyMaterialsSection topicId={topicId} examId={exam?.id} flashcardCount={flashcardCount}/>
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
                 <div className="flex flex-col md:flex-row md:space-x-4">

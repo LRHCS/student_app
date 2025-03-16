@@ -20,7 +20,7 @@ const statuses = [
     { id: 2, title: "Finished" },
 ];
 
-const KanbanBoard = ({ data, mode = "tasks", onDeleteTask, onAddTask }) => {
+const KanbanBoard = ({ data, mode = "tasks", onDeleteTask, onAddTask, onTaskMoved }) => {
     const [currentUser, setCurrentUser] = useState(null);
     const [tasks, setTasks] = useState([]);
 
@@ -122,13 +122,25 @@ const KanbanBoard = ({ data, mode = "tasks", onDeleteTask, onAddTask }) => {
             table = "lessons";
         }
 
-        await supabase.from(table).update({ status: newStatus }).match({ id: task.id });
+        // Update both status and updated_at fields
+        await supabase.from(table).update({ 
+            status: newStatus, 
+            updated_at: new Date().toISOString() 
+        }).match({ id: task.id });
 
+        const updatedTask = { ...task, status: newStatus, updated_at: new Date().toISOString() };
+        
+        // Update local tasks state
         setTasks((prevTasks) =>
             prevTasks.map((t) =>
-                t.id === task.id ? { ...t, status: newStatus } : t
+                t.id === task.id ? updatedTask : t
             )
         );
+        
+        // Call the callback if provided
+        if (onTaskMoved && typeof onTaskMoved === 'function') {
+            onTaskMoved(updatedTask);
+        }
     };
 
     const addNewTask = async (type, status) => {

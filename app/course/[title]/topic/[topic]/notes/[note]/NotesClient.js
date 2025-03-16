@@ -1,6 +1,5 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
-import Link from "next/link";
 import { v4 as uuidv4 } from 'uuid';
 import dynamic from 'next/dynamic';
 import { supabase } from "../../../../../../utils/supabase/client";
@@ -32,9 +31,10 @@ import {
     MdOutlineFileUpload,
     MdMoreVert,
     MdContentCopy,
-    MdFullscreen,
-    MdFullscreenExit
+    MdOutlineLibraryBooks,
+
 } from 'react-icons/md';
+import Link from 'next/link';
 import BlockRenderer from './BlockRenderer';
 import DrawingLayer from './components/DrawingLayer';
 import { isValidImageUrl } from '../../../../../../utils/imageUtils';
@@ -51,6 +51,7 @@ import { useCollaboration } from '../../../../../../contexts/CollaborationContex
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { toast } from 'react-hot-toast';
+import NoteHeader from './components/NoteHeader';
 
 // Add this import for custom resizer styles
 import './resizer.css';
@@ -60,6 +61,7 @@ const CodeMirror = dynamic(
     () => import('@uiw/react-codemirror').then(mod => mod.default),
     { ssr: false }
 );
+
 
 const BLOCK_TYPES = {
     TEXT: 'text',       
@@ -76,7 +78,8 @@ const BLOCK_TYPES = {
     DIVIDER: 'divider',
     TOGGLE: 'toggle',
     EMBED: 'embed',
-    MATH: 'math'
+    MATH: 'math',
+    LESSON_LINK: 'lesson-link'
 };
 
 const BLOCK_OPTIONS = [
@@ -96,9 +99,11 @@ const BLOCK_OPTIONS = [
     { type: 'image', icon: MdImage, label: 'Image' },
     { type: 'embed', icon: MdVideoLibrary, label: 'Embed' },
     { type: 'math', icon: MdFunctions, label: 'Math' },
+    { type: 'lesson-link', icon: MdOutlineLibraryBooks, label: 'Lesson Link' },
 ];
 
 export default function NotesClient({ initialData }) {
+    
     const [blocks, setBlocks] = useState(() => {
         // Ensure content is properly parsed if it's a string
         if (typeof initialData.content === 'string') {
@@ -111,6 +116,12 @@ export default function NotesClient({ initialData }) {
         }
         return initialData.content;
     });
+    
+    // Debug log for initialData
+    useEffect(() => {
+        console.log('NotesClient initialData:', initialData);
+    }, []); // Empty dependency array ensures this runs only once on mount
+    
     const [showBlockMenu, setShowBlockMenu] = useState(false);
     const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
     const [title, setTitle] = useState(initialData.title);
@@ -317,6 +328,84 @@ export default function NotesClient({ initialData }) {
             }
         } catch (err) {
             console.error("Error saving note:", err);
+        }
+    };
+
+    const fetchLessons = async () => {
+        try {
+            // Extract the course title from the URL path instead of router.query
+            const pathname = window.location.pathname;
+            const pathSegments = pathname.split('/');
+            // The URL format is /course/[title]/topic/[topic]/notes/[note]
+            // So the course title is at index 2
+            let courseTitle = pathSegments[2];
+            
+            if (!courseTitle) {
+                console.error("Cannot fetch lessons: courseTitle is missing");
+                return [];
+            }
+            
+            // Decode the course title correctly
+            courseTitle = decodeURIComponent(courseTitle);
+            console.log("Fetching lessons for course:", courseTitle);
+
+            // Fetch the course ID first using ILIKE for case-insensitive matching
+            const { data: courseData, error: courseError } = await supabase
+                .from("courses")
+                .select("id")
+                .ilike("title", courseTitle)
+                .single();
+
+            if (courseError || !courseData) {
+                console.error("Error fetching course:", courseError);
+                
+                // Try a more flexible search if exact match fails
+                const { data: flexCourseData, error: flexError } = await supabase
+                    .from("courses")
+                    .select("id, title")
+                    .limit(5);
+                
+                if (!flexError && flexCourseData?.length > 0) {
+                    console.log("Available courses:", flexCourseData.map(c => c.title));
+                }
+                
+                return [];
+            }
+
+            // Now fetch all topics and lessons for this course
+            const { data: topicsData, error: topicsError } = await supabase
+                .from("topics")
+                .select(`
+                    id, 
+                    title,
+                    lessons (
+                        id,
+                        title,
+                        topic_id
+                    )
+                `)
+                .eq("course_id", courseData.id);
+
+            if (topicsError) {
+                console.error("Error fetching topics:", topicsError);
+                return [];
+            }
+
+            // Flatten the structure to get all lessons with their topic info
+            const allLessons = topicsData.flatMap(topic => 
+                topic.lessons.map(lesson => ({
+                    id: lesson.id,
+                    title: lesson.title,
+                    topicId: topic.id,
+                    topicTitle: topic.title
+                }))
+            );
+
+            console.log(`Found ${allLessons.length} lessons for course: ${courseTitle}`);
+            return allLessons;
+        } catch (error) {
+            console.error("Error in fetchLessons:", error);
+            return [];
         }
     };
 
@@ -1668,7 +1757,7 @@ export default function NotesClient({ initialData }) {
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
                 <div className="flex items-center justify-between p-4 border-b border-gray-300">
                     <div>
-                        <Link href={`/course/${initialData.courseTitle}/topic/${initialData.topicTitle}`} className="hover:underline flex gap-2 items-center">
+                        <Link href={`/course/${encodeURIComponent(initialData.courseTitle || '')}/topic/${encodeURIComponent(initialData.topicTitle || '')}`} className="hover:underline flex gap-2 items-center cursor-pointer">
                             <FaArrowLeftLong className="text-xl" /> Back
                         </Link>
                     </div>
@@ -1758,21 +1847,16 @@ export default function NotesClient({ initialData }) {
                     style={!isSmallScreen && !maximizedPanel ? { width: `${notePanelWidth}%` } : 
                            maximizedPanel === 'notes' ? { width: '100%' } : undefined}
                 >
-                    {/* Add maximize/restore button for notes panel */}
-                    {!isSmallScreen && (
-                        <div className="absolute top-4 right-4 z-50">
-                            <button
-                                onClick={() => toggleMaximizePanel(maximizedPanel === 'notes' ? null : 'notes')}
-                                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
-                                title={maximizedPanel === 'notes' ? 'Restore panel (Alt+N)' : 'Maximize notes (Alt+N)'}
-                            >
-                                {maximizedPanel === 'notes' ? 
-                                    <MdFullscreenExit className="text-xl" /> : 
-                                    <MdFullscreen className="text-xl" />
-                                }
-                            </button>
-                        </div>
-                    )}
+
+
+                    {/* Add NoteHeader component here */}
+                    <NoteHeader 
+                        lessonId={initialData.lessonId} 
+                        title={title} 
+                        canEdit={canEdit}
+                        topicTitle={initialData.topicTitle || initialData.topic}
+                        courseTitle={initialData.courseTitle || initialData.course}
+                    />
 
                     <div className="note-content-container flex-1 overflow-y-auto" id="note-content-container">
                         {/* Drawing Layer */}
@@ -1867,6 +1951,8 @@ export default function NotesClient({ initialData }) {
                                                     isNoteLoaded={isNoteLoaded}
                                                     onMoveBlock={handleMoveBlock}
                                                     canEdit={canEdit}
+                                                    fetchLessons={fetchLessons}
+                                                    currentLessonId={initialData.lessonId}
                                                 />
                                             </div>
                                         ))}
@@ -1939,21 +2025,7 @@ export default function NotesClient({ initialData }) {
                     style={!isSmallScreen && !maximizedPanel ? { width: `${100 - notePanelWidth}%` } : 
                            maximizedPanel === 'mindmap' ? { width: '100%' } : undefined}
                 >
-                    {/* Add maximize/restore button for mindmap panel */}
-                    {!isSmallScreen && (
-                        <div className="absolute top-4 left-4 z-50">
-                            <button
-                                onClick={() => toggleMaximizePanel(maximizedPanel === 'mindmap' ? null : 'mindmap')}
-                                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
-                                title={maximizedPanel === 'mindmap' ? 'Restore panel (Alt+M)' : 'Maximize mindmap (Alt+M)'}
-                            >
-                                {maximizedPanel === 'mindmap' ? 
-                                    <MdFullscreenExit className="text-xl" /> : 
-                                    <MdFullscreen className="text-xl" />
-                                }
-                            </button>
-                        </div>
-                    )}
+
                     
                     <div className="h-full">
                         <MindMap 

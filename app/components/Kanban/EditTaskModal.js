@@ -31,7 +31,8 @@ const EditTaskModal = ({ isOpen, onClose, task, onUpdate }) => {
         const updates = {
             title,
             date,
-            topic_id: selectedTopic || null
+            topic_id: selectedTopic || null,
+            updated_at: new Date().toISOString()
         };
 
         let response;

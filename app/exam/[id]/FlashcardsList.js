@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "../../utils/supabase/client";
-import { MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
+import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdSort } from "react-icons/md";
 import Link from "next/link";
 
 export default function FlashcardsList({ topicId, alwaysExpanded = false, onCountUpdate = null }) {
@@ -13,6 +13,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
     const [dueCardsCount, setDueCardsCount] = useState(0);
     const [error, setError] = useState(null);
     const [examIds, setExamIds] = useState([]);
+    const [sortBy, setSortBy] = useState('default');
 
     useEffect(() => {
         if (topicId) {
@@ -73,7 +74,8 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
                     allFlashcards.push(...exam.flashcards.questions.map(q => ({
                         ...q,
                         examTitle: exam.title,
-                        examId: exam.id
+                        examId: exam.id,
+                        nextReview: q.nextReview ? new Date(q.nextReview) : new Date()
                     })));
                 }
             });
@@ -98,6 +100,96 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
         } finally {
             setLoading(false);
         }
+    };
+
+    // Function to format date in a readable way with days
+    const formatDate = (date) => {
+        if (!date) return { text: 'Not scheduled', color: 'bg-gray-100' };
+        
+        const now = new Date();
+        const reviewDate = new Date(date);
+        
+        // If date is invalid
+        if (isNaN(reviewDate.getTime())) return { text: 'Invalid date', color: 'bg-gray-100' };
+        
+        // Calculate difference in days
+        const diffTime = reviewDate - now;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        // If review is overdue
+        if (diffDays < 0) {
+            const overdueDays = Math.abs(diffDays);
+            return { 
+                text: `Overdue by ${overdueDays} day${overdueDays !== 1 ? 's' : ''}`, 
+                color: 'bg-red-100'
+            };
+        }
+        
+        // If review is today
+        if (diffDays === 0) {
+            return { 
+                text: `Today at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-green-100'
+            };
+        }
+        
+        // If review is tomorrow
+        if (diffDays === 1) {
+            return { 
+                text: `Tomorrow at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a week
+        if (diffDays <= 7) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a month
+        if (diffDays <= 30) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-indigo-50' 
+            };
+        }
+        
+        // Otherwise show in months
+        const months = Math.floor(diffDays / 30);
+        return { 
+            text: `In ${months} month${months !== 1 ? 's' : ''}`, 
+            color: 'bg-purple-50' 
+        };
+    };
+    
+    // Function to sort the flashcards
+    const getSortedFlashcards = () => {
+        if (sortBy === 'default' || flashcards.length === 0) {
+            return flashcards;
+        }
+        
+        const sorted = [...flashcards];
+        
+        if (sortBy === 'reviewTime') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateA - dateB;
+            });
+        }
+        
+        if (sortBy === 'reviewTimeDesc') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateB - dateA;
+            });
+        }
+        
+        return flashcards;
     };
 
     return (
@@ -175,41 +267,74 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
                             {error}
                         </div>
                     ) : flashcards.length > 0 ? (
-                        flashcards.map((card) => (
-                            <div key={card.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
-                                {card.examTitle && (
-                                    <div className="text-xs sm:text-sm text-gray-500 mb-2">
-                                        From: {card.examTitle}
-                                    </div>
-                                )}
-                                <div className="font-medium mb-2 text-sm sm:text-base">{card.question}</div>
-                                <div 
-                                    className="cursor-pointer text-gray-600 hover:text-gray-900"
-                                    onClick={() => setExpandedAnswers(prev => ({ 
-                                        ...prev, 
-                                        [card.id]: !prev[card.id] 
-                                    }))}
-                                >
-                                    <div className="flex items-center gap-1">
-                                        {expandedAnswers[card.id] ? 
-                                            <MdKeyboardArrowDown size={16} /> : 
-                                            <MdKeyboardArrowUp size={16} />
-                                        }
-                                        <span className="text-sm">Answer</span>
-                                    </div>
-                                    {expandedAnswers[card.id] && (
-                                        <p className="mt-2 pl-3 sm:pl-5 text-sm sm:text-base text-gray-700 whitespace-pre-wrap">
-                                            {card.answer}
-                                        </p>
-                                    )}
+                        <>
+                            {/* Sorting options */}
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="flex items-center gap-2">
+                                    <label htmlFor="sort-select" className="text-sm text-gray-600">Sort by:</label>
+                                    <select 
+                                        id="sort-select"
+                                        className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-blue-500 focus:border-blue-500"
+                                        value={sortBy}
+                                        onChange={(e) => setSortBy(e.target.value)}
+                                    >
+                                        <option value="default">Default</option>
+                                        <option value="reviewTime">Next review (ascending)</option>
+                                        <option value="reviewTimeDesc">Next review (descending)</option>
+                                    </select>
                                 </div>
-                                {card.rating && (
-                                    <div className="mt-2 text-xs text-gray-500">
-                                        Status: {card.rating}
-                                    </div>
-                                )}
                             </div>
-                        ))
+                        
+                            {/* Flashcards list */}
+                            {getSortedFlashcards().map((card) => (
+                                <div key={card.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
+                                    {card.examTitle && (
+                                        <div className="text-xs sm:text-sm text-gray-500 mb-2">
+                                            From: {card.examTitle}
+                                        </div>
+                                    )}
+                                    <div className="font-medium mb-2 text-sm sm:text-base">{card.question}</div>
+                                    <div 
+                                        className="cursor-pointer text-gray-600 hover:text-gray-900"
+                                        onClick={() => setExpandedAnswers(prev => ({ 
+                                            ...prev, 
+                                            [card.id]: !prev[card.id] 
+                                        }))}
+                                    >
+                                        <div className="flex items-center gap-1">
+                                            {expandedAnswers[card.id] ? 
+                                                <MdKeyboardArrowDown size={16} /> : 
+                                                <MdKeyboardArrowUp size={16} />
+                                            }
+                                            <span className="text-sm">Answer</span>
+                                        </div>
+                                        {expandedAnswers[card.id] && (
+                                            <p className="mt-2 pl-3 sm:pl-5 text-sm sm:text-base text-gray-700 whitespace-pre-wrap">
+                                                {card.answer}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                                        {card.rating && (
+                                            <div>Status: {card.rating}</div>
+                                        )}
+                                        {card.nextReview && (
+                                            <div className="flex items-center">
+                                                <span>Next review:</span>
+                                                {(() => {
+                                                    const { text, color } = formatDate(card.nextReview);
+                                                    return (
+                                                        <span className={`ml-1 px-2 py-0.5 rounded-full ${color} ${text.includes('Overdue') ? 'text-red-700 font-medium' : ''}`}>
+                                                            {text}
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </>
                     ) : !topicId ? (
                         <div className="text-gray-500 text-center py-4">
                             No topic selected. Please select a topic to view flashcards.

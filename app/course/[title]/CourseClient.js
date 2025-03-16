@@ -67,6 +67,7 @@ export default function CourseClient({ initialData }) {
     const [expandedTopics, setExpandedTopics] = useState({});
     const [currentExam, setCurrentExam] = useState(null);
     const [selectedTopicForExam, setSelectedTopicForExam] = useState("");
+    const [editExamTitle, setEditExamTitle] = useState("");
 
     // Add a useEffect to check user authentication
     useEffect(() => {
@@ -222,6 +223,8 @@ export default function CourseClient({ initialData }) {
             await deleteTopic();
         } else if (modalMode === "addExam") {
             await addExam();
+        } else if (modalMode === "editExam") {
+            await editExam();
         } else if (modalMode === "addAssignment") {
             await addAssignment();
         } else if (modalMode === "addNote") {
@@ -724,6 +727,29 @@ export default function CourseClient({ initialData }) {
         }
     };
 
+    // Add this new function for editing exam
+    const editExam = async () => {
+        if (!editExamTitle || !currentExam) return;
+        
+        const { error } = await supabase
+            .from("exams")
+            .update({ title: editExamTitle })
+            .eq("id", currentExam.id);
+
+        if (error) {
+            console.error("Error updating exam title:", error);
+            toast.error('Failed to update exam. Please try again.');
+            return;
+        }
+
+        setExams(
+            exams.map((exam) =>
+                exam.id === currentExam.id ? { ...exam, title: editExamTitle } : exam
+            )
+        );
+        toast.success('Exam updated successfully!');
+    };
+
     // Add loading state to UI
     if (isLoading) {
         return (
@@ -843,7 +869,19 @@ export default function CourseClient({ initialData }) {
                                                 </button>
                                             </div>
                                         </div>
-                                        <div className="flex items-center">
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                onClick={() => {
+                                                    setCurrentExam(exam);
+                                                    setEditExamTitle(exam.title);
+                                                    setModalMode("editExam");
+                                                    setIsModalOpen(true);
+                                                }}
+                                                className="text-gray-600 hover:text-gray-800 p-1.5 rounded-md hover:bg-gray-50 transition-colors duration-200"
+                                                aria-label="Edit exam"
+                                            >
+                                                <MdEdit className="w-4 h-4" />
+                                            </button>
                                             <button
                                                 onClick={() => deleteExam(exam.id)}
                                                 className="text-red-600 hover:text-red-800 p-1.5 rounded-md hover:bg-red-50 transition-colors duration-200"
@@ -1008,9 +1046,11 @@ export default function CourseClient({ initialData }) {
                                         ? "Delete Topic"
                                         : modalMode === "addExam"
                                             ? "Add New Exam"
-                                            : modalMode === "addNote"
-                                                ? "Add New Note"
-                                                : "Add New Assignment"}
+                                            : modalMode === "editExam"
+                                                ? "Edit Exam"
+                                                : modalMode === "addNote"
+                                                    ? "Add New Note"
+                                                    : "Add New Assignment"}
                         </h2>
                         <form onSubmit={handleSubmit}>
                             {modalMode === "addExam" && (
@@ -1058,6 +1098,18 @@ export default function CourseClient({ initialData }) {
                                             ))}
                                         </div>
                                     </div>
+                                </>
+                            )}
+                            {modalMode === "editExam" && (
+                                <>
+                                    <input
+                                        type="text"
+                                        value={editExamTitle}
+                                        onChange={(e) => setEditExamTitle(e.target.value)}
+                                        className="w-full p-2 border rounded mb-4"
+                                        placeholder="Exam title"
+                                        required
+                                    />
                                 </>
                             )}
                             {(modalMode === "add" || modalMode === "edit") && (
@@ -1164,7 +1216,7 @@ export default function CourseClient({ initialData }) {
                                     }`}
                                 >
                                     {modalMode === "add" ? "Add" : 
-                                     modalMode === "edit" ? "Save" : 
+                                     modalMode === "edit" || modalMode === "editExam" ? "Save" : 
                                      modalMode === "delete" ? "Delete" :
                                      "Add"}
                                 </button>

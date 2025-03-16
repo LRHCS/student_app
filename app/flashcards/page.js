@@ -9,7 +9,7 @@ import { trackFlashcardAchievements } from "../utils/achievementTracker";
 import { useAchievement } from "../components/AchievementService";
 import { updateFlashcardUsage, updatePracticeQuestionUsage } from "../utils/trackFlashcardUsage";
 import { useUser } from "../contexts/UserContext";
-
+import { useRouter } from "next/navigation";
 // Add new utility functions for spaced repetition
 const calculateNextReview = (rating, lastInterval = 0, learningSettings) => {
   if (rating === "Easy") {
@@ -105,7 +105,17 @@ const adjustConfidence = (currentLevel, isCorrect) => {
   }
   return CONFIDENCE_LEVELS[Math.max(currentIndex - 1, 0)];
 };
- 
+
+// Add this debouncing utility function near the top with other utility functions
+const debounce = (func, wait) => {
+  let timeout;
+  return function(...args) {
+    const context = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(context, args), wait);
+  };
+};
+
 // Separate the main content into a new component
 function FlashcardContent() {
   const [flashcards, setFlashcards] = useState([]);
@@ -147,11 +157,14 @@ function FlashcardContent() {
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
   const { refreshAchievements } = useAchievement();
+  const [isSharedUser, setIsSharedUser] = useState(false);
+  const [showSharedUserModal, setShowSharedUserModal] = useState(false);
 
   const topic_id = searchParams.get("topic_id");
   const exam_id = searchParams.get("exam_id");
   const exam_ids = searchParams.get("exam_ids");
 
+  const router = useRouter();
   // Function to shuffle the flashcards
   const shuffleFlashcards = useCallback(() => {
     setIsTransitioning(true);
@@ -249,6 +262,18 @@ function FlashcardContent() {
       setIsTransitioning(false);
     }
   }, [flashcards.length, showAnswer]);
+
+  useEffect(() => {
+    if (user) {
+      // Check if the user is a shared user
+      setIsSharedUser(user.is_shared_user || false);
+      
+      // If mode is learning and the user is a shared user, show modal
+      if (mode === "learning" && (user.is_shared_user || false)) {
+        setShowSharedUserModal(true);
+      }
+    }
+  }, [user, mode]);
 
   useEffect(() => {
     fetchFlashcards();
@@ -515,171 +540,195 @@ function FlashcardContent() {
     );
   };
 
+  // Add a state to track if a rating update is in progress
+  const [isRatingInProgress, setIsRatingInProgress] = useState(false);
+
+  // Replace the handleRating function with this optimized version
   const handleRating = async (rating) => {
+    if (isRatingInProgress) return; // Prevent multiple rapid clicks
+    
+    setIsRatingInProgress(true);
     const currentCard = mode === "learning" ? dueCards[currentIndex] : flashcards[currentIndex];
     const timestamp = new Date().toISOString();
     
     // Calculate next review time based on rating
     const { nextReview, interval } = calculateNextReview(rating, currentCard.interval, learningSettings);
     
-    try {
-      // If card is from an exam
-      if (currentCard.examId) {
-        const { data: examData, error: fetchError } = await supabase
-          .from('exams')
-          .select('flashcards')
-          .eq('id', currentCard.examId)
-          .single();
-
-        if (fetchError) throw fetchError;
-
-        const updatedQuestions = examData.flashcards.questions.map((q) => {
-          if (q.question === currentCard.question && q.answer === currentCard.answer) {
-            return {
-              ...q,
-              rating: rating,
-              lastRated: timestamp,
-              nextReview: nextReview.toISOString(),
-              interval: interval
-            };
-          }
-          return q;
-        });
-
-        // Update the exam with the updated flashcards and timestamp
-        await supabase
-          .from('exams')
-          .update({
-            flashcards: {
-              ...examData.flashcards,
-              questions: updatedQuestions
-            },
-            updated_at: timestamp
-          })
-          .eq('id', currentCard.examId);
-
-        // Update local state
-        setUserRatings(prev => ({
-          ...prev,
-          [`${currentCard.examId}_${currentCard.question}`]: rating
-        }));
-        
-        // Track flashcard usage
-        if (user && user.id) {
-          await updateFlashcardUsage(user.id, currentCard.examId, 'exam');
-        }
-      } 
-      // If card is from a lesson
-      else if (currentCard.lessonId) {
-        const { data: lessonData, error: fetchError } = await supabase
-          .from('lessons')
-          .select('practice_question')
-          .eq('id', currentCard.lessonId)
-          .single();
-
-        if (fetchError) throw fetchError;
-
-        const updatedQuestions = lessonData.practice_question.questions.map((q) => {
-          if (q.question === currentCard.question && q.answer === currentCard.answer) {
-            return {
-              ...q,
-              rating: rating,
-              lastRated: timestamp,
-              nextReview: nextReview.toISOString(),
-              interval: interval
-            };
-          }
-          return q;
-        });
-
-        // Update the lesson with the updated practice questions and timestamp
-        await supabase
-          .from('lessons')
-          .update({
-            practice_question: {
-              ...lessonData.practice_question,
-              questions: updatedQuestions
-            },
-            updated_at: timestamp
-          })
-          .eq('id', currentCard.lessonId);
-
-        // Update local state
-        setUserRatings(prev => ({
-          ...prev,
-          [`${currentCard.lessonId}_${currentCard.question}`]: rating
-        }));
-        
-        // Determine if this is a practice question or flashcard
-        const isPracticeQuestion = currentCard.type === 'practice' || 
-                                  currentCard.type === 'quiz' || 
-                                  currentCard.options || 
-                                  currentCard.explanation;
-        
-        // Track the appropriate usage
-        if (user && user.id) {
-          if (isPracticeQuestion) {
-            await updatePracticeQuestionUsage(user.id, currentCard.lessonId, 'lesson');
-          } else {
-            await updateFlashcardUsage(user.id, currentCard.lessonId, 'lesson');
-          }
-        }
-      }
+    // Immediately update local state for better responsiveness
+    // Update UI immediately for responsive feedback
+    if (mode === 'learning') {
+      // First update the UI - this happens immediately
+      setShowAnswer(false);
+      setShowRatingButtons(false);
       
-      // Track achievement progress after rating a card
-      if (user) {
-        // Get today's flashcard stats
-        const correctAnswers = normalModeStats.correct || 0;
-        const totalCards = correctAnswers + normalModeStats.incorrect || 0;
-        
-        // Calculate previous success rate (from before this session)
-        let previousSuccessRate = 0;
-        if (currentCard.lastRated) {
-          // If the card was rated before, use the previous rating to estimate success rate
-          previousSuccessRate = currentCard.rating === 'Easy' ? 100 : 
-                               currentCard.rating === 'Normal' ? 75 : 
-                               currentCard.rating === 'Difficult' ? 50 : 0;
-        }
-        
-        // Track flashcard achievements using the appropriate ID (lesson or exam)
-        await trackFlashcardAchievements(
-          user.id,
-          correctAnswers,
-          totalCards,
-          previousSuccessRate,
-          currentCard.lessonId || currentCard.examId
+      // Update the due cards optimistically
+      setDueCards(prev => {
+        const newCards = prev.filter(card => 
+          !(card.question === currentCard.question && card.answer === currentCard.answer)
         );
         
-        // Refresh achievements after tracking
-        await refreshAchievements();
-      }
-      
-      if (mode === 'learning') {
-        // Set transitioning flag to prevent auto-flip
-        setIsTransitioning(true);
+        // Reset currentIndex if needed
+        if (currentIndex >= newCards.length) {
+          setCurrentIndex(0);
+        }
         
-        // Reset to show the front of the card
+        return newCards;
+      });
+    } else {
+      // Normal mode UI update
+      setUserRatings(prev => ({
+        ...prev,
+        [`${currentCard.lessonId || currentCard.examId}_${currentCard.question}`]: rating
+      }));
+      
+      setFlashcards(prev => prev.map((card, idx) => {
+        if (idx === currentIndex) {
+          return {
+            ...card,
+            rating: rating,
+            lastRated: timestamp,
+            nextReview: nextReview.toISOString(),
+            interval: interval
+          };
+        }
+        return card;
+      }));
+      
+      // For normal mode, prepare to move to next card
+      setTimeout(() => {
         setShowAnswer(false);
         setShowRatingButtons(false);
+        handleNext();
+      }, 300);
+    }
+    
+    try {
+      // Background database update - no need to block UI
+      const updatePromise = (async () => {
+        // If card is from an exam
+        if (currentCard.examId) {
+          const { data: examData, error: fetchError } = await supabase
+            .from('exams')
+            .select('flashcards')
+            .eq('id', currentCard.examId)
+            .single();
+
+          if (fetchError) throw fetchError;
+
+          const updatedQuestions = examData.flashcards.questions.map((q) => {
+            if (q.question === currentCard.question && q.answer === currentCard.answer) {
+              return {
+                ...q,
+                rating: rating,
+                lastRated: timestamp,
+                nextReview: nextReview.toISOString(),
+                interval: interval
+              };
+            }
+            return q;
+          });
+
+          // Update the exam with the updated flashcards and timestamp
+          await supabase
+            .from('exams')
+            .update({
+              flashcards: {
+                ...examData.flashcards,
+                questions: updatedQuestions
+              },
+              updated_at: timestamp
+            })
+            .eq('id', currentCard.examId);
+
+          // Track flashcard usage in background
+          if (user && user.id) {
+            updateFlashcardUsage(user.id, currentCard.examId, 'exam').catch(console.error);
+          }
+        } 
+        // If card is from a lesson
+        else if (currentCard.lessonId) {
+          const { data: lessonData, error: fetchError } = await supabase
+            .from('lessons')
+            .select('practice_question')
+            .eq('id', currentCard.lessonId)
+            .single();
+
+          if (fetchError) throw fetchError;
+
+          const updatedQuestions = lessonData.practice_question.questions.map((q) => {
+            if (q.question === currentCard.question && q.answer === currentCard.answer) {
+              return {
+                ...q,
+                rating: rating,
+                lastRated: timestamp,
+                nextReview: nextReview.toISOString(),
+                interval: interval
+              };
+            }
+            return q;
+          });
+
+          // Update the lesson with the updated practice questions and timestamp
+          await supabase
+            .from('lessons')
+            .update({
+              practice_question: {
+                ...lessonData.practice_question,
+                questions: updatedQuestions
+              },
+              updated_at: timestamp,
+              last_practice_questions_update: timestamp
+            })
+            .eq('id', currentCard.lessonId);
+          
+          // Determine if this is a practice question or flashcard
+          const isPracticeQuestion = currentCard.type === 'practice' || 
+                                    currentCard.type === 'quiz' || 
+                                    currentCard.options || 
+                                    currentCard.explanation;
+          
+          // Track the appropriate usage in background
+          if (user && user.id) {
+            if (isPracticeQuestion) {
+              updatePracticeQuestionUsage(user.id, currentCard.lessonId, 'lesson').catch(console.error);
+            } else {
+              updateFlashcardUsage(user.id, currentCard.lessonId, 'lesson').catch(console.error);
+            }
+          }
+        }
         
-        // Remove current card from due cards
-        setDueCards(prev => {
-          const newCards = prev.filter(card => 
-            !(card.question === currentCard.question && card.answer === currentCard.answer)
-          );
-          // Reset currentIndex if needed
-          if (currentIndex >= newCards.length) {
-            setCurrentIndex(0);
+        // Track achievement progress after rating a card
+        if (user) {
+          // Get today's flashcard stats
+          const correctAnswers = normalModeStats.correct || 0;
+          const totalCards = correctAnswers + normalModeStats.incorrect || 0;
+          
+          // Calculate previous success rate (from before this session)
+          let previousSuccessRate = 0;
+          if (currentCard.lastRated) {
+            // If the card was rated before, use the previous rating to estimate success rate
+            previousSuccessRate = currentCard.rating === 'Easy' ? 100 : 
+                                currentCard.rating === 'Normal' ? 75 : 
+                                currentCard.rating === 'Difficult' ? 50 : 0;
           }
           
-          // Clear transitioning flag after state updates are complete
-          setTimeout(() => {
-            setIsTransitioning(false);
-          }, 50);
-          
-          return newCards;
-        });
-
+          // Track flashcard achievements using the appropriate ID (lesson or exam)
+          try {
+            await trackFlashcardAchievements(
+              user.id,
+              correctAnswers,
+              totalCards,
+              previousSuccessRate,
+              currentCard.lessonId || currentCard.examId
+            );
+            
+            // Refresh achievements after tracking - do this without awaiting
+            refreshAchievements();
+          } catch (achievementError) {
+            console.error("Error tracking achievements:", achievementError);
+          }
+        }
+        
         // Update the flashcards array to reflect the new review time
         setFlashcards(prev => prev.map(card => {
           if (card.question === currentCard.question && card.answer === currentCard.answer) {
@@ -692,30 +741,21 @@ function FlashcardContent() {
           }
           return card;
         }));
-      } else {
-        // Set the rating in the UI for normal mode
-        setFlashcards(prev => prev.map((card, idx) => {
-          if (idx === currentIndex) {
-            return {
-              ...card,
-              rating: rating,
-              lastRated: timestamp,
-              nextReview: nextReview.toISOString(),
-              interval: interval
-            };
-          }
-          return card;
-        }));
-        
-        // Go to the next card after rating
+      })();
+      
+      // Don't await this promise - let it run in the background
+      updatePromise.catch(err => {
+        console.error("Error updating card rating in background:", err);
+      }).finally(() => {
+        // We're setting this false regardless of success/failure of the background update
+        // This ensures the UI remains responsive
         setTimeout(() => {
-          setShowAnswer(false);
-          setShowRatingButtons(false);
-          handleNext();
-        }, 300);
-      }
+          setIsRatingInProgress(false);
+        }, 100); // Small delay to prevent rapid clicking
+      });
     } catch (err) {
-      console.error("Error updating card rating:", err);
+      console.error("Error starting rating update:", err);
+      setIsRatingInProgress(false);
     }
   };
 
@@ -837,6 +877,153 @@ function FlashcardContent() {
     handleNext();
   };
 
+  // Create an optimized version of the rendering logic for learning mode
+  const renderLearningMode = () => {
+    return (
+      <div className="flex items-center justify-center min-h-screen w-full">
+        <div className="w-full max-w-2xl">
+          {dueCards.length === 0 ? (
+            <div className="text-white text-center">
+              <h2 className="text-2xl font-bold mb-4">All caught up!</h2>
+              <p>No cards due for review.</p>
+            </div>
+          ) : (
+            <>
+              {/* Progress Bar for Learning Mode */}
+              <div className="mb-6 px-4">
+                {renderProgressBar()}
+                <div className="text-gray-400 text-sm text-center mt-2">
+                  {dueCards.length - currentIndex} of {dueCards.length} cards remaining
+                </div>
+              </div>
+              
+              {/* Shuffle Button */}
+              <div className="mb-4 flex justify-center">
+                <button 
+                  onClick={shuffleFlashcards}
+                  className={`flex items-center gap-2 ${isShuffled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white px-4 py-2 rounded-lg transition-all duration-300`}
+                  disabled={isRatingInProgress}
+                >
+                  <FaShuffle size={16} />
+                  {isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
+                </button>
+              </div>
+              
+              {currentIndex < dueCards.length && (() => {
+                const card = dueCards[currentIndex];
+                return (
+                  <div className="mb-6 flex justify-center items-center">
+                    <div
+                      className={`relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700 ${isRatingInProgress ? 'opacity-70' : 'opacity-100'}`}
+                      style={{ 
+                        transformStyle: "preserve-3d",
+                        transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
+                      }}
+                    >
+                      {/* Front Side (Question) */}
+                      <div
+                        className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                        style={{ 
+                          backfaceVisibility: "hidden",
+                          WebkitBackfaceVisibility: "hidden"
+                        }}
+                        onClick={(e) => {
+                          if (isRatingInProgress) return;
+                          e.stopPropagation();
+                          setShowAnswer(true);
+                          setShowRatingButtons(true);
+                        }}
+                      >
+                        <span className="text-2xl font-semibold p-4">
+                          {card.question}
+                        </span>
+                      </div>
+                      {/* Back Side (Answer) */}
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
+                        style={{ 
+                          backfaceVisibility: "hidden",
+                          WebkitBackfaceVisibility: "hidden",
+                          transform: "rotateY(180deg)"
+                        }}
+                      >
+                        <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
+                          {card.answer}
+                        </span>
+                        <div 
+                          className="text-gray-400 text-sm mb-2 cursor-pointer hover:text-blue-500" 
+                          onClick={(e) => {
+                            if (isRatingInProgress) return;
+                            e.stopPropagation();
+                            setShowAnswer(false);
+                          }}
+                        >
+                          ← Back to question
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* Rating buttons - disable during rating process */}
+              <div className="flex flex-wrap justify-center gap-3 mb-6">
+                {['Difficult', 'Normal', 'Easy'].map((rating) => (
+                  <button
+                    key={rating}
+                    onClick={() => handleRating(rating)}
+                    disabled={isRatingInProgress}
+                    className={`${getRatingColor(rating)} text-white px-4 py-2 rounded-lg ${isRatingInProgress ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110'}`}
+                  >
+                    {rating}
+                  </button>
+                ))}
+              </div>
+              {/* Always show current confidence level */}
+              {currentIndex < dueCards.length && (() => {
+                const card = dueCards[currentIndex];
+                const cardKey = `${card.lessonId}_${card.question}`;
+                return (
+                  <div className="mt-2 text-sm text-gray-400 text-center">
+                    Confidence Level: {userRatings[cardKey] || "Not rated"}
+                  </div>
+                );
+              })()}
+              <div className="text-center text-gray-400 mt-2">
+                {dueCards.length} cards left to review
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // Modal for shared users trying to access learning mode
+  const SharedUserModal = () => {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+          <h2 className="text-xl font-semibold mb-4 text-gray-800">Feature Not Available</h2>
+          <p className="mb-4 text-gray-600">
+            The Learning Mode is not available for shared accounts. This feature requires a personal account to track your progress.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              onClick={() => {
+                setShowSharedUserModal(false);
+                router.push('/flashcards?mode=normal' + (exam_id ? `&exam_id=${exam_id}` : '') + (topic_id ? `&topic_id=${topic_id}` : '') + (exam_ids ? `&exam_ids=${exam_ids}` : ''));
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+            >
+              Go to Normal Mode
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Update the renderContent function to use the optimized learning mode
   const renderContent = () => {
     switch (mode) {
       case "normal":
@@ -945,119 +1132,28 @@ function FlashcardContent() {
         );
 
       case "learning":
-        return (
-          <div className="flex items-center justify-center min-h-screen w-full">
-            <div className="w-full max-w-2xl">
-              {dueCards.length === 0 ? (
-                <div className="text-white text-center">
-                  <h2 className="text-2xl font-bold mb-4">All caught up!</h2>
-                  <p>No cards due for review.</p>
-                </div>
-              ) : (
-                <>
-                  {/* Progress Bar for Learning Mode */}
-                  <div className="mb-6 px-4">
-                    {renderProgressBar()}
-                    <div className="text-gray-400 text-sm text-center mt-2">
-                      {dueCards.length - currentIndex} of {dueCards.length} cards remaining
-                    </div>
-                  </div>
-                  
-                  {/* Shuffle Button */}
-                  <div className="mb-4 flex justify-center">
-                    <button 
-                      onClick={shuffleFlashcards}
-                      className={`flex items-center gap-2 ${isShuffled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white px-4 py-2 rounded-lg transition-all duration-300`}
-                    >
-                      <FaShuffle size={16} />
-                      {isShuffled ? 'Cards Shuffled' : 'Shuffle Cards'}
-                    </button>
-                  </div>
-                  
-                  {currentIndex < dueCards.length && (() => {
-                    const card = dueCards[currentIndex];
-                    return (
-                      <div className="mb-6 flex justify-center items-center">
-                        <div
-                          className="relative w-11/12 sm:w-[30vw] h-[40vh] sm:h-[50vh] cursor-pointer transition-transform duration-700"
-                          style={{ 
-                            transformStyle: "preserve-3d",
-                            transform: showAnswer ? "rotateY(180deg)" : "rotateY(0deg)"
-                          }}
-                        >
-                          {/* Front Side (Question) */}
-                          <div
-                            className="absolute inset-0 flex items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
-                            style={{ 
-                              backfaceVisibility: "hidden",
-                              WebkitBackfaceVisibility: "hidden"
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowAnswer(true);
-                              setShowRatingButtons(true);
-                            }}
-                          >
-                            <span className="text-2xl font-semibold p-4">
-                              {card.question}
-                            </span>
-                          </div>
-                          {/* Back Side (Answer) */}
-                          <div
-                            className="absolute inset-0 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl p-6 border border-gray-300"
-                            style={{ 
-                              backfaceVisibility: "hidden",
-                              WebkitBackfaceVisibility: "hidden",
-                              transform: "rotateY(180deg)"
-                            }}
-                          >
-                            <span className="text-2xl font-semibold p-4 flex-grow flex items-center text-center">
-                              {card.answer}
-                            </span>
-                            <div 
-                              className="text-gray-400 text-sm mb-2 cursor-pointer hover:text-blue-500" 
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowAnswer(false);
-                              }}
-                            >
-                              ← Back to question
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  {/* Always show Rating buttons */}
-                  <div className="flex flex-wrap justify-center gap-3 mb-6">
-                    {['Difficult', 'Normal', 'Easy'].map((rating) => (
-                      <button
-                        key={rating}
-                        onClick={() => handleRating(rating)}
-                        className={`${getRatingColor(rating)} text-white px-4 py-2 rounded-lg`}
-                      >
-                        {rating}
-                      </button>
-                    ))}
-                  </div>
-                  {/* Always show current confidence level */}
-                  {currentIndex < dueCards.length && (() => {
-                    const card = dueCards[currentIndex];
-                    const cardKey = `${card.lessonId}_${card.question}`;
-                    return (
-                      <div className="mt-2 text-sm text-gray-400 text-center">
-                        Confidence Level: {userRatings[cardKey] || "Not rated"}
-                      </div>
-                    );
-                  })()}
-                  <div className="text-center text-gray-400 mt-2">
-                    {dueCards.length} cards left to review
-                  </div>
-                </>
-              )}
+        // For shared users, display restricted message
+        if (isSharedUser) {
+          return (
+            <div className="flex items-center justify-center min-h-screen w-full">
+              <div className="w-full max-w-2xl text-center p-6 bg-white rounded-lg shadow-md">
+                <h2 className="text-2xl font-bold mb-4 text-gray-800">Learning Mode Restricted</h2>
+                <p className="text-gray-600 mb-6">
+                  The Learning Mode is not available for shared accounts. This feature requires a personal account to track your progress.
+                </p>
+                <button
+                  onClick={() => router.push('/flashcards?mode=normal' + (exam_id ? `&exam_id=${exam_id}` : '') + (topic_id ? `&topic_id=${topic_id}` : '') + (exam_ids ? `&exam_ids=${exam_ids}` : ''))}
+                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Go to Normal Mode
+                </button>
+              </div>
             </div>
-          </div>
-        );
+          );
+        }
+        
+        // Otherwise, render the learning mode as usual
+        return renderLearningMode();
 
       case "test":
         return (
@@ -1179,24 +1275,18 @@ function FlashcardContent() {
     <div className="flex flex-col min-h-screen bg-gray-50 p-4">
       {/* Breadcrumb / Back Navigation */}
       <div className="mb-4">
-        {exam_id ? (
-          <Link 
-            href={`/exam/${exam_id}`}
-            className="flex items-center text-blue-600 hover:text-blue-800 mb-2"
+          <a 
+            onClick={() => router.back()}
+            className="flex items-center text-blue-600 hover:text-blue-800 mb-2 cursor-pointer"
           >
             <FaArrowLeftLong className="mr-2" />
-            Back to Exam
-          </Link>
-        ) : (
-          <Link 
-            href="/dashboard"
-            className="flex items-center text-blue-600 hover:text-blue-800 mb-2"
-          >
-            <FaArrowLeftLong className="mr-2" />
-            Back to Dashboard
-          </Link>
-        )}
+            Back
+          </a>
+
       </div>
+      
+      {/* Show modal for shared users */}
+      {showSharedUserModal && <SharedUserModal />}
       
       {/* Rest of the UI */}
       <div className="w-full max-w-4xl mx-auto bg-white rounded-xl overflow-hidden">

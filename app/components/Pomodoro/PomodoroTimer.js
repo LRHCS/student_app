@@ -219,6 +219,8 @@ const PomodoroTimer = ({
             setPreviousStreak(streak);
             setStreak(currentStreak);
         }
+        
+        return currentStreak;
     };
 
     const adjustTime = (type, amount) => {
@@ -427,8 +429,8 @@ const PomodoroTimer = ({
                     });
                     
                     // Show streak celebration ONLY after the first session of the day
-                    calculateStreak();
-                    console.log("Showing streak celebration with streak:", streak);
+                    const currentStreak = calculateStreak();
+                    console.log("Showing streak celebration with streak:", currentStreak);
                     setShowCelebration(true);
                 } else {
                     console.log("Awarding XP for additional study session");

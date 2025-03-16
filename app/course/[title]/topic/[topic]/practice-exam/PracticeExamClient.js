@@ -21,6 +21,7 @@ import {
   FaLanguage,
   FaPuzzlePiece
 } from "react-icons/fa";
+import { FaArrowLeft } from "react-icons/fa";
 
 export default function PracticeExamClient({ initialData }) {
   const router = useRouter();
@@ -360,6 +361,68 @@ export default function PracticeExamClient({ initialData }) {
     setShowAnswers(false);
   };
 
+  // Function to update the practice exam count
+  const updatePracticeExamCount = async () => {
+    try {
+      // First, find an exam record associated with this topic
+      const { data: existingExams, error: fetchError } = await supabase
+        .from('exams')
+        .select('id, practice_exam_count')
+        .eq('uid', (await supabase.auth.getUser()).data.user.id)
+        .eq('topic_id', initialData.topicId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      
+      if (fetchError) {
+        console.error('Error fetching exam record:', fetchError);
+        return;
+      }
+      
+      if (existingExams && existingExams.length > 0) {
+        // Update the existing exam record
+        const examId = existingExams[0].id;
+        const currentCount = existingExams[0].practice_exam_count || 0;
+        
+        const { error: updateError } = await supabase
+          .from('exams')
+          .update({ 
+            practice_exam_count: currentCount + 1,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', examId);
+          
+        if (updateError) {
+          console.error('Error updating practice exam count:', updateError);
+          return;
+        }
+        
+        toast.success('Practice exam completed and saved!');
+      } else {
+        // Create a new exam record for this topic
+        const { error: createError } = await supabase
+          .from('exams')
+          .insert({
+            uid: (await supabase.auth.getUser()).data.user.id,
+            topic_id: initialData.topicId,
+            title: `Practice Exam - ${initialData.topicTitle}`,
+            practice_exam_count: 1,
+            status: 'completed',
+            date: new Date().toISOString().split('T')[0]
+          });
+          
+        if (createError) {
+          console.error('Error creating practice exam record:', createError);
+          return;
+        }
+        
+        toast.success('Practice exam completed and saved!');
+      }
+    } catch (error) {
+      console.error('Error updating practice exam count:', error);
+      toast.error('Failed to save practice exam results');
+    }
+  };
+
   // Render the intro screen
   if (currentStep === "intro") {
     // Generate proper description based on selected category
@@ -394,15 +457,10 @@ export default function PracticeExamClient({ initialData }) {
     return (
       <div className="container mx-auto px-4 py-8 max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
-          <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
-            Dashboard
-          </Link>
-          <span className="mx-2">/</span>
-          <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}/topic/${encodeURIComponent(initialData.topicTitle)}`} className="hover:underline">
-            {initialData.topicTitle}
-          </Link>
-          <span className="mx-2">/</span>
-          <span className="font-semibold">Practice Exam</span>
+          <a onClick={() => router.back()} className="hover:underline flex gap-2 items-center cursor-pointer">
+            <FaArrowLeft className="mr-2" />
+            Back
+          </a>
         </div>
 
         <div className="bg-white rounded-lg shadow-lg p-8 border border-gray-200">
@@ -602,20 +660,28 @@ export default function PracticeExamClient({ initialData }) {
         <div className="bg-white rounded-lg shadow-lg p-6 sm:p-8 border border-gray-200">
           <div className="flex justify-between items-center mb-6">
             <h1 className="text-2xl sm:text-3xl font-bold">Exam Review</h1>
-            <button
-              onClick={() => setShowAnswers(!showAnswers)}
-              className="flex items-center text-blue-600 hover:text-blue-800"
-            >
-              {showAnswers ? (
-                <>
-                  <FaEyeSlash className="mr-2" /> Hide Answers
-                </>
-              ) : (
-                <>
+            <div className="flex space-x-3">
+              {!showAnswers && (
+                <button
+                  onClick={() => {
+                    setShowAnswers(true);
+                    // Update practice exam count when answers are shown
+                    updatePracticeExamCount();
+                  }}
+                  className="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md flex items-center"
+                >
                   <FaEye className="mr-2" /> Show Answers
-                </>
+                </button>
               )}
-            </button>
+              {showAnswers && (
+                <button
+                  onClick={() => setShowAnswers(false)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md flex items-center"
+                >
+                  <FaEyeSlash className="mr-2" /> Hide Answers
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mb-8">
@@ -1234,15 +1300,10 @@ export default function PracticeExamClient({ initialData }) {
     return (
       <div className="container mx-auto px-4 py-8 max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
-          <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
-            Dashboard
-          </Link>
-          <span className="mx-2">/</span>
-          <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}/topic/${encodeURIComponent(initialData.topicTitle)}`} className="hover:underline">
-            {initialData.topicTitle}
-          </Link>
-          <span className="mx-2">/</span>
-          <span className="font-semibold">Practice Exam</span>
+            <a onClick={() => router.back()} className="hover:underline flex gap-2 items-center cursor-pointer">
+                <FaArrowLeft className="mr-2" />
+                Back
+            </a>
         </div>
 
         <div className="bg-white rounded-lg shadow-lg p-6 sm:p-8 border border-gray-200">

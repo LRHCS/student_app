@@ -1,0 +1,135 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { motion } from 'framer-motion';
+import { MdOutlineAssignment, MdOutlineEvent } from 'react-icons/md';
+import { FaBook, FaArrowRight } from 'react-icons/fa';
+import { FiClock } from 'react-icons/fi';
+
+const StatsWidget = ({ assignments, exams, lessons }) => {
+  const [dueAssignmentsCount, setDueAssignmentsCount] = useState(0);
+  const [upcomingExamsCount, setUpcomingExamsCount] = useState(0);
+  const [weeklyLessonsCount, setWeeklyLessonsCount] = useState(0);
+
+  useEffect(() => {
+    calculateCounts();
+  }, [assignments, exams, lessons]);
+
+  const calculateCounts = () => {
+    // Get the current date
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Calculate due assignments: not completed and due date is today or in the future
+    const dueAssignments = assignments?.filter(assignment => {
+      // Filter out completed assignments
+      if (assignment.status === 2) return false;
+      
+      // Check the due date
+      if (!assignment.date) return true; // Include assignments with no due date
+      
+      const dueDate = new Date(assignment.date);
+      dueDate.setHours(0, 0, 0, 0);
+      return dueDate >= today; // Only include assignments due today or in the future
+    })?.length || 0;
+    
+    setDueAssignmentsCount(dueAssignments);
+
+    // Get Monday of current week
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1));
+    monday.setHours(0, 0, 0, 0);
+    
+    const upcomingExams = exams?.filter(exam => {
+      if (!exam.date) return false;
+      const examDate = new Date(exam.date);
+      examDate.setHours(0, 0, 0, 0);
+      return examDate >= today;
+    })?.length || 0;
+    setUpcomingExamsCount(upcomingExams);
+
+    // Get Sunday of current week
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    sunday.setHours(23, 59, 59, 999);
+    
+    const weeklyLessons = lessons?.filter(lesson => {
+      if (!lesson.created_at) return false;
+      const lessonDate = new Date(lesson.created_at);
+      return lessonDate >= monday && lessonDate <= sunday;
+    })?.length || 0;
+    
+    console.log('Weekly Lessons:', {
+      lessons,
+      weekStart: monday.toISOString(),
+      weekEnd: sunday.toISOString(),
+      count: weeklyLessons
+    });
+    
+    setWeeklyLessonsCount(weeklyLessons);
+  };
+
+  return (
+    <div className="bg-white rounded-xl shadow-md overflow-hidden mt-2">
+      <div className="p-4">
+          <div className="flex gap-4   items-center mb-6">
+          <h2 className="text-xl font-bold text-gray-800">Study Overview</h2>
+            <Link 
+              href="/lsession" 
+              className="hidden md:flex text-blue-600 hover:text-blue-800 items-center gap-2 text-sm font-medium"
+            >
+              Learning Session <FaArrowRight className="ml-1" />
+            </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Due Assignments */}
+          <Link href="/lsession?tab=tasks">
+            <motion.div 
+              whileHover={{ scale: 1.03 }}
+              className="flex flex-col items-center justify-center bg-blue-50 p-4 rounded-lg border border-blue-100 cursor-pointer"
+            >
+              <div className="p-3 rounded-full bg-blue-100 mb-3">
+                <MdOutlineAssignment className="text-2xl text-blue-600" />
+              </div>
+              <div className="text-3xl font-bold text-blue-600 mb-1">{dueAssignmentsCount}</div>
+              <div className="text-sm text-gray-600 text-center">Due Assignments</div>
+            </motion.div>
+          </Link>
+          
+          {/* Upcoming Exams */}
+          <Link href="/lsession?tab=practiceexams">
+            <motion.div
+              whileHover={{ scale: 1.03 }}
+              className="flex flex-col items-center justify-center bg-purple-50 p-4 rounded-lg border border-purple-100 cursor-pointer"
+            >
+              <div className="p-3 rounded-full bg-purple-100 mb-3">
+                <MdOutlineEvent className="text-2xl text-purple-600" />
+              </div>
+              <div className="text-3xl font-bold text-purple-600 mb-1">{upcomingExamsCount}</div>
+              <div className="text-sm text-gray-600 text-center">Upcoming Exams</div>
+            </motion.div>
+          </Link>
+          
+          {/* This Week's Lessons */}
+          <Link href="/course/Physik/topic/Satz%20von%20Steiner/notes/c9f18592-15cb-4145-bf5c-74c13bd51866">
+            <motion.div
+              whileHover={{ scale: 1.03 }}
+              className="flex flex-col items-center justify-center bg-green-50 p-4 rounded-lg border border-green-100 cursor-pointer"
+            >
+              <div className="p-3 rounded-full bg-green-100 mb-3">
+                <FaBook className="text-2xl text-green-600" />
+              </div>
+              <div className="text-3xl font-bold text-green-600 mb-1">{weeklyLessonsCount}</div>
+              <div className="text-sm text-gray-600 text-center">This Week's Lessons</div>
+            </motion.div>
+          </Link>
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+export default StatsWidget; 

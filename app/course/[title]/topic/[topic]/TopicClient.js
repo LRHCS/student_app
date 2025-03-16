@@ -24,10 +24,12 @@ export default function TopicClient({ initialData }) {
     const [studyMaterialsExpanded, setStudyMaterialsExpanded] = useState(true);
     const router = useRouter();
 
-    // Modal type can now be: "edit", "delete", "addLesson", "addAssignment"
+    // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam"
     const [modalType, setModalType] = useState(null);
     const [selectedLesson, setSelectedLesson] = useState(null);
     const [editTitle, setEditTitle] = useState("");
+    const [selectedExam, setSelectedExam] = useState(null);
+    const [editExamTitle, setEditExamTitle] = useState("");
 
     // New states for adding items:
     const [newLessonTitle, setNewLessonTitle] = useState("");
@@ -68,6 +70,7 @@ export default function TopicClient({ initialData }) {
                 title: newLessonTitle, 
                 topic_id: initialData.topic.id,
                 uid: user.id,
+                status: 0, // Default status "Not Started"
             }])
             .select();
 
@@ -187,6 +190,27 @@ export default function TopicClient({ initialData }) {
         } else {
             setAssignments(assignments.filter(a => a.id !== assignmentId));
             toast.success('Assignment deleted successfully!');
+        }
+    };
+
+    const handleEditExamSubmit = async (examId) => {
+        if (!editExamTitle) return;
+
+        const { error } = await supabase
+            .from('exams')
+            .update({ title: editExamTitle })
+            .eq('id', examId);
+
+        if (error) {
+            console.error('Error updating exam title:', error);
+            toast.error('Failed to update exam. Please try again.');
+        } else {
+            setRelatedExams(relatedExams.map(exam => 
+                exam.id === examId ? { ...exam, title: editExamTitle } : exam
+            ));
+            setModalType(null);
+            setSelectedExam(null);
+            toast.success('Exam updated successfully!');
         }
     };
 
@@ -316,6 +340,20 @@ export default function TopicClient({ initialData }) {
                                                 Date: {exam.formattedDate}
                                             </p>
                                         )}
+                                        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-2">
+                                            <button
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    setSelectedExam(exam);
+                                                    setEditExamTitle(exam.title);
+                                                    setModalType("editExam");
+                                                }}
+                                                className="p-2 text-gray-950"
+                                            >
+                                                <MdEdit className="text-sm" />
+                                            </button>
+                                        </div>
                                     </Card>
                                 </Link>
                             ))}
@@ -550,6 +588,36 @@ export default function TopicClient({ initialData }) {
                             </button>
                             <button
                                 onClick={handleAddAssignmentSubmit}
+                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal for Editing Exam */}
+            {modalType === "editExam" && selectedExam && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Edit Exam Name</h2>
+                        <input
+                            type="text"
+                            value={editExamTitle}
+                            onChange={(e) => setEditExamTitle(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                            placeholder="Enter new exam name"
+                        />
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button 
+                                onClick={() => handleEditExamSubmit(selectedExam.id)}
                                 className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                             >
                                 Save

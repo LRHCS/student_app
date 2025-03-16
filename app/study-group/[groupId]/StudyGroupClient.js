@@ -1139,7 +1139,7 @@ export default function StudyGroupClient({
                 `}
                 title={`Level ${calculateLevel(sender.xp)}`}
               >
-                {calculateLevel(sender.xp)}
+                {calculateLevel(sender.xp)-1}
               </div>
             )}
           </div>
@@ -2163,7 +2163,7 @@ export default function StudyGroupClient({
                         `}
                         title={`Level ${calculateLevel(member.xp)}`}
                       >
-                        {calculateLevel(member.xp)}
+                        {calculateLevel(member.xp)-1}
                       </div>
                     </div>
                     <div className="flex-1">

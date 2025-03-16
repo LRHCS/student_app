@@ -7,9 +7,9 @@ import Link from "next/link";
 import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
-import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion, FaEdit, FaBrain, FaPlus } from "react-icons/fa";
 import { IoMdFlashlight } from "react-icons/io";
-import { MdMergeType } from "react-icons/md";
+import { MdMergeType, MdRefresh, MdTimer, MdCheck, MdClose, MdArrowBack, MdHelp, MdPlayArrow, MdInfo, MdFullscreen, MdFullscreenExit, MdGames } from "react-icons/md";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import PracticeQuestionsList from './PracticeQuestionsList';
@@ -17,8 +17,11 @@ import DeleteModal from './DeleteModal';
 
 const ClientLearningSession = ({ initialData }) => {
     const [sessionStarted, setSessionStarted] = useState(false);
-    const [data] = useState(initialData);
-    const [activeTab, setActiveTab] = useState("lessons");
+    const [data, setData] = useState(initialData);
+    const router = useRouter();
+    const searchParams = new URLSearchParams(window.location.search);
+    const initialTab = searchParams.get('tab') || "tasks";
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [todayLessons, setTodayLessons] = useState([]);
     const [flashcardLessons, setFlashcardLessons] = useState([]);
     const [practiceQuestionLessons, setPracticeQuestionLessons] = useState([]);
@@ -38,8 +41,24 @@ const ClientLearningSession = ({ initialData }) => {
     const [itemToDelete, setItemToDelete] = useState(null);
     const timerContext = useTimerContext();
     const isTimerRunning = timerContext?.isActive || false;
-    const router = useRouter();
     const [loadingExamId, setLoadingExamId] = useState(null);
+    const [courses, setCourses] = useState([]);
+    const [topics, setTopics] = useState([]);
+    const [selectedCourse, setSelectedCourse] = useState(null);
+    const [expandedTopics, setExpandedTopics] = useState({});
+    const [lessonsWithPrestudy, setLessonsWithPrestudy] = useState([]);
+    const [prestudyContent, setPrestudyContent] = useState('');
+    const [selectedLesson, setSelectedLesson] = useState(null);
+    const [isGeneratingPrestudy, setIsGeneratingPrestudy] = useState(false);
+    const [selectedCourseTitle, setSelectedCourseTitle] = useState('');
+    const [selectedTopicTitle, setSelectedTopicTitle] = useState('');
+    const [loadingPrestudy, setLoadingPrestudy] = useState(false);
+    const [isAddingTopic, setIsAddingTopic] = useState(false);
+    const [isAddingLesson, setIsAddingLesson] = useState(false);
+    const [newTopicTitle, setNewTopicTitle] = useState('');
+    const [newLessonTitle, setNewLessonTitle] = useState('');
+    const [currentUser, setCurrentUser] = useState(null);
+    const [gameMenuOpen, setGameMenuOpen] = useState(false);
 
     const handleTimerStart = () => {
         setSessionStarted(true);
@@ -71,7 +90,8 @@ const ClientLearningSession = ({ initialData }) => {
                     .from("lessons")
                     .select("*, topics(title, courses(title))")
                     .gte('created_at', weekStart)
-                    .lte('created_at', weekEnd);
+                    .lte('created_at', weekEnd)
+                    .order('created_at', { ascending: false });
                 
                 if (error) throw error;
                 
@@ -350,6 +370,12 @@ const ClientLearningSession = ({ initialData }) => {
         return `/flashcards?exams=${selectedLessons.join(",")}&mode=${mode}`;
     };
 
+    // Generate URL for matching game
+    const getMatchingGameUrl = () => {
+        if (selectedLessons.length === 0) return "/matching-game";
+        return `/matching-game?exams=${selectedLessons.join(",")}`;
+    };
+
     // Generate URL for merged practice questions
     const getMergedPracticeQuestionsUrl = (mode = "normal") => {
         if (selectedPracticeLessons.length === 0) return "/flashcards";
@@ -456,6 +482,395 @@ const ClientLearningSession = ({ initialData }) => {
         setItemToDelete(null);
     };
 
+    // Add useEffect to handle URL parameter changes
+    useEffect(() => {
+        const searchParams = new URLSearchParams(window.location.search);
+        const tab = searchParams.get('tab');
+        if (tab) {
+            setActiveTab(tab);
+        }
+    }, []);
+
+    // Modify tab click handlers to update URL
+    const handleTabChange = (tab) => {
+        setActiveTab(tab);
+        router.push(`/lsession?tab=${tab}`, undefined, { shallow: true });
+    };
+
+    // New function to fetch courses for prestudy tab
+    const fetchCoursesAndTopics = async () => {
+        try {
+            const { data: coursesData, error: coursesError } = await supabase
+                .from("courses")
+                .select("id, title");
+            
+            if (coursesError) throw coursesError;
+            
+            setCourses(coursesData || []);
+        } catch (error) {
+            console.error("Error fetching courses:", error);
+            toast.error("Failed to load courses");
+        }
+    };
+
+    // New function to fetch topics when a course is selected
+    const fetchTopicsForCourse = async (courseId, courseTitle) => {
+        try {
+            const { data: topicsData, error: topicsError } = await supabase
+                .from("topics")
+                .select("id, title")
+                .eq("course_id", courseId);
+            
+            if (topicsError) throw topicsError;
+            
+            setTopics(topicsData || []);
+            setSelectedCourseTitle(courseTitle);
+            
+            // Initialize expanded state
+            const initialExpandedState = {};
+            topicsData.forEach(topic => {
+                initialExpandedState[topic.id] = false;
+            });
+            setExpandedTopics(initialExpandedState);
+        } catch (error) {
+            console.error("Error fetching topics:", error);
+            toast.error("Failed to load topics");
+        }
+    };
+
+    // New function to toggle topic expansion
+    const toggleTopicExpansion = (topicId) => {
+        setExpandedTopics(prev => ({
+            ...prev,
+            [topicId]: !prev[topicId]
+        }));
+    };
+
+    // New function to fetch lessons with prestudy for a topic
+    const fetchLessonsWithPrestudy = async (topicId, topicTitle) => {
+        try {
+            setLoadingPrestudy(true);
+            const { data: lessonsData, error: lessonsError } = await supabase
+                .from("lessons")
+                .select("id, title, prestudy, created_at")
+                .eq("topic_id", topicId);
+            
+            if (lessonsError) throw lessonsError;
+            
+            setLessonsWithPrestudy(lessonsData || []);
+            setSelectedTopicTitle(topicTitle);
+            setSelectedLesson(null);
+            setPrestudyContent('');
+        } catch (error) {
+            console.error("Error fetching lessons with prestudy:", error);
+            toast.error("Failed to load lessons");
+        } finally {
+            setLoadingPrestudy(false);
+        }
+    };
+
+    // New function to select a lesson and show its prestudy
+    const handleSelectPrestudy = (lesson) => {
+        setSelectedLesson(lesson);
+        setPrestudyContent(lesson.prestudy || '');
+    };
+
+    // New function to generate prestudy for a lesson
+    const generatePrestudy = async (lesson) => {
+        try {
+            setIsGeneratingPrestudy(true);
+            
+            const response = await fetch('/api/generate-prestudy', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    lessonId: lesson.id,
+                    title: lesson.title,
+                    topicTitle: selectedTopicTitle,
+                    courseTitle: selectedCourseTitle
+                }),
+            });
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+                throw new Error(data.error || 'Failed to generate prestudy');
+            }
+            
+            // Update the UI with the generated prestudy
+            setPrestudyContent(data.prestudy);
+            
+            // Update the lesson in state
+            setLessonsWithPrestudy(prevLessons => 
+                prevLessons.map(l => 
+                    l.id === lesson.id ? { ...l, prestudy: data.prestudy } : l
+                )
+            );
+            
+            // Update the selected lesson
+            setSelectedLesson(prev => ({ ...prev, prestudy: data.prestudy }));
+            
+            // Save to database
+            const { error: saveError } = await supabase
+                .from("lessons")
+                .update({ prestudy: data.prestudy })
+                .eq("id", lesson.id);
+            
+            if (saveError) {
+                console.error("Error saving prestudy:", saveError);
+                toast.error("Generated prestudy but failed to save. Try again.");
+                return;
+            }
+            
+            toast.success("Prestudy generated successfully!");
+            
+        } catch (error) {
+            console.error("Error generating prestudy:", error);
+            toast.error(error.message || "Failed to generate prestudy");
+        } finally {
+            setIsGeneratingPrestudy(false);
+        }
+    };
+
+    // New function to save edited prestudy
+    const savePrestudy = async () => {
+        if (!selectedLesson) return;
+        
+        try {
+            setIsGeneratingPrestudy(true);
+            
+            // Save to database
+            const { error } = await supabase
+                .from("lessons")
+                .update({ prestudy: prestudyContent })
+                .eq("id", selectedLesson.id);
+            
+            if (error) {
+                throw error;
+            }
+            
+            // Update the lesson in state
+            setLessonsWithPrestudy(prevLessons => 
+                prevLessons.map(l => 
+                    l.id === selectedLesson.id ? { ...l, prestudy: prestudyContent } : l
+                )
+            );
+            
+            // Update the selected lesson
+            setSelectedLesson(prev => ({ ...prev, prestudy: prestudyContent }));
+            
+            toast.success("Prestudy saved successfully!");
+            
+        } catch (error) {
+            console.error("Error saving prestudy:", error);
+            toast.error("Failed to save prestudy");
+        } finally {
+            setIsGeneratingPrestudy(false);
+        }
+    };
+
+    // Load courses when prestudy tab is selected
+    useEffect(() => {
+        if (activeTab === "prestudy") {
+            fetchCoursesAndTopics();
+        }
+    }, [activeTab]);
+
+    // Add prestudy tab to mobile dropdown menu items
+    const mobilePrestudyButton = (
+        <button
+            className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "prestudy" ? "bg-blue-50" : "hover:bg-gray-50"}`}
+            onClick={() => {
+                handleTabChange("prestudy");
+                setMobileMenuOpen(false);
+            }}
+        >
+            <FaBrain className="mr-3 text-blue-500" />
+            <span>Prestudy</span>
+        </button>
+    );
+
+    // Add prestudy to desktop tabs
+    const desktopPrestudyButton = (
+        <button
+            className={`px-3 py-2 flex items-center text-sm sm:text-base sm:px-4 ${
+                activeTab === "prestudy" 
+                    ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
+                    : "text-gray-600 hover:text-blue-500"
+            }`}
+            onClick={() => handleTabChange("prestudy")}
+        >
+            <div className="flex items-center gap-1 sm:gap-2">
+                <FaBrain className="text-xs sm:text-base" />
+                <span className="whitespace-nowrap">Prestudy</span>
+            </div>
+        </button>
+    );
+
+    // Get current user for creating topics and lessons
+    useEffect(() => {
+        const getCurrentUser = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.user) {
+                setCurrentUser(session.user);
+            }
+        };
+        
+        getCurrentUser();
+    }, []);
+
+    // Add new function to create a topic
+    const handleAddTopic = async () => {
+        if (!newTopicTitle || !selectedCourse || !currentUser) {
+            toast.error('Please provide a topic title and select a course');
+            return;
+        }
+
+        try {
+            const { data, error } = await supabase
+                .from("topics")
+                .insert([{ 
+                    title: newTopicTitle, 
+                    course_id: selectedCourse, 
+                    uid: currentUser.id,
+                }])
+                .select();
+
+            if (error) {
+                console.error("Error adding topic:", error);
+                toast.error('Failed to create topic. Please try again.');
+                return;
+            }
+
+            if (data && data[0]) {
+                // Update topics list
+                setTopics(prevTopics => [...prevTopics, data[0]]);
+                
+                // Initialize expanded state for new topic
+                setExpandedTopics(prev => ({
+                    ...prev,
+                    [data[0].id]: true
+                }));
+                
+                // Reset form
+                setNewTopicTitle("");
+                setIsAddingTopic(false);
+                
+                toast.success('Topic created successfully!');
+            }
+        } catch (error) {
+            console.error("Error adding topic:", error);
+            toast.error('An unexpected error occurred. Please try again.');
+        }
+    };
+
+    // Add new function to create a lesson
+    const handleAddLesson = async () => {
+        if (!newLessonTitle || !selectedTopicTitle || !currentUser) {
+            toast.error('Please provide a lesson title and select a topic');
+            return;
+        }
+
+        try {
+            // Find the selected topic id
+            const selectedTopicId = topics.find(t => t.title === selectedTopicTitle)?.id;
+            
+            if (!selectedTopicId) {
+                toast.error('Invalid topic selected');
+                return;
+            }
+
+            const { data, error } = await supabase
+                .from("lessons")
+                .insert([{ 
+                    title: newLessonTitle, 
+                    topic_id: selectedTopicId,
+                    uid: currentUser.id,
+                    status: 0,
+                    created_at: new Date().toISOString()
+                }])
+                .select();
+
+            if (error) {
+                console.error("Error adding lesson:", error);
+                toast.error('Failed to create lesson. Please try again.');
+                return;
+            }
+
+            if (data && data[0]) {
+                // Update lessons list
+                setLessonsWithPrestudy(prevLessons => [...prevLessons, data[0]]);
+                
+                // Reset form
+                setNewLessonTitle("");
+                setIsAddingLesson(false);
+                
+                toast.success('Lesson created successfully!');
+            }
+        } catch (error) {
+            console.error("Error adding lesson:", error);
+            toast.error('An unexpected error occurred. Please try again.');
+        }
+    };
+
+    // Function to format markdown-like text for display without ReactMarkdown
+    const formatPrestudyContent = (content) => {
+        if (!content) return '';
+        
+        // Split into lines
+        const lines = content.split('\n');
+        
+        // Process each line to add basic styling
+        return lines.map((line, index) => {
+            // Heading 1
+            if (line.startsWith('# ')) {
+                return (
+                    <h1 key={index} className="text-xl font-bold mb-3">
+                        {line.substring(2)}
+                    </h1>
+                );
+            }
+            
+            // Heading 2
+            if (line.startsWith('## ')) {
+                return (
+                    <h2 key={index} className="text-lg font-bold mb-2 mt-4">
+                        {line.substring(3)}
+                    </h2>
+                );
+            }
+            
+            // Heading 3
+            if (line.startsWith('### ')) {
+                return (
+                    <h3 key={index} className="text-base font-bold mb-2 mt-3">
+                        {line.substring(4)}
+                    </h3>
+                );
+            }
+            
+            // List item
+            if (line.startsWith('- ')) {
+                return (
+                    <div key={index} className="flex mb-1">
+                        <span className="mr-2">•</span>
+                        <span>{line.substring(2)}</span>
+                    </div>
+                );
+            }
+            
+            // Empty line
+            if (line.trim() === '') {
+                return <div key={index} className="h-4"></div>;
+            }
+            
+            // Regular paragraph
+            return <p key={index} className="mb-2">{line}</p>;
+        });
+    };
+
     return (
         <div className="p-4">
             <div className="absolute top-4 left-4">
@@ -496,6 +911,7 @@ const ClientLearningSession = ({ initialData }) => {
                         {activeTab === "flashcards" && <IoMdFlashlight className="mr-2" />}
                         {activeTab === "practicequestions" && <FaClipboardCheck className="mr-2" />}
                         {activeTab === "practiceexams" && <FaGraduationCap className="mr-2" />}
+                        {activeTab === "prestudy" && <FaBrain className="mr-2" />}
                         <span className="font-medium capitalize">{
                             activeTab === "practicequestions" 
                                 ? "Practice Questions" 
@@ -513,7 +929,7 @@ const ClientLearningSession = ({ initialData }) => {
                         <button
                             className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "tasks" ? "bg-blue-50" : "hover:bg-gray-50"}`}
                             onClick={() => {
-                                setActiveTab("tasks");
+                                handleTabChange("tasks");
                                 setMobileMenuOpen(false);
                             }}
                         >
@@ -524,18 +940,18 @@ const ClientLearningSession = ({ initialData }) => {
                         <button
                             className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "lessons" ? "bg-blue-50" : "hover:bg-gray-50"}`}
                             onClick={() => {
-                                setActiveTab("lessons");
+                                handleTabChange("lessons");
                                 setMobileMenuOpen(false);
                             }}
                         >
                             <FaBook className="mr-3 text-blue-500" />
-                            <span>Today's Lessons</span>
+                            <span>This Week's Lessons</span>
                         </button>
                         
                         <button
                             className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "flashcards" ? "bg-blue-50" : "hover:bg-gray-50"}`}
                             onClick={() => {
-                                setActiveTab("flashcards");
+                                handleTabChange("flashcards");
                                 setMobileMenuOpen(false);
                             }}
                         >
@@ -546,7 +962,7 @@ const ClientLearningSession = ({ initialData }) => {
                         <button
                             className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "practicequestions" ? "bg-blue-50" : "hover:bg-gray-50"}`}
                             onClick={() => {
-                                setActiveTab("practicequestions");
+                                handleTabChange("practicequestions");
                                 setMobileMenuOpen(false);
                             }}
                         >
@@ -557,13 +973,15 @@ const ClientLearningSession = ({ initialData }) => {
                         <button
                             className={`w-full text-left px-4 py-3 flex items-center ${activeTab === "practiceexams" ? "bg-blue-50" : "hover:bg-gray-50"}`}
                             onClick={() => {
-                                setActiveTab("practiceexams");
+                                handleTabChange("practiceexams");
                                 setMobileMenuOpen(false);
                             }}
                         >
                             <FaGraduationCap className="mr-3 text-blue-500" />
                             <span>Practice Exams</span>
                         </button>
+
+                        {mobilePrestudyButton}
                     </div>
                 )}
             </div>
@@ -576,7 +994,7 @@ const ClientLearningSession = ({ initialData }) => {
                             ? "border-b-2 border-blue-500 text-blue-600 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
-                    onClick={() => setActiveTab("tasks")}
+                    onClick={() => handleTabChange("tasks")}
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaBook className="text-xs sm:text-base" />
@@ -590,11 +1008,11 @@ const ClientLearningSession = ({ initialData }) => {
                             ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
-                    onClick={() => setActiveTab("lessons")}
+                    onClick={() => handleTabChange("lessons")}
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaBook className="text-xs sm:text-base" />
-                        <span className="whitespace-nowrap">Today's Lessons</span>
+                        <span className="whitespace-nowrap">This Week's Lessons</span>
                     </div>
                 </button>
                 <button
@@ -603,7 +1021,7 @@ const ClientLearningSession = ({ initialData }) => {
                             ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
-                    onClick={() => setActiveTab("flashcards")}
+                    onClick={() => handleTabChange("flashcards")}
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <IoMdFlashlight className="text-xs sm:text-base" />
@@ -616,7 +1034,7 @@ const ClientLearningSession = ({ initialData }) => {
                             ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
-                    onClick={() => setActiveTab("practicequestions")}
+                    onClick={() => handleTabChange("practicequestions")}
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaClipboardCheck className="text-xs sm:text-base" />
@@ -629,13 +1047,15 @@ const ClientLearningSession = ({ initialData }) => {
                             ? "text-blue-600 border-b-2 border-blue-500 font-medium" 
                             : "text-gray-600 hover:text-blue-500"
                     }`}
-                    onClick={() => setActiveTab("practiceexams")}
+                    onClick={() => handleTabChange("practiceexams")}
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaGraduationCap className="text-xs sm:text-base" />
                         <span className="whitespace-nowrap">Exams</span>
                     </div>
                 </button>
+                
+                {desktopPrestudyButton}
             </div>
 
             {/* Tab Content */}
@@ -655,6 +1075,16 @@ const ClientLearningSession = ({ initialData }) => {
                                     data={{ lessons: todayLessons }} 
                                     mode="lessons"
                                     onDeleteTask={handleDeleteItem}
+                                    onTaskMoved={(updatedLesson) => {
+                                        // Update local state when lesson status changes
+                                        setTodayLessons(prevLessons => 
+                                            prevLessons.map(lesson => 
+                                                lesson.id === updatedLesson.id 
+                                                    ? { ...lesson, status: updatedLesson.status } 
+                                                    : lesson
+                                            )
+                                        );
+                                    }}
                                     onAddTask={(newLesson) => {
                                         // Get the current date range (Monday to Sunday of current week)
                                         const today = new Date();
@@ -694,6 +1124,22 @@ const ClientLearningSession = ({ initialData }) => {
                             data={data} 
                             mode="tasks"
                             onDeleteTask={handleDeleteItem} 
+                            onTaskMoved={(updatedTask) => {
+                                // Update local state when task status changes
+                                setData(prevData => {
+                                    const newData = { ...prevData };
+                                    if (updatedTask.type === "assignment") {
+                                        newData.assignments = newData.assignments.map(item => 
+                                            item.id === updatedTask.id ? { ...item, status: updatedTask.status } : item
+                                        );
+                                    } else if (updatedTask.type === "exam") {
+                                        newData.exams = newData.exams.map(item => 
+                                            item.id === updatedTask.id ? { ...item, status: updatedTask.status } : item
+                                        );
+                                    }
+                                    return newData;
+                                });
+                            }}
                         />
                     </div>
                 )}
@@ -704,7 +1150,7 @@ const ClientLearningSession = ({ initialData }) => {
                         <h2 className="text-xl font-semibold mb-4">Flashcards</h2>
                         
                         {/* Flashcard Modes - Made responsive for mobile */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
                             <Link 
                                 href={getMergedFlashcardsUrl("normal")}
                                 className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
@@ -746,12 +1192,52 @@ const ClientLearningSession = ({ initialData }) => {
                                     if (selectedLessons.length === 0) e.preventDefault();
                                 }}
                             >
-                                <FaClipboardCheck className="text-2xl sm:text-3xl mb-2 text-purple-500" />
+                                <FaQuestion className="text-2xl sm:text-3xl mb-2 text-purple-500" />
                                 <h3 className="font-medium text-sm sm:text-base">Test Mode</h3>
                                 <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
                                     Test your knowledge
                                 </p>
                             </Link>
+                            
+                            <div className="relative">
+                                <button 
+                                    className={`w-full h-full flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
+                                        selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
+                                    }`}
+                                    onClick={() => {
+                                        if (selectedLessons.length === 0) return;
+                                        setGameMenuOpen(prevState => !prevState);
+                                    }}
+                                >
+                                    <MdGames className="text-2xl sm:text-3xl mb-2 text-orange-500" />
+                                    <h3 className="font-medium text-sm sm:text-base">Games</h3>
+                                    <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
+                                        Fun ways to test your knowledge
+                                    </p>
+                                </button>
+                                
+                                {/* Game selection dropdown */}
+                                {gameMenuOpen && selectedLessons.length > 0 && (
+                                    <div className="absolute top-full left-0 w-full mt-1 bg-white rounded-lg shadow-lg border z-10">
+                                        <Link 
+                                            href={getMatchingGameUrl()}
+                                            className="flex items-center p-3 hover:bg-gray-50 transition"
+                                            onClick={() => setGameMenuOpen(false)}
+                                        >
+                                            <MdGames className="text-orange-500 mr-2" />
+                                            <span>Matching Game</span>
+                                        </Link>
+                                        <Link 
+                                            href={`/timed-challenge?exam_id=${selectedLessons[0]}`}
+                                            className="flex items-center p-3 hover:bg-gray-50 transition"
+                                            onClick={() => setGameMenuOpen(false)}
+                                        >
+                                            <MdTimer className="text-blue-500 mr-2" />
+                                            <span>Timed Challenge</span>
+                                        </Link>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         {/* Merge Flashcards Section */}
@@ -1063,6 +1549,333 @@ const ClientLearningSession = ({ initialData }) => {
                         )}
                     </div>
                 )}
+
+                {/* Prestudy Tab */}
+                {activeTab === "prestudy" && (
+                    <div>
+                        <h2 className="text-xl font-semibold mb-4">Prestudy Materials</h2>
+                        <p className="text-gray-600 mb-6">
+                            Create and edit prestudy materials to prepare for your lessons. A good prestudy will help you
+                            get familiar with key concepts before diving deep into the full material.
+                        </p>
+                        
+                        <div className="grid md:grid-cols-3 gap-6">
+                            {/* Left Panel - Course/Topic Selection */}
+                            <div className="md:col-span-1 bg-white rounded-lg shadow border p-4">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="font-medium text-lg">Select Course & Topic</h3>
+                                    
+                                    {selectedCourse && !isAddingTopic && (
+                                        <button
+                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-full transition"
+                                            onClick={() => setIsAddingTopic(true)}
+                                            title="Add new topic"
+                                        >
+                                            <FaPlus />
+                                        </button>
+                                    )}
+                                </div>
+                                
+                                {/* Course Selection */}
+                                <div className="mb-4">
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        Course
+                                    </label>
+                                    <select
+                                        className="w-full p-2 border rounded-md"
+                                        value={selectedCourse || ""}
+                                        onChange={(e) => {
+                                            const courseId = e.target.value;
+                                            if (courseId) {
+                                                setSelectedCourse(courseId);
+                                                const course = courses.find(c => c.id === parseInt(courseId));
+                                                fetchTopicsForCourse(courseId, course?.title || '');
+                                            } else {
+                                                setSelectedCourse(null);
+                                                setTopics([]);
+                                                setLessonsWithPrestudy([]);
+                                                setSelectedLesson(null);
+                                                setPrestudyContent('');
+                                            }
+                                        }}
+                                    >
+                                        <option value="">Select a course</option>
+                                        {courses.map(course => (
+                                            <option key={course.id} value={course.id}>
+                                                {course.title}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                
+                                {/* Add Topic Form */}
+                                {isAddingTopic && (
+                                    <div className="mb-4 p-3 bg-blue-50 rounded-md border border-blue-100">
+                                        <div className="font-medium text-sm text-blue-700 mb-2">Add New Topic</div>
+                                        <input
+                                            type="text"
+                                            value={newTopicTitle}
+                                            onChange={(e) => setNewTopicTitle(e.target.value)}
+                                            placeholder="Topic title"
+                                            className="w-full p-2 mb-2 border rounded-md"
+                                        />
+                                        <div className="flex justify-end gap-2">
+                                            <button
+                                                className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded border transition"
+                                                onClick={() => {
+                                                    setIsAddingTopic(false);
+                                                    setNewTopicTitle('');
+                                                }}
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+                                                onClick={handleAddTopic}
+                                            >
+                                                Add Topic
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                                
+                                {/* Topic List */}
+                                {selectedCourse && (
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Topics
+                                        </label>
+                                        
+                                        {topics.length > 0 ? (
+                                            <div className="border rounded-md overflow-hidden divide-y">
+                                                {topics.map(topic => (
+                                                    <div key={topic.id} className="bg-white">
+                                                        <div 
+                                                            className="p-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
+                                                            onClick={() => toggleTopicExpansion(topic.id)}
+                                                        >
+                                                            <span className="font-medium">{topic.title}</span>
+                                                            <div>
+                                                                {expandedTopics[topic.id] ? (
+                                                                    <FaChevronDown className="text-gray-500" />
+                                                                ) : (
+                                                                    <FaChevronRight className="text-gray-500" />
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        {expandedTopics[topic.id] && (
+                                                            <div className="p-3 bg-gray-50 border-t">
+                                                                <button
+                                                                    className="w-full py-2 px-3 bg-blue-50 text-blue-600 rounded border border-blue-200 hover:bg-blue-100 transition flex items-center justify-center"
+                                                                    onClick={() => fetchLessonsWithPrestudy(topic.id, topic.title)}
+                                                                >
+                                                                    <FaBook className="mr-2" />
+                                                                    View Lessons
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="text-center py-4 text-gray-500 bg-gray-50 rounded-md">
+                                                No topics found for this course.
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {/* Middle Panel - Lessons */}
+                            <div className="md:col-span-1 bg-white rounded-lg shadow border p-4">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="font-medium text-lg">
+                                        {selectedTopicTitle ? `Lessons: ${selectedTopicTitle}` : 'Lessons'}
+                                    </h3>
+                                    
+                                    {selectedTopicTitle && !isAddingLesson && (
+                                        <button
+                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-full transition"
+                                            onClick={() => setIsAddingLesson(true)}
+                                            title="Add new lesson"
+                                        >
+                                            <FaPlus />
+                                        </button>
+                                    )}
+                                </div>
+                                
+                                {/* Add Lesson Form */}
+                                {isAddingLesson && (
+                                    <div className="mb-4 p-3 bg-blue-50 rounded-md border border-blue-100">
+                                        <div className="font-medium text-sm text-blue-700 mb-2">Add New Lesson</div>
+                                        <input
+                                            type="text"
+                                            value={newLessonTitle}
+                                            onChange={(e) => setNewLessonTitle(e.target.value)}
+                                            placeholder="Lesson title"
+                                            className="w-full p-2 mb-2 border rounded-md"
+                                        />
+                                        <div className="flex justify-end gap-2">
+                                            <button
+                                                className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded border transition"
+                                                onClick={() => {
+                                                    setIsAddingLesson(false);
+                                                    setNewLessonTitle('');
+                                                }}
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+                                                onClick={handleAddLesson}
+                                            >
+                                                Add Lesson
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                                
+                                {loadingPrestudy ? (
+                                    <div className="flex justify-center py-8">
+                                        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+                                    </div>
+                                ) : lessonsWithPrestudy.length > 0 ? (
+                                    <div className="space-y-2">
+                                        {lessonsWithPrestudy.map(lesson => (
+                                            <div 
+                                                key={lesson.id}
+                                                className={`p-3 border rounded-md cursor-pointer transition ${
+                                                    selectedLesson?.id === lesson.id 
+                                                        ? "border-blue-500 bg-blue-50" 
+                                                        : "hover:bg-gray-50"
+                                                }`}
+                                                onClick={() => handleSelectPrestudy(lesson)}
+                                            >
+                                                <div className="font-medium">{lesson.title}</div>
+                                                <div className="text-xs text-gray-500 mt-1">
+                                                    {new Date(lesson.created_at).toLocaleDateString()}
+                                                </div>
+                                                <div className="flex items-center mt-2">
+                                                    <div className={`h-2 rounded-full flex-grow ${
+                                                        lesson.prestudy ? "bg-green-500" : "bg-gray-300"
+                                                    }`}></div>
+                                                    <span className="text-xs ml-2">
+                                                        {lesson.prestudy ? "Prestudy ready" : "No prestudy"}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : selectedTopicTitle ? (
+                                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-md">
+                                        <p>No lessons found for this topic.</p>
+                                        <p className="text-sm mt-2">Add lessons to create prestudy materials.</p>
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-md">
+                                        <p>Select a topic to view its lessons.</p>
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {/* Right Panel - Prestudy Editor */}
+                            <div className="md:col-span-1 bg-white rounded-lg shadow border p-4">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="font-medium text-lg">Prestudy Content</h3>
+                                    
+                                    {selectedLesson && (
+                                        <div className="flex gap-2">
+                                            <button
+                                                className="p-2 text-sm text-blue-600 bg-blue-50 rounded border border-blue-200 hover:bg-blue-100 transition flex items-center"
+                                                onClick={() => generatePrestudy(selectedLesson)}
+                                                disabled={isGeneratingPrestudy}
+                                            >
+                                                {isGeneratingPrestudy ? (
+                                                    <>
+                                                        <div className="animate-spin h-4 w-4 mr-2 border-t-2 border-b-2 border-blue-600 rounded-full"></div>
+                                                        Generating...
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <FaBrain className="mr-2" />
+                                                        Generate
+                                                    </>
+                                                )}
+                                            </button>
+                                            
+                                            <button
+                                                className="p-2 text-sm text-green-600 bg-green-50 rounded border border-green-200 hover:bg-green-100 transition flex items-center"
+                                                onClick={savePrestudy}
+                                                disabled={isGeneratingPrestudy || !selectedLesson}
+                                            >
+                                                <FaEdit className="mr-2" />
+                                                Save
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                                
+                                {selectedLesson ? (
+                                    <div>
+                                        <div className="bg-gray-50 border rounded-md p-3 mb-4">
+                                            <div className="font-medium">{selectedLesson.title}</div>
+                                            <div className="text-sm text-gray-500">
+                                                {selectedTopicTitle} · {selectedCourseTitle}
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="mb-3">
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                Edit Prestudy Content
+                                            </label>
+                                            <textarea
+                                                value={prestudyContent}
+                                                onChange={(e) => setPrestudyContent(e.target.value)}
+                                                className="w-full h-64 p-3 border rounded-md font-mono text-sm"
+                                                placeholder="# Prestudy for this lesson
+
+## Key Concepts
+- Concept 1
+- Concept 2
+
+## Terminology
+- Term 1: Definition
+- Term 2: Definition"
+                                            ></textarea>
+                                        </div>
+                                        
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                Preview
+                                            </label>
+                                            <div className="border rounded-md p-4 bg-gray-50 prose max-w-none h-64 overflow-y-auto">
+                                                {prestudyContent ? (
+                                                    <div className="prestudy-content">
+                                                        {formatPrestudyContent(prestudyContent)}
+                                                    </div>
+                                                ) : (
+                                                    <div className="text-gray-400 italic">
+                                                        Prestudy content will be displayed here
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-md h-full flex flex-col items-center justify-center">
+                                        <FaBrain className="text-3xl mb-3 text-gray-400" />
+                                        <p>Select a lesson to view or edit its prestudy content</p>
+                                        <p className="text-sm mt-2">
+                                            Prestudy helps you prepare for lessons by introducing key concepts
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
             </div>
         </div>
     );

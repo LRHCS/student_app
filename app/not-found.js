@@ -65,7 +65,7 @@ export default function NotFound() {
               </g>
 
               {/* Beaver */}
-              <g className="transform translate-y-[-35px] translate-x-[-30px] scale-[0.15]" transform-origin="center">
+              <g className="transform translate-y-[-35px] translate-x-[-30px] scale-[0.15]" transformOrigin="center">
               <path fill="" opacity="0.000000" stroke="none" 
 	d="
 M1001.000000,545.000000 

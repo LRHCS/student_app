@@ -21,7 +21,8 @@ import {
     MdFileDownload,
     MdEdit,
     MdDelete,
-    MdClose
+    MdClose,
+    MdOutlineLibraryBooks
 } from 'react-icons/md';
 import { supabase } from '../../../../../../utils/supabase/client';
 import { v4 as uuidv4 } from 'uuid';
@@ -29,10 +30,12 @@ import { useDrag } from '../../../../../../contexts/DragContext';
 import { useCollaboration } from '../../../../../../contexts/CollaborationContext';
 import { Button } from '../../../../../../components/ui/Button';
 import MathBlock from './components/MathBlock';
+import LessonLinkPicker from './components/LessonLinkPicker';
 import { BiMath } from "react-icons/bi";
 import { BsTable, BsFileEarmark, BsEmojiSmile } from 'react-icons/bs';
 import { FaChalkboard } from "react-icons/fa";
 import { AiOutlineFunction } from 'react-icons/ai';
+import Link from 'next/link';
 
 // Block options organized by categories to match the image
 const BLOCK_CATEGORIES = [
@@ -62,6 +65,7 @@ const BLOCK_CATEGORIES = [
             { type: 'embed', icon: MdVideoLibrary, label: 'Video', description: 'Resizable video with caption' },
             { type: 'file', icon: BsFileEarmark, label: 'File', description: 'Embedded file' },
             { type: 'math', icon: AiOutlineFunction, label: 'LaTeX Equation', description: 'Mathematical equations' },
+            { type: 'lesson-link', icon: MdOutlineLibraryBooks, label: 'Lesson Link', description: 'Link to another lesson' },
         ]
     },
     {
@@ -100,7 +104,9 @@ const BlockRenderer = ({
     allowDelete,
     isNoteLoaded,
     onMoveBlock,
-    canEdit = true
+    canEdit = true,
+    fetchLessons = async () => [],
+    currentLessonId = null
 }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [filePreviewContent, setFilePreviewContent] = useState(null);
@@ -114,6 +120,8 @@ const BlockRenderer = ({
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [commandQuery, setCommandQuery] = useState('');
+    const [isLessonPickerOpen, setIsLessonPickerOpen] = useState(false);
+    const [availableLessons, setAvailableLessons] = useState([]);
     const { 
         draggedBlock,
         setDraggedBlock,
@@ -1264,36 +1272,12 @@ const BlockRenderer = ({
                         onClick={() => canEdit && setIsMathEditing(true)}
                     >
                         {canEdit && isMathEditing ? (
-                            <div className="relative">
-                                <textarea
-                                    ref={textareaRef}
-                                    value={block.content}
-                                    onChange={(e) => onChange(e.target.value)}
-                                    className="w-full p-2 border border-gray-300 rounded-md focus:outline-none font-mono"
-                                    placeholder="Enter math expression (LaTeX supported)"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && e.shiftKey) {
-                                            e.preventDefault();
-                                            setIsMathEditing(false);
-                                        } else if (e.key === 'Escape') {
-                                            setIsMathEditing(false);
-                                        }
-                                    }}
-                                    autoFocus
-                                />
-                                <div className="mt-2 text-xs text-gray-500">
-                                    Press Shift+Enter to save or Escape to cancel
-                                </div>
-                                <button
-                                    className="absolute top-2 right-2 p-1 text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-200"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setIsMathEditing(false);
-                                    }}
-                                >
-                                    <MdClose size={16} />
-                                </button>
-                            </div>
+                            <MathBlock 
+                                expression={block.content} 
+                                onChange={(value) => onChange(value)} 
+                                canEdit={true} 
+                                onClose={() => setIsMathEditing(false)}
+                            />
                         ) : (
                             <div className="py-1">
                                 {block.content ? (
@@ -1302,6 +1286,67 @@ const BlockRenderer = ({
                                     <div className="text-gray-400 italic">Click to add math expression</div>
                                 )}
                             </div>
+                        )}
+                    </div>
+                );
+            case 'lesson-link':
+                return (
+                    <div className="relative group">
+                        {isEditing || !block.properties?.lessonId ? (
+                            <div className="p-4 bg-blue-50 rounded-lg">
+                                {loading ? (
+                                    <div className="flex justify-center items-center py-4">
+                                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+                                    </div>
+                                ) : (
+                                    <button 
+                                        onClick={openLessonPicker}
+                                        className="w-full p-4 border-2 border-dashed border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
+                                    >
+                                        <div className="flex flex-col items-center gap-2 text-blue-500">
+                                            <MdOutlineLibraryBooks className="text-3xl" />
+                                            <span>Click to select a lesson</span>
+                                        </div>
+                                    </button>
+                                )}
+                            </div>
+                        ) : (
+                            <div onClick={() => canEdit && setIsEditing(true)} className="p-4 bg-blue-50 rounded-lg transition-colors hover:bg-blue-100">
+                                <div className="flex items-start gap-3">
+                                    <MdOutlineLibraryBooks className="text-blue-500 text-xl flex-shrink-0 mt-1" />
+                                    <div>
+                                        <Link 
+                                            href={generateLessonLink(block.properties)}
+                                            className="font-medium text-blue-600 hover:underline"
+                                        >
+                                            {block.properties.lessonTitle}
+                                        </Link>
+                                        <div className="text-sm text-gray-500">
+                                            Topic: {block.properties.topicTitle}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        {canEdit && (
+                            <button 
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    onRemove();
+                                }}
+                                className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
+                            >
+                                ×
+                            </button>
+                        )}
+                        {isLessonPickerOpen && (
+                            <LessonLinkPicker 
+                                isOpen={isLessonPickerOpen}
+                                onClose={() => setIsLessonPickerOpen(false)}
+                                onSelect={handleLessonSelect}
+                                lessons={availableLessons}
+                                currentLessonId={currentLessonId}
+                            />
                         )}
                     </div>
                 );
@@ -1355,9 +1400,12 @@ const BlockRenderer = ({
                             />
                             <textarea
                                 ref={inputRef}
-                                type="text"
                                 value={block.content}
-                                onChange={(e) => handleContentChange(e.target.value, block.properties)}
+                                onChange={(e) => {
+                                    handleContentChange(e.target.value, block.properties);
+                                    adjustTextareaHeight(e.target);
+                                }}
+                                onInput={(e) => adjustTextareaHeight(e.target)}
                                 onKeyDown={handleKeyDown}
                                 className="flex-grow border-none focus:ring-0 bg-transparent"
                                 placeholder="List item..."
@@ -1375,31 +1423,6 @@ const BlockRenderer = ({
                             className="flex items-start gap-2 w-full"
                         >
                             <span className="text-gray-400 leading-[1.5] flex-shrink-0">•</span>
-                            <textarea
-                                ref={inputRef}
-                                value={block.content}
-                                onChange={(e) => {
-                                    handleContentChange(e.target.value, block.properties);
-                                    adjustTextareaHeight(e.target);
-                                }}
-                                onInput={(e) => adjustTextareaHeight(e.target)}
-                                onKeyDown={handleKeyDown}
-                                className="w-full resize-none overflow-hidden border-none focus:ring-0 p-0 leading-[1.5] min-h-[1.5em] bg-transparent"
-                                placeholder="List item..."
-                            />
-                        </div>
-                    </div>
-                );
-            case 'numbered-list':
-                return (
-                    <div className="flex items-start gap-2 w-full">
-                        <div 
-                            style={{ 
-                                paddingLeft: `${(block.properties?.indent || 0) * 16}px` 
-                            }} 
-                            className="flex items-start gap-2 w-full"
-                        >
-                            <span className="text-gray-400 leading-[1.5] min-w-[1.5em] flex-shrink-0">{listNumber}.</span>
                             <textarea
                                 ref={inputRef}
                                 value={block.content}
@@ -1728,36 +1751,12 @@ const BlockRenderer = ({
                         onClick={() => canEdit && setIsMathEditing(true)}
                     >
                         {canEdit && isMathEditing ? (
-                            <div className="relative">
-                                <textarea
-                                    ref={textareaRef}
-                                    value={block.content}
-                                    onChange={(e) => onChange(e.target.value)}
-                                    className="w-full p-2 border border-gray-300 rounded-md focus:outline-none font-mono"
-                                    placeholder="Enter math expression (LaTeX supported)"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && e.shiftKey) {
-                                            e.preventDefault();
-                                            setIsMathEditing(false);
-                                        } else if (e.key === 'Escape') {
-                                            setIsMathEditing(false);
-                                        }
-                                    }}
-                                    autoFocus
-                                />
-                                <div className="mt-2 text-xs text-gray-500">
-                                    Press Shift+Enter to save or Escape to cancel
-                                </div>
-                                <button
-                                    className="absolute top-2 right-2 p-1 text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-200"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setIsMathEditing(false);
-                                    }}
-                                >
-                                    <MdClose size={16} />
-                                </button>
-                            </div>
+                            <MathBlock 
+                                expression={block.content} 
+                                onChange={(value) => onChange(value)} 
+                                canEdit={true} 
+                                onClose={() => setIsMathEditing(false)}
+                            />
                         ) : (
                             <div className="py-1">
                                 {block.content ? (
@@ -1766,6 +1765,67 @@ const BlockRenderer = ({
                                     <div className="text-gray-400 italic">Click to add math expression</div>
                                 )}
                             </div>
+                        )}
+                    </div>
+                );
+            case 'lesson-link':
+                return (
+                    <div className="relative group">
+                        {isEditing || !block.properties?.lessonId ? (
+                            <div className="p-4 bg-blue-50 rounded-lg">
+                                {loading ? (
+                                    <div className="flex justify-center items-center py-4">
+                                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+                                    </div>
+                                ) : (
+                                    <button 
+                                        onClick={openLessonPicker}
+                                        className="w-full p-4 border-2 border-dashed border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
+                                    >
+                                        <div className="flex flex-col items-center gap-2 text-blue-500">
+                                            <MdOutlineLibraryBooks className="text-3xl" />
+                                            <span>Click to select a lesson</span>
+                                        </div>
+                                    </button>
+                                )}
+                            </div>
+                        ) : (
+                            <div onClick={() => canEdit && setIsEditing(true)} className="p-4 bg-blue-50 rounded-lg transition-colors hover:bg-blue-100">
+                                <div className="flex items-start gap-3">
+                                    <MdOutlineLibraryBooks className="text-blue-500 text-xl flex-shrink-0 mt-1" />
+                                    <div>
+                                        <Link 
+                                            href={generateLessonLink(block.properties)}
+                                            className="font-medium text-blue-600 hover:underline"
+                                        >
+                                            {block.properties.lessonTitle}
+                                        </Link>
+                                        <div className="text-sm text-gray-500">
+                                            Topic: {block.properties.topicTitle}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        {canEdit && (
+                            <button 
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    onRemove();
+                                }}
+                                className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 bg-black bg-opacity-50 text-white rounded-full w-6 h-6 flex items-center justify-center"
+                            >
+                                ×
+                            </button>
+                        )}
+                        {isLessonPickerOpen && (
+                            <LessonLinkPicker 
+                                isOpen={isLessonPickerOpen}
+                                onClose={() => setIsLessonPickerOpen(false)}
+                                onSelect={handleLessonSelect}
+                                lessons={availableLessons}
+                                currentLessonId={currentLessonId}
+                            />
                         )}
                     </div>
                 );
@@ -1922,6 +1982,41 @@ const BlockRenderer = ({
         if (isCollaborationEnabled && canEdit) {
             trackContentChange(block.id, content);
         }
+    };
+
+    const openLessonPicker = async () => {
+        setLoading(true);
+        try {
+            const lessons = await fetchLessons();
+            setAvailableLessons(lessons);
+            setIsLessonPickerOpen(true);
+        } catch (error) {
+            console.error("Error loading lessons:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleLessonSelect = (lesson) => {
+        onChange('', {
+            ...block.properties,
+            lessonId: lesson.id,
+            lessonTitle: lesson.title,
+            topicId: lesson.topicId,
+            topicTitle: lesson.topicTitle
+        });
+    };
+
+    const generateLessonLink = (properties) => {
+        // Extract the course title from the URL path
+        const pathname = window.location.pathname;
+        const pathSegments = pathname.split('/');
+        // The URL format is /course/[title]/topic/[topic]/notes/[note]
+        // So the course title is at index 2
+        const encodedCourseTitle = pathSegments[2];
+        
+        // Keep the course title encoded as it is in the URL
+        return `/course/${encodedCourseTitle}/topic/${encodeURIComponent(properties.topicId)}/lesson/${encodeURIComponent(properties.lessonId)}`;
     };
 
     return (

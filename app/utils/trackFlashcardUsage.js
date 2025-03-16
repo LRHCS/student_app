@@ -141,9 +141,16 @@ export async function updatePracticeQuestionUsage(userId, resourceId = null, res
       // Determine the table to update based on resourceType
       const table = resourceType === 'exam' ? 'exams' : 'lessons';
       
+      const updateData = { updated_at: timestamp };
+      
+      // Only add last_practice_questions_update for lessons
+      if (table === 'lessons') {
+        updateData.last_practice_questions_update = timestamp;
+      }
+      
       const { error: resourceError } = await supabase
         .from(table)
-        .update({ updated_at: timestamp })
+        .update(updateData)
         .eq('id', resourceId);
 
       if (resourceError) {

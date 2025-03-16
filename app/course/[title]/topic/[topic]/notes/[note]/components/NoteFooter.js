@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import NoteSummary from './NoteSummary';
 import PracticeQuestion from './PracticeQuestion';
 import { FaMicrophone, FaStop, FaSave, FaTrash, FaFileAlt, FaPlay } from 'react-icons/fa';
-import { useSupabaseClient } from '@supabase/auth-helpers-react';
+import { supabase } from '../../../../../../../utils/supabase/client';
 
 function AudioNotes({ lessonId, canEdit }) {
   const [isRecording, setIsRecording] = useState(false);
@@ -14,9 +14,9 @@ function AudioNotes({ lessonId, canEdit }) {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
-  const { supabase } = useSupabaseClient();
 
   // Fetch existing audio notes when component mounts
   useEffect(() => {
@@ -29,7 +29,21 @@ function AudioNotes({ lessonId, canEdit }) {
   const fetchExistingAudioNotes = async () => {
     try {
       setIsLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
+      
+      // Add error checking for supabase instance
+      if (!supabase || !supabase.auth) {
+        console.error('Supabase client or auth is not available');
+        setIsLoading(false);
+        return;
+      }
+
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      
+      if (userError) {
+        console.error('Error getting user:', userError);
+        setIsLoading(false);
+        return;
+      }
       
       if (!user?.id) {
         setIsLoading(false);
@@ -192,8 +206,20 @@ function AudioNotes({ lessonId, canEdit }) {
     if (!audioBlob) return;
     
     try {
+      // Add supabase client check
+      if (!supabase || !supabase.auth) {
+        console.error('Supabase client or auth is not available');
+        return;
+      }
+      
       // Get current user
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      
+      if (userError) {
+        console.error('Error getting user:', userError);
+        return;
+      }
+      
       if (!user?.id) {
         throw new Error('User is not authenticated');
       }
@@ -246,7 +272,19 @@ function AudioNotes({ lessonId, canEdit }) {
 
   const playExistingAudio = async (fileName) => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      // Add supabase client check
+      if (!supabase || !supabase.auth) {
+        console.error('Supabase client or auth is not available');
+        return;
+      }
+      
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      
+      if (userError) {
+        console.error('Error getting user:', userError);
+        return;
+      }
+      
       if (!user?.id) return;
       
       // Get the public URL for the audio file
@@ -300,107 +338,124 @@ function AudioNotes({ lessonId, canEdit }) {
   }, [audioURL]);
 
   return (
-    <div className="audio-notes border-t border-gray-200 py-3 px-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-gray-700">Audio Notes</h3>
-        <div className="flex space-x-3">
+    <div className="audio-notes border-t border-gray-200 py-2 px-3 md:py-3 md:px-4">
+      <div className="flex items-center justify-between">
+        <h3 
+          className="text-sm font-medium flex items-center gap-1 cursor-pointer"
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          <span>Audio Notes</span>
+          {existingAudios.length > 0 && (
+            <span className="text-xs bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full">
+              {existingAudios.length}
+            </span>
+          )}
+        </h3>
+        <div className="flex space-x-2 md:space-x-3">
           {!isRecording && !audioURL && canEdit && (
             <button
               onClick={startRecording}
-              className="flex items-center gap-1 bg-red-500 text-white px-3 py-1.5 rounded-md hover:bg-red-600 transition-colors"
+              className="flex items-center gap-1 bg-red-500 text-white px-2 py-1 md:px-3 md:py-1.5 rounded-md hover:bg-red-600 transition-colors"
               type="button"
               disabled={isLoading}
             >
-              <FaMicrophone className="text-sm" />
-              <span className="text-xs">{isLoading ? 'Loading...' : 'Record'}</span>
+              <FaMicrophone className="text-xs md:text-sm" />
+              <span className="text-xs hidden xs:inline">{isLoading ? 'Loading...' : 'Record'}</span>
             </button>
           )}
           
           {isRecording && canEdit && (
             <button
               onClick={stopRecording}
-              className="flex items-center gap-1 bg-gray-700 text-white px-3 py-1.5 rounded-md hover:bg-gray-800 transition-colors"
+              className="flex items-center gap-1 bg-gray-700 text-white px-2 py-1 md:px-3 md:py-1.5 rounded-md hover:bg-gray-800 transition-colors"
               type="button"
             >
-              <FaStop className="text-sm" />
-              <span className="text-xs">Stop</span>
+              <FaStop className="text-xs md:text-sm" />
+              <span className="text-xs hidden xs:inline">Stop</span>
             </button>
           )}
           
           {audioURL && (
-            <>
-              <audio src={audioURL} controls className="max-w-[200px] h-8" />
+            <div className="flex items-center gap-1 flex-wrap">
+              <audio src={audioURL} controls className="max-w-[120px] md:max-w-[200px] h-8" />
               {canEdit && (
-                <>
+                <div className="flex gap-1 mt-1 xs:mt-0">
                   {!transcript && !isTranscribing && (
                     <button
                       onClick={transcribeAudio}
-                      className="flex items-center gap-1 bg-blue-500 text-white px-3 py-1.5 rounded-md hover:bg-blue-600 transition-colors"
+                      className="flex items-center gap-1 bg-blue-500 text-white px-2 py-1 rounded-md hover:bg-blue-600 transition-colors"
                       type="button"
                     >
-                      <FaFileAlt className="text-sm" />
-                      <span className="text-xs">Transcribe</span>
+                      <FaFileAlt className="text-xs" />
+                      <span className="text-xs hidden xs:inline">Transcribe</span>
                     </button>
                   )}
                   
                   <button
                     onClick={saveRecording}
-                    className="flex items-center gap-1 bg-green-500 text-white px-3 py-1.5 rounded-md hover:bg-green-600 transition-colors"
+                    className="flex items-center gap-1 bg-green-500 text-white px-2 py-1 rounded-md hover:bg-green-600 transition-colors"
                     type="button"
                   >
-                    <FaSave className="text-sm" />
-                    <span className="text-xs">Save</span>
+                    <FaSave className="text-xs" />
+                    <span className="text-xs hidden xs:inline">Save</span>
                   </button>
                   
                   <button
                     onClick={resetRecording}
-                    className="flex items-center gap-1 bg-gray-500 text-white px-3 py-1.5 rounded-md hover:bg-gray-600 transition-colors"
+                    className="flex items-center gap-1 bg-gray-500 text-white px-2 py-1 rounded-md hover:bg-gray-600 transition-colors"
                     type="button"
                   >
-                    <FaTrash className="text-sm" />
-                    <span className="text-xs">Discard</span>
+                    <FaTrash className="text-xs" />
+                    <span className="text-xs hidden xs:inline">Discard</span>
                   </button>
-                </>
+                </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
       
-      {isTranscribing && (
-        <div className="mt-2 mb-3">
-          <div className="flex items-center">
-            <span className="text-sm text-blue-500 mr-2">Transcribing...</span>
-            <div className="animate-spin h-4 w-4 border-2 border-blue-500 rounded-full border-t-transparent"></div>
-          </div>
-        </div>
-      )}
-      
-      {transcript && (
-        <div className="mt-2 mb-3 p-3 bg-gray-50 rounded-md">
-          <h4 className="text-xs font-medium text-gray-500 mb-1">Transcript:</h4>
-          <p className="text-sm text-gray-700">{transcript}</p>
-        </div>
-      )}
-      
-      {/* Display existing audio notes */}
-      {existingAudios.length > 0 && (
-        <div className="mt-3">
-          <h4 className="text-xs font-medium text-gray-500 mb-2">Saved Audio Notes:</h4>
-          <div className="space-y-2">
-            {existingAudios.map((audio, index) => (
-              <div key={index} className="flex items-center p-2 bg-gray-50 rounded-md">
-                <button
-                  onClick={() => playExistingAudio(audio.name)}
-                  className="flex items-center gap-1 text-blue-500 hover:text-blue-700"
-                >
-                  <FaPlay className="text-xs" />
-                  <span className="text-xs">{audio.name}</span>
-                </button>
+      {/* Only show these sections if expanded or actively recording/transcribing */}
+      {(isExpanded || isRecording || audioURL || isTranscribing) && (
+        <>
+          {isTranscribing && (
+            <div className="mt-2 mb-2">
+              <div className="flex items-center">
+                <span className="text-xs md:text-sm text-blue-500 mr-2">Transcribing...</span>
+                <div className="animate-spin h-3 w-3 md:h-4 md:w-4 border-2 border-blue-500 rounded-full border-t-transparent"></div>
               </div>
-            ))}
-          </div>
-        </div>
+            </div>
+          )}
+          
+          {transcript && (
+            <div className="mt-2 mb-2 p-2 bg-gray-50 rounded-md">
+              <h4 className="text-xs font-medium text-gray-500 mb-1">Transcript:</h4>
+              <p className="text-xs md:text-sm text-gray-700">{transcript}</p>
+            </div>
+          )}
+          
+          {/* Show existing audio files section only if we have files and not currently recording */}
+          {existingAudios.length > 0 && !isRecording && !audioURL && (
+            <div className="mt-2">
+              <h4 className="text-xs font-medium text-gray-500 mb-1">Saved Audio Notes:</h4>
+              <div className="space-y-1">
+                {existingAudios.map((file, index) => (
+                  <div key={index} className="flex items-center justify-between bg-gray-50 p-1.5 rounded-md">
+                    <span className="text-xs text-gray-700 truncate max-w-[100px] md:max-w-[150px]">{file.name.replace('.mp3', '')}</span>
+                    <button
+                      onClick={() => playExistingAudio(file.name)}
+                      className="flex items-center gap-1 bg-blue-500 text-white px-1.5 py-0.5 rounded-md hover:bg-blue-600 transition-colors"
+                      type="button"
+                    >
+                      <FaPlay className="text-xs" />
+                      <span className="text-xs">Play</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -408,6 +463,7 @@ function AudioNotes({ lessonId, canEdit }) {
 
 function NoteFooter({ lessonId, title, canEdit = true }) {
   const practiceRef = useRef(null);
+  const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
     const updatePracticeHeight = () => {
@@ -431,19 +487,22 @@ function NoteFooter({ lessonId, title, canEdit = true }) {
     };
   }, []);
 
+  // Check if lessonId is present before rendering components that depend on it
+  const hasLessonId = !!lessonId;
+
   return (
-    <div className="note-footer flex-shrink-0 sticky bottom-0 bg-white z-100 max-h-[90vh] flex flex-col">
+    <div className={`note-footer flex-shrink-0 sticky bottom-0 bg-white z-100 ${isMaximized ? 'h-[90vh]' : 'max-h-[50vh] sm:max-h-[70vh] md:max-h-[90vh]'} flex flex-col`}>
       {!canEdit && (
-        <div className="bg-gray-100 text-gray-600 text-sm px-4 py-1 text-center border-t border-gray-200">
+        <div className="bg-gray-100 text-gray-600 text-xs md:text-sm px-2 py-0.5 md:px-4 md:py-1 text-center border-t border-gray-200">
           View-only mode. You don't have permission to edit this note.
         </div>
       )}
       <div className="flex-shrink-0">
-        <AudioNotes lessonId={lessonId} canEdit={canEdit} />
-        <NoteSummary lessonId={lessonId} title={title} canEdit={canEdit} />
+        {hasLessonId && <AudioNotes lessonId={lessonId} canEdit={canEdit} />}
+        {hasLessonId && <NoteSummary lessonId={lessonId} title={title} canEdit={canEdit} isMobile={true} />}
       </div>
       <div className="flex-1 overflow-auto">
-        <PracticeQuestion lessonId={lessonId} title={title} canEdit={canEdit} ref={practiceRef} />
+        {hasLessonId && <PracticeQuestion lessonId={lessonId} title={title} canEdit={canEdit} ref={practiceRef} />}
       </div>
     </div>
   );

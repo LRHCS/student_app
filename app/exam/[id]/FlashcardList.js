@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "../../utils/supabase/client";
-import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdDelete, MdEdit, MdClose, MdCheck } from "react-icons/md";
+import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdDelete, MdEdit, MdClose, MdCheck, MdLock } from "react-icons/md";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { useUser } from "../../contexts/UserContext";
 
 // Add Modal component for flashcards
 const FlashcardModal = ({ isOpen, onClose, onSave, initialData = { question: "", answer: "" }, addMode = false }) => {
@@ -149,6 +150,9 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [currentFlashcard, setCurrentFlashcard] = useState(null);
     const [isAddMode, setIsAddMode] = useState(false);
+    const [sortBy, setSortBy] = useState('default');
+    const { user } = useUser();
+    const isSharedUser = user?.is_shared_user || false;
     
     useEffect(() => {
         if (examId) {
@@ -219,6 +223,96 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         } finally {
             setLoading(false);
         }
+    };
+
+    // New function to format date in a readable way with days
+    const formatDate = (date) => {
+        if (!date) return { text: 'Not scheduled', color: 'bg-gray-100' };
+        
+        const now = new Date();
+        const reviewDate = new Date(date);
+        
+        // If date is invalid
+        if (isNaN(reviewDate.getTime())) return { text: 'Invalid date', color: 'bg-gray-100' };
+        
+        // Calculate difference in days
+        const diffTime = reviewDate - now;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        // If review is overdue
+        if (diffDays < 0) {
+            const overdueDays = Math.abs(diffDays);
+            return { 
+                text: `Overdue by ${overdueDays} day${overdueDays !== 1 ? 's' : ''}`, 
+                color: 'bg-red-100'
+            };
+        }
+        
+        // If review is today
+        if (diffDays === 0) {
+            return { 
+                text: `Today at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-green-100'
+            };
+        }
+        
+        // If review is tomorrow
+        if (diffDays === 1) {
+            return { 
+                text: `Tomorrow at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a week
+        if (diffDays <= 7) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a month
+        if (diffDays <= 30) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-indigo-50' 
+            };
+        }
+        
+        // Otherwise show in months
+        const months = Math.floor(diffDays / 30);
+        return { 
+            text: `In ${months} month${months !== 1 ? 's' : ''}`, 
+            color: 'bg-purple-50' 
+        };
+    };
+    
+    // New function to sort the flashcards
+    const getSortedFlashcards = () => {
+        if (sortBy === 'default' || flashcards.length === 0) {
+            return flashcards;
+        }
+        
+        const sorted = [...flashcards];
+        
+        if (sortBy === 'reviewTime') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateA - dateB;
+            });
+        }
+        
+        if (sortBy === 'reviewTimeDesc') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateB - dateA;
+            });
+        }
+        
+        return flashcards;
     };
 
     const addFlashcard = async (cardData) => {
@@ -389,6 +483,39 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         setIsModalOpen(true);
     };
 
+    // Function to render learning mode link
+    const renderLearningModeLink = () => {
+        if (isSharedUser) {
+            // Render disabled learning mode link for shared users
+            return (
+                <div className="text-sm px-3 py-1.5 bg-gray-100 border border-gray-300 rounded-md 
+                    text-gray-500 flex items-center justify-center gap-1 cursor-not-allowed relative"
+                    title="Learning Mode is not available for shared accounts"
+                >
+                    <MdLock size={14} />
+                    <span>Learning Mode</span>
+                    <span className="absolute -top-2 -right-2 bg-gray-400 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                        {dueCardsCount}
+                    </span>
+                </div>
+            );
+        }
+        
+        // Regular learning mode link for normal users
+        return (
+            <Link
+                href={`/flashcards?exam_id=${examId}&mode=learning`}
+                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
+            >
+                Learning Mode
+                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                    {dueCardsCount}
+                </span>
+            </Link>
+        );
+    };
+
     return (
         <div className={`${!alwaysExpanded ? "mb-6 bg-white rounded-lg shadow-md" : ""}`}>
             {!alwaysExpanded && (
@@ -415,22 +542,27 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                             >
                                 Flashcards
                             </Link>
-                            <Link
-                                href={`/flashcards?exam_id=${examId}&mode=learning`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
-                            >
-                                Learning Mode
-                                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                    {dueCardsCount}
-                                </span>
-                            </Link>
+                            {renderLearningModeLink()}
                             <Link
                                 href={`/flashcards?exam_id=${examId}&mode=test`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >
                                 Test Mode
+                            </Link>
+                            <Link
+                                href={`/matching-game?exam_id=${examId}`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 border-indigo-300"
+                            >
+                                Matching Game
+                            </Link>
+                            <Link
+                                href={`/timed-challenge?exam_id=${examId}`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-orange-700 border-orange-300"
+                            >
+                                Timed Challenge
                             </Link>
                         </div>
                     )}
@@ -456,16 +588,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                                     >
                                         Flashcards
                                     </Link>
-                                    <Link
-                                        href={`/flashcards?exam_id=${examId}&mode=learning`}
-                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                            hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
-                                    >
-                                        Learning Mode
-                                        <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                            {dueCardsCount}
-                                        </span>
-                                    </Link>
+                                    {renderLearningModeLink()}
                                     <Link
                                         href={`/flashcards?exam_id=${examId}&mode=test`}
                                         className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
@@ -473,9 +596,42 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                                     >
                                         Test Mode
                                     </Link>
+                                    <Link
+                                        href={`/matching-game?exam_id=${examId}`}
+                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                            hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 border-indigo-300"
+                                    >
+                                        Matching Game
+                                    </Link>
+                                    <Link
+                                        href={`/timed-challenge?exam_id=${examId}`}
+                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                            hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-orange-700 border-orange-300"
+                                    >
+                                        Timed Challenge
+                                    </Link>
                                 </div>
                             )}
                         
+                            {/* Sorting options */}
+                            {flashcards.length > 0 && (
+                                <div className="flex items-center justify-between mb-4">
+                                    <div className="flex items-center gap-2">
+                                        <label htmlFor="sort-select" className="text-sm text-gray-600">Sort by:</label>
+                                        <select 
+                                            id="sort-select"
+                                            className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-blue-500 focus:border-blue-500"
+                                            value={sortBy}
+                                            onChange={(e) => setSortBy(e.target.value)}
+                                        >
+                                            <option value="default">Default</option>
+                                            <option value="reviewTime">Next review (ascending)</option>
+                                            <option value="reviewTimeDesc">Next review (descending)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Add flashcard button */}
                             <button 
                                 className="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium p-3 rounded-lg border border-blue-200 flex items-center justify-center gap-2 transition-colors"
@@ -490,8 +646,8 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                             </button>
 
                             {/* Flashcards list */}
-                            {flashcards.length > 0 ? (
-                                flashcards.map((card) => (
+                            {getSortedFlashcards().length > 0 ? (
+                                getSortedFlashcards().map((card) => (
                                     <div key={card.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 group">
                                         <div className="flex justify-between mb-2">
                                             <div className="font-medium text-sm sm:text-base">{card.question}</div>
@@ -528,6 +684,24 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                                                 <p className="mt-2 pl-3 sm:pl-5 text-sm sm:text-base text-gray-700 whitespace-pre-wrap">
                                                     {card.answer}
                                                 </p>
+                                            )}
+                                        </div>
+                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                                            {card.rating && (
+                                                <div>Status: {card.rating}</div>
+                                            )}
+                                            {card.nextReview && (
+                                                <div className="flex items-center">
+                                                    <span>Next review:</span>
+                                                    {(() => {
+                                                        const { text, color } = formatDate(card.nextReview);
+                                                        return (
+                                                            <span className={`ml-1 px-2 py-0.5 rounded-full ${color} ${text.includes('Overdue') ? 'text-red-700 font-medium' : ''}`}>
+                                                                {text}
+                                                            </span>
+                                                        );
+                                                    })()}
+                                                </div>
                                             )}
                                         </div>
                                     </div>

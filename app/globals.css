@@ -205,7 +205,7 @@ button {
   }
 
 .canvas-container canvas {
-    transform-origin: top left;
+  transform-origin: top left;
     pointer-events: auto;
 }
 
@@ -225,4 +225,20 @@ button {
 body.drawing-active {
     overflow: hidden;
     height: 100%;
+}
+
+/* Add the fadeIn animation for prestudy panel */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s ease-in-out;
 }

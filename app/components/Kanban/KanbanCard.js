@@ -17,17 +17,69 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
     let taskIcon = null;
 
     if (task.type === "exam") {
-        taskUrl = `/exams/${task.id}`;
+        taskUrl = `/exam/${task.id}`;
         taskIcon = <FaFileAlt className="text-blue-500" />;
     } else if (task.type === "assignment") {
         taskIcon = <FaClipboardCheck className="text-green-500" />;
     } else if (task.type === "lesson") {
-        taskUrl = `/lessons/${task.id}`;
+        // Updated URL format: /course/[Course Name]/topic/[Topic Name]/notes/[Lesson ID]
+        if (task.course_name && task.topic_name) {
+            taskUrl = `/course/${encodeURIComponent(task.course_name)}/topic/${encodeURIComponent(task.topic_name)}/notes/${task.id}`;
+        } else {
+            // Fallback to the old URL format if course_name or topic_name is missing
+            taskUrl = `/lessons/${task.id}`;
+        }
         taskIcon = <FaBook className="text-purple-500" />;
     }
 
     const dueDate = task.date ? new Date(task.date) : null;
     const createdDate = task.created_at ? new Date(task.created_at) : null;
+    
+    // Calculate days until due date
+    const getDueDateText = () => {
+        if (!dueDate) return "";
+        
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        const dueDay = new Date(dueDate);
+        dueDay.setHours(0, 0, 0, 0);
+        
+        const diffTime = dueDay - today;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        if (diffDays < 0) {
+            return "Overdue";
+        } else if (diffDays === 0) {
+            return "Due today";
+        } else if (diffDays === 1) {
+            return "Due tomorrow";
+        } else {
+            return `Due in ${diffDays} days`;
+        }
+    };
+
+    // Get the appropriate color for the due date text
+    const getDueDateColor = () => {
+        if (!dueDate) return "text-gray-500";
+        
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        const dueDay = new Date(dueDate);
+        dueDay.setHours(0, 0, 0, 0);
+        
+        const diffTime = dueDay - today;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        if (diffDays < 0) {
+            return "text-red-600 font-medium";
+        } else if (diffDays <= 2) {
+            return "text-amber-600 font-medium";
+        } else {
+            return "text-green-600";
+        }
+    };
 
     return (
         <div
@@ -49,8 +101,8 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
                     </div>
                     
                     {dueDate && (
-                        <div className="text-xs md:text-sm text-gray-500 mt-1">
-                            Due: {dueDate.toLocaleDateString()}
+                        <div className={`text-xs md:text-sm mt-1 ${getDueDateColor()}`}>
+                            {getDueDateText()}
                         </div>
                     )}
                     

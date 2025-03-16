@@ -113,6 +113,15 @@ export async function POST(request) {
       textContent = String(content);
     }
 
+    // Check if the note is blank or empty
+    const trimmedText = textContent.trim();
+    if (!trimmedText && fileUrls.length === 0) {
+      return NextResponse.json(
+        { error: "The note is blank. Please add some content before generating practice questions." },
+        { status: 400 }
+      );
+    }
+
     // Initialize Claude API client
     let anthropic;
     try {

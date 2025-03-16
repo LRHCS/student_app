@@ -360,12 +360,6 @@ const AchievementService = ({ children }) => {
           targetValue = criteria.tiers?.[nextTier] || criteria.tiers?.tier1 || 0;
         }
         
-        console.log('Completed tiers:', completedTiers);
-        console.log('Current tier:', currentTier);
-        console.log('Next tier:', nextTier);
-        console.log('Tier keys:', tierKeys);
-        console.log('User progress:', userProgress);
-        console.log('Achievement:', achievement);
 
         return {
           id: achievement.id,
@@ -410,9 +404,8 @@ const AchievementService = ({ children }) => {
       await trackFriends(user.id);
       await trackSharedLessons(user.id);
       await trackXP(user.id);
-      await trackUniqueSubjects(user.id);
+      await trackUniqueSubjects(user.id); 
       
-      console.log('Achievement data manually refreshed');
     } catch (error) {
       console.error('Error refreshing achievements:', error);
     }
@@ -486,8 +479,6 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Current streak:', streak);
-      console.log('Filtered streak achievements:', filteredStreakAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
       
       // Update progress for each streak achievement
       for (const achievement of filteredStreakAchievements) {
@@ -545,8 +536,7 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Total sessions:', totalSessions);
-      console.log('Filtered achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+   
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -606,9 +596,6 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Total minutes:', totalMinutes);
-      console.log('Total hours:', totalHours);
-      console.log('Filtered minute achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -667,8 +654,7 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Max daily count:', maxDailyCount);
-      console.log('Filtered daily focus achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+     
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -717,8 +703,7 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Flashcard usage:', flashcardUsage);
-      console.log('Filtered flashcard usage achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+    
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -780,8 +765,6 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Total flashcards:', totalFlashcards);
-      console.log('Filtered total flashcards achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -831,8 +814,7 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Friend count:', friendCount);
-      console.log('Filtered friend achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+    
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -881,8 +863,8 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Shared lessons count:', sharedLessonsCount);
-      console.log('Filtered shared lessons achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+    
+
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -931,8 +913,7 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('XP:', xp);
-      console.log('Filtered XP achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
+    
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -989,8 +970,6 @@ const AchievementService = ({ children }) => {
         }
       });
       
-      console.log('Unique subjects count:', uniqueSubjectsCount);
-      console.log('Filtered unique subjects achievements:', filteredAchievements.map(a => ({ id: a.id, metric: a.criteria?.metric })));
       
       // Update progress for each achievement
       for (const achievement of filteredAchievements) {
@@ -1022,7 +1001,6 @@ const AchievementService = ({ children }) => {
         // Mark as synced for this session
         sessionStorage.setItem(syncKey, 'true');
         
-        console.log('Achievement data synchronized with study data');
       } catch (error) {
         console.error('Error synchronizing achievements:', error);
       }

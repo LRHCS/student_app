@@ -16,6 +16,69 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newQuestion, setNewQuestion] = useState({ question: "", answer: "" });
   const questionInputRef = useRef(null);
+  const [showTips, setShowTips] = useState(false);
+  
+  // Inject CSS to prevent panel-resizer conflict
+  useEffect(() => {
+    // Create a style element
+    const styleEl = document.createElement('style');
+    
+    // Add CSS that specifically prevents resizer styles from affecting our modal
+    styleEl.textContent = `
+      /* Isolate the modal content from external styling */
+      .practice-question-modal {
+        isolation: isolate;
+        z-index: 9999 !important;
+      }
+      
+      .practice-question-dialog {
+        position: relative !important;
+        contain: content !important;
+        isolation: isolate;
+      }
+      
+      /* Hide any panel resizer that might appear inside the modal */
+      .practice-question-modal .panel-resizer,
+      .practice-question-modal .resizer-handle,
+      .practice-question-content .panel-resizer,
+      .practice-question-content .resizer-handle {
+        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      
+      /* Ensure the modal content maintains its intended layout */
+      .practice-question-content {
+        position: relative !important;
+        width: auto !important;
+        height: auto !important;
+      }
+      
+      /* Style overrides to prevent inheritance from NotesClient */
+      .practice-question-dialog button,
+      .practice-question-dialog textarea,
+      .practice-question-dialog div {
+        resize: none !important;
+        cursor: default;
+      }
+      
+      .practice-question-dialog textarea {
+        cursor: text !important;
+      }
+      
+      .practice-question-dialog button {
+        cursor: pointer !important;
+      }
+    `;
+    
+    // Append to document head
+    document.head.appendChild(styleEl);
+    
+    // Clean up on unmount
+    return () => {
+      document.head.removeChild(styleEl);
+    };
+  }, []);
   
   // New states for AI generation and animation
   const [isGenerating, setIsGenerating] = useState(false);
@@ -105,7 +168,8 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       .from("lessons")
       .update({
         practice_question: { questions: updatedQuestions },
-        updated_at: now
+        updated_at: now,
+        last_practice_questions_update: now
       })
       .eq("id", lessonId);
 
@@ -158,7 +222,8 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
           .from("lessons")
           .update({
             practice_question: { questions: updatedQuestions },
-            updated_at: now
+            updated_at: now,
+            last_practice_questions_update: now
           })
           .eq("id", lessonId);
           
@@ -202,7 +267,8 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       .from("lessons")
       .update({
         practice_question: { questions: updatedQuestions },
-        updated_at: now
+        updated_at: now,
+        last_practice_questions_update: now
       })
       .eq("id", lessonId);
 
@@ -235,7 +301,8 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       .from("lessons")
       .update({
         practice_question: { questions: updatedQuestions },
-        updated_at: now
+        updated_at: now,
+        last_practice_questions_update: now
       })
       .eq("id", lessonId);
 
@@ -321,6 +388,35 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
             style={{ width: `${widthPercent}%` }}
           />
         ))}
+      </div>
+    );
+  };
+
+  const renderCourseTips = () => {
+    return (
+      <div className="bg-blue-50 p-3 rounded-lg mb-4 text-sm border border-blue-200 practice-question-content">
+        <div className="flex justify-between items-center mb-2">
+          <h3 className="font-medium text-blue-800">Study Tips</h3>
+          <button 
+            onClick={() => setShowTips(!showTips)} 
+            className="text-blue-600 hover:text-blue-800"
+          >
+            {showTips ? "Hide" : "Show"}
+          </button>
+        </div>
+        
+        {showTips && (
+          <div className="space-y-3 practice-question-tips">
+            <div>
+              <h4 className="font-medium text-blue-700 text-xs md:text-sm">Non-Technical Courses:</h4>
+              <p className="text-blue-600 text-xs">Structure as Q/E/C format: Question → Evidence → Conclusion</p>
+            </div>
+            <div>
+              <h4 className="font-medium text-blue-700 text-xs md:text-sm">Technical Courses:</h4>
+              <p className="text-blue-600 text-xs">Focus on sample problems with step-by-step solutions</p>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -573,35 +669,35 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   };
 
   return (
-    <div className="bg-white border-t border-gray-500 shadow-lg h-full" ref={ref}>
+    <div className="bg-white border-t border-gray-200 shadow-lg h-full" ref={ref}>
       <div 
-        className="flex items-center justify-between px-4 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 sticky top-0 z-10"
+        className="flex items-center justify-between px-3 py-1.5 md:px-4 md:py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 sticky top-0 z-10"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <div className="flex items-center gap-2">
-          {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
-          <span className="font-medium">Practice Questions</span>
+        <div className="flex items-center gap-1 md:gap-2">
+          {isExpanded ? <MdKeyboardArrowDown size={18} /> : <MdKeyboardArrowUp size={18} />}
+          <span className="text-sm font-medium">Practice Questions</span>
         </div>
-        <span className="text-gray-500 text-sm">
+        <span className="text-xs md:text-sm text-gray-500">
           {questions.length} question{questions.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {isExpanded && (
-        <div className="relative p-4">
+        <div className="relative p-2 md:p-4">
           {/* Mode Selector Links */}
-          <div className="flex space-x-4 mb-4">
+          <div className="flex flex-wrap gap-2 mb-3">
             {canEdit && (
-              <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
+              <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
                 Flashcards
               </Link>
             )}
             {canEdit && (
               <>
-                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
                   Learning Mode
                 </Link>
-                <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-4 py-2 rounded-lg bg-white text-black border border-gray-300"> 
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
                   Test Mode
                 </Link>
               </>
@@ -609,38 +705,40 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
             {canEdit && (
               <button
                 onClick={handleGenerateQuestions}
-                className="flex items-center gap-1 bg-violet-500 text-white px-3 py-2 rounded-lg text-sm hover:bg-violet-600 ml-auto"
+                className="flex items-center gap-1 bg-violet-500 text-white px-2 py-1 md:px-3 md:py-2 rounded-lg text-xs md:text-sm hover:bg-violet-600 ml-auto"
                 disabled={isGenerating || isAnimating}
               >
                 {isGenerating ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Generating...</span>
+                    <div className="w-3 h-3 md:w-4 md:h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span className="hidden xs:inline">Generating...</span>
+                    <span className="xs:hidden">Gen...</span>
                   </>
                 ) : isAnimating ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Revealing...</span>
+                    <div className="w-3 h-3 md:w-4 md:h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span className="hidden xs:inline">Revealing...</span>
+                    <span className="xs:hidden">Rev...</span>
                   </>
                 ) : (
                   <>
-                    <RiAiGenerate size={16} /> AI-Generate Questions
+                    <RiAiGenerate size={14} />
+                    <span className="hidden xs:inline">AI-Generate Questions</span>
+                    <span className="xs:hidden">AI-Gen</span>
                   </>
                 )}
               </button>
             )}
           </div>
           
-          {/* Review Content rendered fullscreen will be managed on /flashcards page, so here we can optionally have a link to full review if needed. */}
-
           {/* Below the mode links, keep the existing CRUD list of questions as before */}
-          <hr className="my-4" />
+          <hr className="my-3" />
           {isLoading ? (
             <div className="flex items-center justify-center p-4">
-              <div className="w-16 h-16 border-8 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+              <div className="w-10 h-10 md:w-16 md:h-16 border-4 md:border-8 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {questions.map((q, index) => {
                 const isAnimatingThis = isAnimating && 
                   animatingQuestions.findIndex(aq => aq.id === q.id) !== -1 && 
@@ -649,7 +747,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                 return (
                   <div 
                     key={q.id} 
-                    className={`border rounded-lg p-4 bg-white text-gray-900 transition-all duration-500 ${
+                    className={`border rounded-lg p-2 md:p-4 bg-white text-gray-900 transition-all duration-500 ${
                       isAnimatingThis ? 'opacity-100 translate-y-0' : 
                       isAnimating && animatingQuestions.some(aq => aq.id === q.id) ? 'opacity-0 translate-y-4' : 
                       'opacity-100'
@@ -666,7 +764,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                             setQuestions(updatedQuestions);
                           }}
                           placeholder="Write your question here..."
-                          className="w-full border rounded p-2"
+                          className="w-full border rounded p-2 text-sm"
                           rows="2"
                         />
                         <textarea
@@ -678,14 +776,14 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                             setQuestions(updatedQuestions);
                           }}
                           placeholder="Write your answer here..."
-                          className="w-full border rounded p-2"
+                          className="w-full border rounded p-2 text-sm"
                           rows="3"
                         />
                         <div className="flex gap-2">
                           {canEdit && (
                             <button
                               onClick={() => handleSave(q.id, q.question, q.answer)}
-                              className="bg-blue-500   text-white px-2 py-1 rounded text-sm hover:bg-blue-600"
+                              className="bg-blue-500 text-white px-2 py-1 rounded text-xs md:text-sm hover:bg-blue-600"
                             >
                               Save
                             </button>
@@ -693,7 +791,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                           {canEdit && (
                             <button
                               onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: false }))}
-                              className="bg-gray-300 text-black px-2 py-1 rounded text-sm hover:bg-gray-400 ml-1"
+                              className="bg-gray-300 text-black px-2 py-1 rounded text-xs md:text-sm hover:bg-gray-400 ml-1"
                             >
                               Cancel
                             </button>
@@ -703,7 +801,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                               onClick={() => deleteQuestion(q.id)}
                               className="text-red-500 hover:text-red-600 p-1"
                             >
-                              <MdDelete size={18} />
+                              <MdDelete size={16} />
                             </button>
                           )}
                         </div>
@@ -711,7 +809,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                     ) : (
                       <div>
                         <div className="flex justify-between items-start">
-                          <p className="font-medium">
+                          <p className="font-medium text-xs md:text-sm">
                             {q.question || "No question set"}
                           </p>
                           {canEdit && !isAnimating && (
@@ -719,12 +817,12 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                               onClick={() => setEditingStates(prev => ({ ...prev, [q.id]: true }))}
                               className="text-blue-500 hover:text-blue-600 p-1"
                             >
-                              <MdEdit size={18} />
+                              <MdEdit size={16} />
                             </button>
                           )}
                         </div>
                         <div 
-                          className="mt-2 cursor-pointer text-gray-600 hover:text-gray-900"
+                          className="mt-1 md:mt-2 cursor-pointer text-gray-600 hover:text-gray-900"
                           onClick={() => {
                             if (!isAnimating || !animatingQuestions.some(aq => aq.id === q.id)) {
                               setExpandedAnswers(prev => ({ ...prev, [q.id]: !prev[q.id] }));
@@ -732,11 +830,11 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                           }}
                         >
                           <div className="flex items-center gap-1">
-                            {expandedAnswers[q.id] ? <MdKeyboardArrowDown size={16} /> : <MdKeyboardArrowUp size={16} />}
-                            <span className="text-sm">Answer</span>
+                            {expandedAnswers[q.id] ? <MdKeyboardArrowDown size={14} /> : <MdKeyboardArrowUp size={14} />}
+                            <span className="text-xs md:text-sm">Answer</span>
                           </div>
                           {expandedAnswers[q.id] && (
-                            <p className="mt-1 pl-5 text-gray-700">
+                            <p className="mt-1 pl-4 text-xs md:text-sm text-gray-700">
                               {q.answer || "No answer provided"}
                             </p>
                           )}
@@ -749,9 +847,9 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
               {canEdit && (
                 <button
                   onClick={() => setShowAddModal(true)}
-                  className="w-full bg-gray-100 text-gray-700 px-4 py-2 rounded flex items-center justify-center gap-2 hover:bg-gray-200"
+                  className="w-full bg-gray-100 text-gray-700 px-3 py-1.5 md:px-4 md:py-2 rounded flex items-center justify-center gap-1 md:gap-2 hover:bg-gray-200 text-xs md:text-sm"
                 >
-                  <MdAdd size={20} />
+                  <MdAdd size={16} />
                   Add Question
                 </button>
               )}
@@ -760,39 +858,42 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
 
           {/* Add Question Modal */}
           {showAddModal && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-              <div className="bg-white rounded-lg p-6 w-full max-w-lg">
-                <h2 className="text-xl font-semibold mb-4 text-black">Add New Question</h2>
-                <div className="space-y-4">
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 practice-question-modal">
+              <div className="bg-white rounded-lg p-3 md:p-6 w-full max-w-lg max-h-[90vh] overflow-auto practice-question-dialog">
+                <h2 className="text-base md:text-xl font-semibold mb-2 md:mb-4 text-black">Add New Question</h2>
+                
+                {renderCourseTips()}
+                
+                <div className="space-y-3 md:space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Question</label>
+                    <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1">Question</label>
                     <textarea
                       ref={questionInputRef}
                       value={newQuestion.question}
                       onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
                       placeholder="Write your question here..."
-                      className="w-full border rounded p-2 text-black"
+                      className="w-full border rounded p-2 text-black text-xs md:text-sm"
                       rows="3"
                       autoFocus
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 text-black">Answer</label>
+                    <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 text-black">Answer</label>
                     <textarea
                       value={newQuestion.answer}
                       onChange={(e) => setNewQuestion(prev => ({ ...prev, answer: e.target.value }))}
                       placeholder="Write your answer here..."
-                      className="w-full border rounded p-2 text-black" 
+                      className="w-full border rounded p-2 text-black text-xs md:text-sm" 
                       rows="4"
                     />
                   </div>
-                  <div className="flex justify-between pt-4">
+                  <div className="flex justify-between pt-3 md:pt-4">
                     <button
                       onClick={() => {
                         setShowAddModal(false);
                         setNewQuestion({ question: "", answer: "" });
                       }}
-                      className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
+                      className="px-3 py-1 md:px-4 md:py-2 bg-gray-200 text-gray-800 rounded text-xs md:text-sm hover:bg-gray-300"
                     >
                       Close
                     </button>
@@ -800,7 +901,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
                       <button
                         onClick={addNewQuestion}
                         disabled={!newQuestion.question.trim() || !newQuestion.answer.trim()}
-                        className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-3 py-1 md:px-4 md:py-2 bg-blue-500 text-white rounded text-xs md:text-sm hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Add Question
                       </button>

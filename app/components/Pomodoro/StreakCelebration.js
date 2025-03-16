@@ -132,7 +132,7 @@ const StreakCelebration = ({ streak, show, onAnimationComplete }) => {
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: 0.2 }}
                             >
-                                {streak} Day Streak!
+                                {streak || 0} Day Streak!
                             </motion.h2>
                             <motion.p
                                 className="text-lg text-yellow-100 text-center"

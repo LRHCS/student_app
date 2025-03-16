@@ -4,8 +4,10 @@ import { useState, useEffect } from "react";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
 import PracticeQuestionsList from "./PracticeQuestionsList";
 import FlashcardList from "./FlashcardList";
+import { useRouter } from "next/navigation";
 
-export default function StudyMaterialsSection({ topicId, examId }) {
+export default function StudyMaterialsSection({ topicId, examId, flashcardCount }) {
+    const router = useRouter();
     const [isExpanded, setIsExpanded] = useState(false);
     const [activeTab, setActiveTab] = useState('flashcards'); // 'flashcards' or 'questions'
     const [questionsCount, setQuestionsCount] = useState(0);
@@ -35,7 +37,7 @@ export default function StudyMaterialsSection({ topicId, examId }) {
                     <span className="font-medium">Materials</span>
                     <div className="flex gap-2 ml-2 ">
                         <span className="text-gray-500 text-sm">
-                            {flashcardsCount} flashcards
+                            {flashcardCount} flashcards
                         </span>
                         <span className="text-gray-500 text-sm">
                             {questionsCount} questions
@@ -75,7 +77,7 @@ export default function StudyMaterialsSection({ topicId, examId }) {
                         </button>
                     </div>
 
-                    {/* Content */}
+                    {/* Content */} 
                     <div className="p-0">
                         {activeTab === 'flashcards' ? (
                             <div className="flashcards-container">

@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../../../../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdEdit, MdSave, MdClose } from 'react-icons/md';
 import Anthropic from "@anthropic-ai/sdk";
 import { toast } from "react-hot-toast";
 import { RiAiGenerate } from "react-icons/ri";
 
-function NoteSummary({ lessonId, title, canEdit = true }) {
+function NoteSummary({ lessonId, title, canEdit = true, isMobile = false }) {
   const [summary, setSummary] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -17,6 +17,27 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
   const [displayedSummary, setDisplayedSummary] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [typingIndex, setTypingIndex] = useState(0);
+  const summaryPreviewRef = useRef(null);
+  
+  // Function to get appropriate preview length based on screen size
+  const getPreviewLength = () => {
+    if (isMobile) {
+      return window.innerWidth < 640 ? 15 : 25;
+    }
+    return 30;
+  };
+  
+  const [previewLength, setPreviewLength] = useState(getPreviewLength());
+  
+  // Update preview length on window resize
+  useEffect(() => {
+    const handleResize = () => {
+      setPreviewLength(getPreviewLength());
+    };
+    
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [isMobile]);
 
   const anthropic = new Anthropic({
     apiKey: process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY,
@@ -186,19 +207,19 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
   };
 
   return (
-    <div className="bg-white border-t border-gray-500 relative">
+    <div className="bg-white border-t border-gray-200 relative">
       <div 
-        className="flex items-center justify-between px-4 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200"
+        className="flex items-center justify-between px-3 py-1.5 md:px-4 md:py-2 bg-gray-100 cursor-pointer hover:bg-gray-200"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <div className="flex items-center gap-2">
-          {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
-          <span className="font-medium">Note Summary</span>
+        <div className="flex items-center gap-1 md:gap-2">
+          {isExpanded ? <MdKeyboardArrowDown size={18} /> : <MdKeyboardArrowUp size={18} />}
+          <span className="text-sm font-medium">Note Summary</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 md:gap-2 overflow-hidden">
           {!isExpanded && summary && (
-            <span className="text-xl">
-              {summary.length > 30 ? summary.substring(0, 30) + "..." : summary}
+            <span className="text-xs md:text-sm truncate max-w-[180px] md:max-w-[250px]" ref={summaryPreviewRef}>
+              {summary.length > previewLength ? summary.substring(0, previewLength) + "..." : summary}
             </span>
           )}
         </div>
@@ -206,10 +227,10 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
 
       {isExpanded && (
         <div className="w-full bg-white border-t border-gray-200 shadow-lg">
-          <div className="p-4">
+          <div className="p-2 md:p-4">
             {isLoading ? (
               <div className="flex justify-center">
-                <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-5 h-5 md:w-6 md:h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
               </div>
             ) : isEditing ? (
               <div className="space-y-2">
@@ -217,62 +238,61 @@ function NoteSummary({ lessonId, title, canEdit = true }) {
                   value={tempSummary}
                   onChange={(e) => setTempSummary(e.target.value)}
                   placeholder="Write your summary here..."
-                  className="w-full border rounded p-2 min-h-[100px] resize-none"
+                  className="w-full border rounded p-2 min-h-[80px] md:min-h-[100px] resize-none text-sm"
                 />
                 <div className="flex gap-2">
                   <button
                     onClick={handleSave}
-                    className="flex items-center gap-1 bg-blue-500 text-white px-3 py-1 rounded text-sm hover:bg-blue-600"
+                    className="flex items-center gap-1 bg-blue-500 text-white px-2 py-1 rounded text-xs md:text-sm hover:bg-blue-600"
                   >
-                    <MdSave size={16} />
+                    <MdSave size={14} />
                     Save
                   </button>
                   <button
                     onClick={handleCancel}
-                    className="flex items-center gap-1 bg-gray-300 text-black px-3 py-1 rounded text-sm hover:bg-gray-400"
+                    className="flex items-center gap-1 bg-gray-300 text-black px-2 py-1 rounded text-xs md:text-sm hover:bg-gray-400"
                   >
-                    <MdClose size={16} />
+                    <MdClose size={14} />
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
               <div>
-                <div className="flex justify-between items-start mb-2">
-                  <p className="text-gray-700 whitespace-pre-wrap">
+                <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-2 mb-2">
+                  <p className="text-xs md:text-sm text-gray-700 whitespace-pre-wrap">
                     {isTyping ? displayedSummary : (summary || (canEdit ? "No summary yet. Click edit to add one." : "No summary available."))}
                     {isTyping && <span className="animate-pulse">|</span>}
                   </p>
                   <div className="flex items-center gap-2 flex-wrap">
-
                   <button
                     onClick={handleGenerateSummary}
-                    className="flex items-center gap-1 bg-violet-500 text-white px-3 py-1 rounded text-sm hover:bg-violet-600"
+                    className="flex items-center gap-1 bg-violet-500 text-white px-2 py-1 rounded text-xs md:text-sm hover:bg-violet-600"
                     disabled={isLoading || isTyping}
                   >
                     {isLoading ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <div className="w-3 h-3 md:w-4 md:h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                         <span>Generating...</span>
                       </>
                     ) : isTyping ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <div className="w-3 h-3 md:w-4 md:h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                         <span>Typing...</span>
                       </>
                     ) : (
                       <>
-                        <RiAiGenerate size={16} /> AI-Generate
+                        <RiAiGenerate size={14} /> AI-Generate
                       </>
                     )}
                   </button>
                   {canEdit && (
                     <button
                       onClick={handleEdit}
-                      className="flex items-center border border-gray-300 gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-sm hover:bg-gray-200 ml-4"
+                      className="flex items-center border border-gray-300 gap-1 bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs md:text-sm hover:bg-gray-200"
                       disabled={isTyping}
                     >
-                      <MdEdit size={16} />
+                      <MdEdit size={14} />
                       Edit
                     </button>
                   )}

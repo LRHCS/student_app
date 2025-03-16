@@ -22,6 +22,7 @@ import { MdOutlineGroupAdd } from '../config/icons'
 import { FaTrophy } from 'react-icons/fa';
 import { MdEdit, MdClose } from 'react-icons/md';
 import { FiSun, FiMoon } from 'react-icons/fi';
+import StatsWidget from '../components/StatsWidget';
 
 const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -620,6 +621,18 @@ export default function DashboardClient({ initialData, calendarData }) {
 
     return (
         <div className="p-4 relative">
+            <div className="flex flex-col gap-4 mb-8">
+            {/* Stats Widget - Shows due assignments, exams, and weekly lessons counts */}
+            <div className="mb-8">
+                <StatsWidget 
+                    assignments={assignments} 
+                    exams={exams} 
+                    lessons={lessons} 
+                />
+            </div>
+
+            </div>
+
             <div className="flex items-center justify-between">
                 <div className="flex items-center">
                     <h1 className="text-3xl font-bold m-4 mb-6 align-middle text-center ">Courses</h1>
@@ -688,7 +701,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                 ) : (
                     <p className="text-gray-500">Add your first course to get started!</p>
                 )}
-            </ResponsiveCardGrid>
+            </ResponsiveCardGrid>   
 
             {/* Study groups Section with Invitations Button */}
             <div className="flex justify-between items-center mt-8">

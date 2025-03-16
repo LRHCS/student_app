@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { FaChevronDown, FaChevronRight, FaQuestion, FaPlayCircle } from 'react-icons/fa';
+import { FaChevronDown, FaChevronRight, FaQuestion, FaPlayCircle, FaSort } from 'react-icons/fa';
 
 const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
     const router = useRouter();
@@ -8,6 +8,7 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
     const [expandedExams, setExpandedExams] = useState({});
     const [selectedLessons, setSelectedLessons] = useState([]);
     const [groupedQuestions, setGroupedQuestions] = useState({});
+    const [sortBy, setSortBy] = useState('default');
 
     useEffect(() => {
         // Group lessons by course and then by exam
@@ -25,7 +26,13 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
                 grouped[courseName][examName] = [];
             }
             
-            grouped[courseName][examName].push(lesson);
+            // Add next review time information if available
+            const lessonWithReview = {
+                ...lesson,
+                nextReview: lesson.nextReview ? new Date(lesson.nextReview) : null
+            };
+            
+            grouped[courseName][examName].push(lessonWithReview);
         });
         
         setGroupedQuestions(grouped);
@@ -67,23 +74,133 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
         }
     };
 
+    // Function to format date in a readable way with days
+    const formatDate = (date) => {
+        if (!date) return { text: 'Not scheduled', color: 'bg-gray-100' };
+        
+        const now = new Date();
+        const reviewDate = new Date(date);
+        
+        // If date is invalid
+        if (isNaN(reviewDate.getTime())) return { text: 'Not scheduled', color: 'bg-gray-100' };
+        
+        // Calculate difference in days
+        const diffTime = reviewDate - now;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        // If review is overdue
+        if (diffDays < 0) {
+            const overdueDays = Math.abs(diffDays);
+            return { 
+                text: `Overdue by ${overdueDays} day${overdueDays !== 1 ? 's' : ''}`, 
+                color: 'bg-red-100'
+            };
+        }
+        
+        // If review is today
+        if (diffDays === 0) {
+            return { 
+                text: `Today at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-green-100'
+            };
+        }
+        
+        // If review is tomorrow
+        if (diffDays === 1) {
+            return { 
+                text: `Tomorrow at ${reviewDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`,
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a week
+        if (diffDays <= 7) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-blue-50'
+            };
+        }
+        
+        // If review is within a month
+        if (diffDays <= 30) {
+            return { 
+                text: `In ${diffDays} days`, 
+                color: 'bg-indigo-50' 
+            };
+        }
+        
+        // Otherwise show in months
+        const months = Math.floor(diffDays / 30);
+        return { 
+            text: `In ${months} month${months !== 1 ? 's' : ''}`, 
+            color: 'bg-purple-50' 
+        };
+    };
+
+    // Function to sort lessons in an exam group
+    const getSortedLessons = (lessons) => {
+        if (sortBy === 'default' || !lessons || lessons.length === 0) {
+            return lessons;
+        }
+        
+        const sorted = [...lessons];
+        
+        if (sortBy === 'reviewTime') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date(8640000000000000); // Far future for null dates
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date(8640000000000000);
+                return dateA - dateB;
+            });
+        }
+        
+        if (sortBy === 'reviewTimeDesc') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date(8640000000000000);
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date(8640000000000000);
+                return dateB - dateA;
+            });
+        }
+        
+        if (sortBy === 'title') {
+            return sorted.sort((a, b) => a.title.localeCompare(b.title));
+        }
+        
+        return lessons;
+    };
+
     return (
         <div className="bg-white rounded-lg shadow-md p-4">
-            {/* Header with start button */}
+            {/* Header with start and sort button */}
             <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold">Practice Questions</h3>
-                <button
-                    onClick={startPracticeQuestions}
-                    disabled={selectedLessons.length === 0}
-                    className={`px-4 py-2 rounded-md text-white flex items-center ${
-                        selectedLessons.length > 0 
-                            ? 'bg-blue-600 hover:bg-blue-700' 
-                            : 'bg-gray-400 cursor-not-allowed'
-                    }`}
-                >
-                    <FaPlayCircle className="mr-2" />
-                    Start Practice
-                </button>
+                <div className="flex items-center gap-3">
+                    <div className="flex items-center">
+                        <label htmlFor="sort-select" className="text-sm text-gray-600 mr-2">Sort:</label>
+                        <select 
+                            id="sort-select"
+                            className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-blue-500 focus:border-blue-500"
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value)}
+                        >
+                            <option value="default">Default</option>
+                            <option value="title">By title</option>
+                            <option value="reviewTime">Next review (ascending)</option>
+                            <option value="reviewTimeDesc">Next review (descending)</option>
+                        </select>
+                    </div>
+                    <button
+                        onClick={startPracticeQuestions}
+                        disabled={selectedLessons.length === 0}
+                        className={`px-4 py-2 rounded-md text-white flex items-center ${
+                            selectedLessons.length > 0 
+                                ? 'bg-blue-600 hover:bg-blue-700' 
+                                : 'bg-gray-400 cursor-not-allowed'
+                        }`}
+                    >
+                        <FaPlayCircle className="mr-2" />
+                        Start Practice
+                    </button>
+                </div>
             </div>
 
             {/* Selected count */}
@@ -142,7 +259,7 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
                                             {/* Lessons within exam */}
                                             {expandedExams[`${courseName}-${examName}`] && (
                                                 <div className="p-2">
-                                                    {lessons.map(lesson => (
+                                                    {getSortedLessons(lessons).map(lesson => (
                                                         <div 
                                                             key={lesson.id}
                                                             className={`p-2 mb-1 rounded-md cursor-pointer flex items-center ${
@@ -159,9 +276,24 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
                                                                     )}
                                                                     <span>{lesson.title}</span>
                                                                 </div>
-                                                                <div className="text-sm text-gray-500 flex items-center mt-1">
-                                                                    <FaQuestion className="mr-1 text-blue-500" size={12} />
-                                                                    <span>{lesson.questionCount} questions</span>
+                                                                <div className="text-sm text-gray-500 flex flex-wrap items-center gap-x-3 mt-1">
+                                                                    <div className="flex items-center">
+                                                                        <FaQuestion className="mr-1 text-blue-500" size={12} />
+                                                                        <span>{lesson.questionCount} questions</span>
+                                                                    </div>
+                                                                    {lesson.nextReview && (
+                                                                        <div className="flex items-center">
+                                                                            <span>Next review:</span>
+                                                                            {(() => {
+                                                                                const { text, color } = formatDate(lesson.nextReview);
+                                                                                return (
+                                                                                    <span className={`ml-1 px-2 py-0.5 rounded-full ${color} ${text.includes('Overdue') ? 'text-red-700 font-medium' : ''}`}>
+                                                                                        {text}
+                                                                                    </span>
+                                                                                );
+                                                                            })()}
+                                                                        </div>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         </div>
