@@ -558,14 +558,14 @@ export default function MatchingGame({ examIds, onBack }) {
         if (!showRankings || rankings.length === 0) return null;
         
         return (
-            <div className="mt-6 bg-gradient-to-b from-gray-800/80 to-gray-900/80 rounded-xl border border-gray-700/50 overflow-hidden shadow-xl">
+            <div className="mt-6 text-black rounded-xl border border-gray-700/50 overflow-hidden shadow-xl">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-700/50">
-                    <h3 className="text-xl font-bold flex items-center text-white">
-                        <span className="text-yellow-400 mr-2">🏆</span> Leaderboard
+                    <h3 className="text-xl font-bold flex items-center">
+                        <span className=" mr-2">🏆</span> Leaderboard
                     </h3>
                     <button 
                         onClick={() => setShowRankings(false)}
-                        className="text-gray-400 hover:text-white transition-colors"
+                        className=" transition-colors"
                     >
                         <MdClose size={22} />
                     </button>
@@ -820,9 +820,9 @@ export default function MatchingGame({ examIds, onBack }) {
     // Intro screen
     if (gameState === "intro") {
         return (
-            <div className="text-white rounded-lg shadow-md p-6 md:p-8 w-[100vw] h-[100vh] flex items-center justify-center">
+            <div className="rounded-lg shadow-md p-4 md:p-6 w-full h-full min-h-[500px] flex items-center justify-center">
                 <div className="max-w-3xl mx-auto">
-                    <div className="text-center mb-8">
+                    <div className="text-center mb-6 md:mb-8">
                         <h2 className="text-2xl sm:text-3xl font-bold text-black mb-4">Matching Game</h2>
                         <div className="flex justify-center mb-4">
                             <div className="bg-blue-700 text-white p-3 rounded-lg">
@@ -832,27 +832,27 @@ export default function MatchingGame({ examIds, onBack }) {
                         <p className="text-lg text-black">Test your knowledge by matching terms with their definitions</p>
                     </div>
                     
-                    <div className="bg-[#1c2c4f] rounded-lg p-6 mb-8">
-                        <h3 className="text-xl font-semibold text-white mb-4">How to Play</h3>
-                        <ul className="space-y-3 text-gray-300">
+                    <div className="rounded-lg p-4 md:p-6 mb-6 md:mb-8 border border-gray-700">
+                        <h3 className="text-xl font-semibold text-black mb-4">How to Play</h3>
+                        <ul className="space-y-3 text-black">
                             <li className="flex items-start">
-                                <span className="bg-blue-700 text-white rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">1</span>
+                                <span className="rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">1</span>
                                 <span>Find matching pairs in the grid</span>
                             </li>
                             <li className="flex items-start">
-                                <span className="bg-blue-700 text-white rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">2</span>
+                                <span className="rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">2</span>
                                 <span>Click on one card and then its matching pair, or use drag and drop</span>
                             </li>
                             <li className="flex items-start">
-                                <span className="bg-blue-700 text-white rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">3</span>
+                                <span className="rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">3</span>
                                 <span>Correct matches will turn green, incorrect matches will turn red</span>
                             </li>
                             <li className="flex items-start">
-                                <span className="bg-blue-700 text-white rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">4</span>
+                                <span className="rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">4</span>
                                 <span>Match all pairs in the shortest time possible</span>
                             </li>
                             <li className="flex items-start">
-                                <span className="bg-blue-700 text-white rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">5</span>
+                                <span className="rounded-full w-6 h-6 flex items-center justify-center mr-2 mt-0.5 flex-shrink-0">5</span>
                                 <span>Cards are randomly arranged for a more challenging experience</span>
                             </li>
                         </ul>
@@ -876,7 +876,7 @@ export default function MatchingGame({ examIds, onBack }) {
                     </div>
                     
                     {bestTime && (
-                        <div className="mt-8 text-center text-gray-400">
+                        <div className="mt-6 md:mt-8 text-center text-gray-400">
                             <p>Your best time: <span className="font-bold text-blue-400">{formatTime(bestTime)}</span></p>
                         </div>
                     )}
@@ -913,17 +913,17 @@ export default function MatchingGame({ examIds, onBack }) {
 
     if (gameState === "complete") {
         return (
-            <div className="flex flex-col items-center justify-center py-8 px-4 w-screen h-screen">
+            <div className="flex flex-col items-center justify-center py-4 md:py-8 px-4 w-full h-full min-h-[500px]">
                 {/* Include the style tag for custom CSS */}
                 <style dangerouslySetInnerHTML={{ __html: styles }} />
                 <div className="w-full max-w-3xl">
-                    <div className="mb-8 text-center">
+                    <div className="mb-6 md:mb-8 text-center">
                         <FaTrophy className="text-yellow-400 text-6xl mx-auto mb-4" />
                         <h2 className="text-2xl sm:text-3xl font-bold mb-2">Game Complete!</h2>
                         <p className="text-lg">You've matched all the pairs</p>
                     </div>
                     
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 md:mb-8">
                         <div className="border border-gray-700 p-4 rounded-lg text-center">
                             <p className="mb-1">Your Time</p>
                             <p className="text-2xl font-bold text-blue-400">{formatTime(timer)}</p>
@@ -944,7 +944,7 @@ export default function MatchingGame({ examIds, onBack }) {
                     
                     {/* Show leaderboard if it's available */}
                     {examIds.length === 1 && (
-                        <div className="mb-8">
+                        <div className="mb-6 md:mb-8">
                             {showRankings && rankings.length > 0 ? (
                                 renderLeaderboard()
                             ) : (
@@ -992,7 +992,7 @@ export default function MatchingGame({ examIds, onBack }) {
     return (
         <div 
             ref={gameContainerRef}
-            className={`text-white w-full h-screen overflow-hidden p-2 sm:p-4 ${
+            className={`text-white w-full h-full min-h-[500px] max-h-screen overflow-hidden p-2 sm:p-4 ${
                 isFullscreen ? 'fixed inset-0 z-50' : ''
             }`}
         >
@@ -1045,8 +1045,8 @@ export default function MatchingGame({ examIds, onBack }) {
             </div>
             
             {/* Game Board - Single Grid layout */}
-            <div className="container mx-auto h-[calc(100vh-80px)] sm:h-[calc(100vh-90px)] overflow-hidden sm:overflow-auto py-1 sm:py-2">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 h-full">
+            <div className="container mx-auto h-[calc(100vh-80px)] sm:h-[calc(100%-70px)] md:h-[calc(100%-80px)] overflow-auto py-1 sm:py-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1 sm:gap-2 md:gap-4 h-full">
                     {gameItems.all && gameItems.all.map(item => {
                         const isSelected = 
                             (selections.first?.id === item.id) || 
@@ -1076,7 +1076,7 @@ export default function MatchingGame({ examIds, onBack }) {
                         return (
                             <div
                                 key={item.id}
-                                className={`${bgColor} border ${borderColor} rounded-lg p-1 sm:p-4 cursor-pointer select-none flex items-center justify-center h-14 sm:h-auto sm:aspect-[4/3] text-center ${
+                                className={`${bgColor} border ${borderColor} rounded-lg p-1 sm:p-2 md:p-4 cursor-pointer select-none flex items-center justify-center min-h-[60px] sm:min-h-[80px] md:min-h-[100px] text-center ${
                                     isMatched ? 'opacity-50' : ''
                                 } ${
                                     isSelected ? 'outline outline-2 outline-blue-400' : ''
@@ -1087,8 +1087,8 @@ export default function MatchingGame({ examIds, onBack }) {
                                 onDragOver={handleDragOver}
                                 onDrop={(e) => handleDrop(e, item)}
                             >
-                                <div className="overflow-hidden max-w-full">
-                                    <p className="text-xs sm:text-base md:text-lg font-medium text-black truncate">
+                                <div className="overflow-auto max-h-full max-w-full scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-transparent">
+                                    <p className="text-xs sm:text-sm md:text-base font-medium text-black">
                                         {item.content}
                                     </p>
                                 </div>

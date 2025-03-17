@@ -47,10 +47,10 @@ export default function FriendsPage() {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <a onClick={() => router.back()} className="fixed top-0 left-0 p-4 flex items-center">
+      <Link href="/dashboard" className="fixed top-0 left-0 p-4 flex items-center">
         <FiArrowLeft className="w-5 h-5 mr-2" />
-        Back to Dashboard
-      </a>
+        Back
+      </Link>
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">Friends</h1>
         <p className="text-gray-600 dark:text-gray-400">
@@ -60,7 +60,7 @@ export default function FriendsPage() {
       
       <FriendsManager />
       
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+      <div className="bg-white rounded-lg shadow-md p-6">
         <h2 className="text-2xl font-bold mb-4">Benefits of Adding Friends</h2>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

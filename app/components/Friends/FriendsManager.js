@@ -8,7 +8,6 @@ import { FiSearch, FiUserPlus, FiUserMinus, FiUser, FiUsers, FiArrowUp, FiArrowD
 import { calculateLevel } from '../../utils/xpTracker';
 import toast from 'react-hot-toast';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
-
 // Get color for level indicator based on level
 const getLevelColor = (level) => {
   if (level >= 100) return 'bg-yellow-500';
@@ -341,7 +340,7 @@ const FriendsManager = () => {
     const level = calculateLevel(user.xp || 0);
     
     return (
-      <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+      <div className="flex items-center justify-between p-4 bg-white  rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-3">
           <div className="relative h-12 w-12 rounded-full overflow-hidden">
             <Image 
@@ -391,7 +390,7 @@ const FriendsManager = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-6">
+    <div className="bg-white  rounded-lg shadow-md p-6 mb-6">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold">Friends</h2>
         <div className="flex space-x-2">

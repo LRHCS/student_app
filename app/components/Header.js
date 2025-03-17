@@ -51,7 +51,7 @@ const Header = () => {
   
   // Add state for daily claimed tasks and task count
   const [dailyClaimedTasks, setDailyClaimedTasks] = useState([]);
-  const [dailyTaskCount, setDailyTaskCount] = useState(6);
+  const [dailyTaskCount, setDailyTaskCount] = useState(7);
   
   // Search state
   const [showSearch, setShowSearch] = useState(false);
@@ -437,8 +437,8 @@ const Header = () => {
       let unclaimedTasksCount = 0;
       let totalUnclaimedXP = 0;
       
-      // Calculate daily tasks progress (fixed at 6 total tasks)
-      const dailyTaskCount = 6;
+      // Calculate daily tasks progress (fixed at 7 total tasks)
+      const dailyTaskCount = 7;
       setDailyTaskCount(dailyTaskCount);
       const dailyProgress = Math.round((claimedTasksToday.length / dailyTaskCount) * 100);
       setDailyTasksProgress(dailyProgress);
@@ -593,11 +593,11 @@ const Header = () => {
       
       if (!data?.daily_claimed_tasks) {
         setTasksStreak(0);
+        setIsTaskStreakMaintained(false);
         return;
       }
       
       const taskData = data.daily_claimed_tasks;
-      const taskCount = 6; // Total daily tasks
       let streak = 0;
       let date = new Date();
       let yesterday = false;
@@ -606,7 +606,7 @@ const Header = () => {
       const today = date.toISOString().split('T')[0];
       const todayTasks = taskData[today] || [];
       setDailyClaimedTasks(todayTasks); // Update state with today's tasks
-      const isTodayComplete = todayTasks.length >= taskCount;
+      const isTodayComplete = todayTasks.length >= dailyTaskCount;
       
       // If today is not complete, check if yesterday was
       if (!isTodayComplete) {
@@ -620,7 +620,7 @@ const Header = () => {
         const currentDate = date.toISOString().split('T')[0];
         const tasks = taskData[currentDate] || [];
         
-        if (tasks.length >= taskCount) {
+        if (tasks.length >= dailyTaskCount) {
           streak++;
           date.setDate(date.getDate() - 1);
         } else {
@@ -629,12 +629,14 @@ const Header = () => {
       }
       
       // Set the streak maintenance flag (streak continued from yesterday)
+      // Only set to true if there's actually a streak to maintain (streak > 0)
       setIsTaskStreakMaintained(yesterday && streak > 0);
       setTasksStreak(streak);
       
     } catch (error) {
       console.error('Error calculating tasks streak:', error);
       setTasksStreak(0);
+      setIsTaskStreakMaintained(false);
     }
   };
 
@@ -918,7 +920,7 @@ const Header = () => {
                   </Link>
 
                   {/* Tasks Streak */}
-                  <Link href="/tasks" className={` w-fit flex items-center bg-gray-100 ${isTaskStreakMaintained ? 'hover:bg-gray-200' : 'hover:bg-orange-400'} ${isTaskStreakMaintained ? 'bg-gray-100' : 'bg-orange-200'} transition-colors rounded-full px-2 py-0.5`}>
+                  <Link href="/tasks" className={`w-fit flex items-center bg-gray-100 ${isTaskStreakMaintained && streak > 0 ? 'hover:bg-orange-400 bg-orange-200' : 'hover:bg-gray-200'} transition-colors rounded-full px-2 py-0.5`}>
                     <FaTasks className="w-3.5 h-3.5 text-gray-600" />
                     <span className="ml-1 text-xs text-gray-600 font-medium flex items-center">
                       {tasksStreak}
@@ -946,7 +948,7 @@ const Header = () => {
                   </div>
 
                   {/* Streak Display */}
-                  <div className={`w-fit flex items-center  ${isStreakMaintained ? 'hover:bg-gray-200' : 'hover:bg-orange-400'} ${isStreakMaintained ? 'bg-gray-100' : 'bg-orange-200'} transition-colors rounded-full px-2 py-0.5`}>
+                  <div className={`w-fit flex items-center ${isStreakMaintained && streak > 0 ? 'hover:bg-orange-400 bg-orange-200' : 'hover:bg-gray-200 bg-gray-100'} transition-colors rounded-full px-2 py-0.5`}>
                     <span className="text-xs text-gray-600 font-medium flex items-center">
                       🔥 {streak}
                       {isStreakMaintained && streak > 0 && (
@@ -1047,16 +1049,16 @@ const Header = () => {
                       {/* Tasks Streak in mobile menu */}
                       <Link
                         href="/tasks"
-                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
+                        className={`w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded ${isTaskStreakMaintained && tasksStreak > 0 ? 'bg-orange-50' : ''}`}
                         onClick={() => setShowMobileMenu(false)}
                       >
                         <FaTasks className="w-4 h-4 mr-3 text-purple-600" />
                         <span>Tasks Streak</span>
                         <div className="ml-auto flex items-center text-purple-700">
-                          <span className="font-medium">
+                          <span className={`font-medium ${isTaskStreakMaintained && tasksStreak > 0 ? 'text-orange-600' : ''}`}>
                             {tasksStreak}
                             {isTaskStreakMaintained && tasksStreak > 0 && (
-                              <span className="ml-1 text-purple-500" title="Streak maintained from yesterday">
+                              <span className="ml-1 text-orange-500" title="Streak maintained from yesterday">
                                 <RiTimeLine className="inline-block w-3 h-3" />
                               </span>
                             )}
