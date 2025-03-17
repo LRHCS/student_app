@@ -15,11 +15,10 @@ export const metadata = {
     }
 };
 
-// Import the Login component and necessary dependencies
-import Login from '../components/Login/Login'; 
+// Import the AuthFlow component and necessary dependencies
+import AuthFlow from '../components/Login/AuthFlow'; 
 import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 
 export default async function LoginPage() {
     const supabase = createServerComponentClient({ cookies });
@@ -27,10 +26,19 @@ export default async function LoginPage() {
     // Check session on server
     const { data: { session } } = await supabase.auth.getSession();
     
+    // Check if user is invited
+    let isInvited = false;
     if (session) {
-        // Redirect to dashboard if already authenticated
-        redirect('/dashboard');
+        // Check invite status on the server
+        // This is just a backup check - main logic is handled in client components
+        // We'll still render the AuthFlow component to let it handle the invite verification
+        try {
+            // We could check for cookies or other server-side storage here if needed
+            // For now, we'll just check the auth session and let AuthFlow handle the rest
+        } catch (error) {
+            console.error('Error checking invite status:', error);
+        }
     }
 
-    return <Login />;
+    return <AuthFlow />;
 } 

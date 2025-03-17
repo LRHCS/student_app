@@ -74,7 +74,7 @@ const LandingPage = () => {
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2, duration: 0.6 }}
             >
-              The Everything App with AI, For Students
+              The Everything App with AI, For <p className="text-6xl md:text-8xl underline decoration-gradient-to-r from-black to-violet-600">Students</p>
             </motion.h1>
             
             <motion.p 

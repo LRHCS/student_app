@@ -15,7 +15,7 @@ const getBaseUrl = () => {
   return process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 }
 
-export default function Login() {
+export default function Login({ onAuthSuccess }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
@@ -33,16 +33,19 @@ export default function Login() {
   useEffect(() => {
     const checkSession = async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (session) {
+      if (session && !onAuthSuccess) {
         setRedirecting(true)
         router.push('/dashboard')
+      } else if (session && onAuthSuccess) {
+        // If we're in the AuthFlow, let it handle the redirect
+        onAuthSuccess(session.user)
       }
     }
     
     checkSession()
-  }, [router, supabase])
+  }, [router, supabase, onAuthSuccess])
 
-  // Handle successful authentication and redirection
+  // Handle successful authentication
   const handleAuthSuccess = async (userData) => {
     try {
       setRedirecting(true)
@@ -52,6 +55,13 @@ export default function Login() {
         setUser(userData)
       }
       
+      // If we're in the AuthFlow, let it handle the redirect
+      if (onAuthSuccess) {
+        onAuthSuccess(userData)
+        return
+      }
+      
+      // Otherwise, handle the redirect ourselves
       // Add cache busting to prevent stale redirects
       const dashboardUrl = new URL('/dashboard', getBaseUrl())
       dashboardUrl.searchParams.set('ts', Date.now().toString())
@@ -212,7 +222,7 @@ export default function Login() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-background-900">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600 mb-4"></div>
-        <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Redirecting to dashboard...</h2>
+        <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Redirecting...</h2>
         <p className="text-gray-600 dark:text-gray-400 mt-2">Please wait while we set up your session.</p>
       </div>
     );
