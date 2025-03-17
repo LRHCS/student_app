@@ -4,6 +4,45 @@ import { useState } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
 import { FaLock, FaArrowRight } from 'react-icons/fa'
 
+// Utility function to create a secure token
+function generateSecureToken(userId, timestamp) {
+  // Combine user ID and timestamp for uniqueness
+  const baseString = `${userId}_${timestamp}_inviteVerified`
+  
+  // Create a simple hash (in a real app, you might want to use a more secure algorithm)
+  let hash = 0
+  for (let i = 0; i < baseString.length; i++) {
+    const char = baseString.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash // Convert to 32bit integer
+  }
+  
+  // Convert to a randomized-looking string
+  const secureToken = btoa(`${hash}_${timestamp}`).replace(/=/g, '')
+    .replace(/\+/g, '-').replace(/\//g, '_')
+  
+  return secureToken
+}
+
+// Utility function to store invite verification securely
+function storeInviteVerification(userId) {
+  if (!userId) return false
+  
+  try {
+    const timestamp = Date.now()
+    const token = generateSecureToken(userId, timestamp)
+    
+    // Store the token and timestamp
+    localStorage.setItem('iv_token', token)
+    localStorage.setItem('iv_timestamp', timestamp.toString())
+    
+    return true
+  } catch (error) {
+    console.error('Error storing verification:', error)
+    return false
+  }
+}
+
 export default function InviteCode({ onVerified }) {
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -21,18 +60,73 @@ export default function InviteCode({ onVerified }) {
     setError(null)
 
     try {
+      // First get the current user
+      const { data: { user } } = await supabase.auth.getUser()
+      
+      if (!user) {
+        throw new Error('User not authenticated')
+      }
+      
       // Query the invite_code table to check if the code exists
       const { data, error } = await supabase
         .from('invite_code')
-        .select('code')
+        .select('code, id, used_by, user_count')
         .eq('code', code.trim())
         .single()
 
       if (error) throw error
       
       if (data) {
-        // Store the verified status in localStorage
-        localStorage.setItem('inviteVerified', 'true')
+        // Store the verified status securely with the user ID
+        const stored = storeInviteVerification(user.id)
+        
+        if (!stored) {
+          throw new Error('Failed to store verification status securely')
+        }
+        
+        // Update the invite code usage tracking
+        // First, prepare the updated used_by JSONB
+        const usedBy = data.used_by || [];
+        
+        // Only add the user if they're not already in the list
+        if (!usedBy.includes(user.id)) {
+          usedBy.push(user.id);
+          
+          // Update the invite code with new usage data
+          const { error: updateError } = await supabase
+            .from('invite_code')
+            .update({
+              used_by: usedBy,
+              user_count: (data.user_count || 0) + 1,
+              last_used_at: new Date().toISOString()
+            })
+            .eq('id', data.id);
+            
+          if (updateError) {
+            console.error('Warning: Failed to update invite code usage stats:', updateError);
+            // We'll continue even if this fails, as the user has been verified
+          }
+        }
+        
+        // Set cookie via fetch (won't be http-only but middleware will set the secure one)
+        document.cookie = `inviteVerified=true; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax;`
+        
+        // Set custom header for middleware to detect verification status
+        const originalFetch = window.fetch
+        window.fetch = function(url, options = {}) {
+          const newOptions = { ...options }
+          if (!newOptions.headers) {
+            newOptions.headers = {}
+          }
+          
+          // Add custom header to all fetch requests
+          newOptions.headers = {
+            ...newOptions.headers,
+            'x-invite-verified': 'true'
+          }
+          
+          return originalFetch(url, newOptions)
+        }
         
         // Call the callback function
         onVerified()

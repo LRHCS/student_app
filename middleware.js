@@ -42,15 +42,15 @@ export async function middleware(req) {
   
   // If not invite verified, redirect to invite verification
   if (!inviteVerified) {
-    // Check local storage value from the request headers (custom header set by client)
-    const localStorageInviteVerified = req.headers.get('x-invite-verified') === 'true'
+    // Check custom header, which is set when the secure localStorage verification is done
+    const clientSideVerified = req.headers.get('x-invite-verified') === 'true'
     
-    if (!localStorageInviteVerified) {
+    if (!clientSideVerified) {
       const redirectUrl = new URL('/verify-invite', req.url)
       return NextResponse.redirect(redirectUrl)
     }
     
-    // If localStorage has verification but no cookie, set the cookie
+    // If client-side verification passed but no cookie, set the cookie
     const response = NextResponse.next()
     response.cookies.set('inviteVerified', 'true', {
       httpOnly: true,

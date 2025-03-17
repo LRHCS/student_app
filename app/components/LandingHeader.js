@@ -145,7 +145,7 @@ const LandingHeader = () => {
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
           transition={{ duration: 0.3 }}
-          className="md:hidden bg-white dark:bg-gray-900 px-4 py-2 shadow-lg"
+          className="md:hidden bg-white  px-4 py-2 shadow-lg"
         >
           <div className="flex flex-col space-y-4 py-4">
             <a
@@ -175,14 +175,14 @@ const LandingHeader = () => {
               <div className="flex flex-col gap-4">
                 <Link
                   href="/login"
-                  className="text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-medium transition-colors text-center"
+                  className="border-2 border-violet-600 rounded-full px-6 py-2 hover:text-primary-700 dark:hover:text-primary-300 font-medium transition-colors text-center"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Log in
                 </Link>
                 <Link
                   href="/login"
-                  className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center"
+                  className="bg-violet-600 hover:bg-primary-700  px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 text-center"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Sign up

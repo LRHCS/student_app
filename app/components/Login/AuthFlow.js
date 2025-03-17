@@ -6,6 +6,42 @@ import { useRouter } from 'next/navigation'
 import Login from './Login'
 import InviteCode from './InviteCode'
 
+// Utility function to check if invite is verified (must match the one in InviteVerificationPage.js)
+function checkInviteVerification(userId) {
+  if (!userId || typeof window === 'undefined') return false
+  
+  try {
+    const storedToken = localStorage.getItem('iv_token')
+    const storedTimestamp = localStorage.getItem('iv_timestamp')
+    
+    if (!storedToken || !storedTimestamp) return false
+    
+    // Recreate the expected token for verification
+    const baseString = `${userId}_${storedTimestamp}_inviteVerified`
+    
+    // Create hash (must match the algorithm in InviteVerificationPage.js)
+    let hash = 0
+    for (let i = 0; i < baseString.length; i++) {
+      const char = baseString.charCodeAt(i)
+      hash = ((hash << 5) - hash) + char
+      hash = hash & hash // Convert to 32bit integer
+    }
+    
+    // Create the expected token
+    const expectedToken = btoa(`${hash}_${storedTimestamp}`).replace(/=/g, '')
+      .replace(/\+/g, '-').replace(/\//g, '_')
+    
+    // Verify the token matches and isn't too old (30 days max)
+    const isValid = storedToken === expectedToken
+    const isNotExpired = Date.now() - parseInt(storedTimestamp, 10) < 30 * 24 * 60 * 60 * 1000
+    
+    return isValid && isNotExpired
+  } catch (error) {
+    console.error('Error checking verification:', error)
+    return false
+  }
+}
+
 export default function AuthFlow() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isInviteVerified, setIsInviteVerified] = useState(false)
@@ -19,15 +55,16 @@ export default function AuthFlow() {
     const checkAuth = async () => {
       setLoading(true)
       
-      // Check if invite code has been verified before
-      const inviteVerified = localStorage.getItem('inviteVerified') === 'true'
-      setIsInviteVerified(inviteVerified)
-      
       // Check authentication status
       const { data: { session } } = await supabase.auth.getSession()
+      
       if (session) {
         setIsAuthenticated(true)
         setUser(session.user)
+        
+        // Check if invite code has been verified securely
+        const inviteVerified = checkInviteVerification(session.user.id)
+        setIsInviteVerified(inviteVerified)
         
         // If already authenticated and invite verified, redirect to dashboard
         if (inviteVerified) {
