@@ -1,20 +1,23 @@
-// Added SEO meta tags using metadata export for Next.js
+import { viewport } from '../config/viewport';
+import { sharedMetadata } from '../config/metadata';
+
+export { viewport };
+
 export const metadata = {
+    ...sharedMetadata,
     title: 'Dashboard | LearnInDoo',
     description: 'Access your personalized dashboard and manage your profile on LearnInDoo.',
     openGraph: {
+        ...sharedMetadata.openGraph,
         title: 'Dashboard | LearnInDoo',
         description: 'Access your personalized dashboard and manage your profile on LearnInDoo.',
-        url: 'https://yourdomain.com', // Replace with your actual domain
     },
     twitter: {
-        card: 'summary_large_image',
-        site: '@your_twitter_handle', // Replace with your Twitter handle
+        ...sharedMetadata.twitter,
         title: 'Dashboard | LearnInDoo',
         description: 'Access your personalized dashboard and manage your profile on LearnInDoo.'
     }
 };
-
 
 import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
@@ -22,7 +25,6 @@ import DashboardClient from './DashboardClient';
 import { loadDashboardData } from "../utils/loadDashboardData";
 import LoadingCard from '../components/LoadingCard';
 import { redirect } from 'next/navigation';
-
 
 // Marking the component as async allows us to await the cookies API
 export default async function DashboardPage() {

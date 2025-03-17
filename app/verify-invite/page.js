@@ -1,15 +1,19 @@
-// Added SEO meta tags using metadata export for Next.js
+import { viewport } from '../config/viewport';
+import { sharedMetadata } from '../config/metadata';
+
+export { viewport };
+
 export const metadata = {
+    ...sharedMetadata,
     title: 'Verify Invitation | Learnindoo',
     description: 'Enter your invitation code to access Learnindoo.',
     openGraph: {
+        ...sharedMetadata.openGraph,
         title: 'Verify Invitation | Learnindoo',
         description: 'Enter your invitation code to access Learnindoo.',
-        url: 'https://learnindoo.com', 
     },
     twitter: {
-        card: 'summary_large_image',
-        site: '@learnindoo',
+        ...sharedMetadata.twitter,
         title: 'Verify Invitation | Learnindoo',
         description: 'Enter your invitation code to access Learnindoo.'
     }

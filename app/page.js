@@ -1,13 +1,20 @@
-// Modern landing page for Learnindoo
+import { viewport } from './config/viewport';
+import { sharedMetadata } from './config/metadata';
+
+export { viewport };
+
 export const metadata = {
+    ...sharedMetadata,
     title: 'Learnindoo - The Everything App with AI, For Students',
     description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.',
     openGraph: {
+        ...sharedMetadata.openGraph,
         title: 'Learnindoo - The Everything App with AI, For Students',
         description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.',
         url: 'https://learnindoo.com',
     },
     twitter: {
+        ...sharedMetadata.twitter,
         card: 'summary_large_image',
         site: '@learnindoo',
         title: 'Learnindoo - The Everything App with AI, For Students',

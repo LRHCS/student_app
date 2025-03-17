@@ -3,6 +3,10 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import NotesClient from './NotesClient';
 import { DragProvider } from '../../../../../../contexts/DragContext';
+import { viewport } from '../../../../../../config/viewport';
+import { sharedMetadata } from '../../../../../../config/metadata';
+
+export { viewport };
 
 // Dynamically generate SEO metadata based on the note title
 export async function generateMetadata({ params }) {
@@ -25,16 +29,16 @@ export async function generateMetadata({ params }) {
     }
 
     return {
+        ...sharedMetadata,
         title: `${noteTitle} | LearnInDoo`,
         description: `View and manage note: ${noteTitle}.`,
         openGraph: {
+            ...sharedMetadata.openGraph,
             title: `${noteTitle} | LearnInDoo`,
             description: `View and manage note: ${noteTitle}.`,
-            url: 'https://yourdomain.com', // Replace with your actual domain
         },
         twitter: {
-            card: 'summary_large_image',
-            site: '@your_twitter_handle', // Replace with your Twitter handle
+            ...sharedMetadata.twitter,
             title: `${noteTitle} | LearnInDoo`,
             description: `View and manage note: ${noteTitle}.`
         }

@@ -372,7 +372,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
         setUserAnswer("");
         setAnswerFeedback(null);
         handleNext();
-      }, 1500);
+      }, 100);
     }
   };
 

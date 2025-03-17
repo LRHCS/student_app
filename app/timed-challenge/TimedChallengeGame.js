@@ -202,7 +202,7 @@ export default function TimedChallengeGame({ flashcards, settings, onEnd }) {
     // Show feedback for a short time, then move to next card
     setTimeout(() => {
       moveToNextCard();
-    }, 1000);
+    }, 100);
   };
   
   // Check if user answer is similar to correct answer
@@ -434,7 +434,7 @@ export default function TimedChallengeGame({ flashcards, settings, onEnd }) {
     // Show feedback for a short time, then move to next card
     setTimeout(() => {
       moveToNextCard();
-    }, 1000);
+    }, 100);
   };
   
   // Handle fill-in-blank input

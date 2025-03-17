@@ -9,17 +9,19 @@ import TimerContainer from "./TimerContainer";
 import JsonLD from './components/JsonLD';
 import AchievementService from './components/AchievementService';
 import { Toaster } from 'react-hot-toast';
+import { viewport } from './config/viewport';
+import { sharedMetadata } from './config/metadata';
 
 const inter = Inter({ subsets: ["latin"] });
 
+export { viewport };
 
 export const metadata = {
+  ...sharedMetadata,
   title: 'Learnindoo - Student All-in-One Note Taking App',
   description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
   keywords: 'student app, note taking, study planner, pomodoro timer, flashcards, active recall, spaced repetition, exam preparation, study groups, education app, student all-in-one app, learnindoo, learnindoo app, learnindoo note taking app, learnindoo study planner, learnindoo pomodoro timer, learnindoo flashcards, learnindoo active recall',
   manifest: '/manifest.json',
-  themeColor: '#000000',
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=5',
   robots: {
     index: true,
     follow: true,
@@ -29,10 +31,7 @@ export const metadata = {
   },
   canonical: 'https://learnindoo.com',
   openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    url: 'https://learnindoo.com',
-    siteName: 'Learnindoo',
+    ...sharedMetadata.openGraph,
     title: 'Learnindoo - Student All-in-One Note Taking App',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: [
@@ -45,8 +44,7 @@ export const metadata = {
     ],
   },
   twitter: {
-    card: 'summary_large_image',
-    site: '@learnindoo',
+    ...sharedMetadata.twitter,
     title: 'Learnindoo - Student All-in-One Note Taking App',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: ['https://learnindoo.com/og-image.png'],
@@ -72,10 +70,7 @@ export const metadata = {
   },
 };
 
-
 export default function RootLayout({ children }) {
-
-
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -128,6 +123,5 @@ export default function RootLayout({ children }) {
         </UserProvider>
       </body>
     </html>
-
   );
 }
