@@ -30,7 +30,18 @@ export function UserProvider({ children }) {
       
       if (error) throw error;
       
-      const friendIds = data?.friends || [];
+      const friends = data?.friends || [];
+      
+      if (friends.length === 0) {
+        setFriends([]);
+        return;
+      }
+      
+      // Extract IDs properly from the complex object structure
+      const friendIds = friends
+        .filter(friend => typeof friend === 'object' && friend !== null && 'uid' in friend)
+        .map(friend => friend.uid)
+        .filter(id => id && typeof id === 'string');
       
       if (friendIds.length === 0) {
         setFriends([]);
@@ -68,13 +79,28 @@ export function UserProvider({ children }) {
       
       const currentFriends = userData.friends || [];
       
-      // Check if already friends
-      if (currentFriends.includes(friendId)) {
-        return { success: false, error: 'Already friends with this user' };
+      // Check if already friends or pending request exists
+      const existingFriendship = currentFriends.find(f => 
+        typeof f === 'object' && f.uid === friendId
+      );
+      
+      if (existingFriendship) {
+        return { 
+          success: false, 
+          error: existingFriendship.confirmed 
+            ? 'Already friends with this user' 
+            : 'Friend request already pending'
+        };
       }
       
-      // Add friend to list
-      const updatedFriends = [...currentFriends, friendId];
+      // Add friend to list as outgoing request
+      const newFriendship = {
+        uid: friendId,
+        sender: true,    // Current user is the sender
+        confirmed: false // Not confirmed yet
+      };
+      
+      const updatedFriends = [...currentFriends, newFriendship];
       
       const { error: updateError } = await supabase
         .from('profiles')
@@ -83,22 +109,33 @@ export function UserProvider({ children }) {
       
       if (updateError) throw updateError;
       
-      // Also add current user to friend's list (mutual friendship)
-      const { data: friendsFriends, error: friendsFriendsError } = await supabase
+      // Also add current user to friend's list as incoming request
+      const { data: friendData, error: friendDataError } = await supabase
         .from('profiles')
         .select('friends')
         .eq('id', friendId)
         .single();
       
-      if (!friendsFriendsError) {
-        const friendsCurrentFriends = friendsFriends.friends || [];
+      if (!friendDataError) {
+        const friendCurrentFriends = friendData.friends || [];
         
-        if (!friendsCurrentFriends.includes(user.id)) {
-          const friendsUpdatedFriends = [...friendsCurrentFriends, user.id];
+        // Check if the other user already has a relationship with current user
+        const existingRelationship = friendCurrentFriends.find(f => 
+          typeof f === 'object' && f.uid === user.id
+        );
+        
+        if (!existingRelationship) {
+          const incomingRequest = {
+            uid: user.id,
+            sender: false,    // Current user is NOT the sender for them
+            confirmed: false  // Not confirmed yet
+          };
+          
+          const friendUpdatedFriends = [...friendCurrentFriends, incomingRequest];
           
           await supabase
             .from('profiles')
-            .update({ friends: friendsUpdatedFriends })
+            .update({ friends: friendUpdatedFriends })
             .eq('id', friendId);
         }
       }
@@ -129,13 +166,19 @@ export function UserProvider({ children }) {
       
       const currentFriends = userData.friends || [];
       
-      // Check if they are friends
-      if (!currentFriends.includes(friendId)) {
-        return { success: false, error: 'Not friends with this user' };
+      // Check if they have any relationship
+      const existingFriendship = currentFriends.find(f => 
+        typeof f === 'object' && f.uid === friendId
+      );
+      
+      if (!existingFriendship) {
+        return { success: false, error: 'No relationship with this user' };
       }
       
       // Remove friend from list
-      const updatedFriends = currentFriends.filter(id => id !== friendId);
+      const updatedFriends = currentFriends.filter(f => 
+        !(typeof f === 'object' && f.uid === friendId)
+      );
       
       const { error: updateError } = await supabase
         .from('profiles')
@@ -144,22 +187,28 @@ export function UserProvider({ children }) {
       
       if (updateError) throw updateError;
       
-      // Also remove current user from friend's list (mutual unfriending)
-      const { data: friendsFriends, error: friendsFriendsError } = await supabase
+      // Also remove current user from friend's list
+      const { data: friendData, error: friendDataError } = await supabase
         .from('profiles')
         .select('friends')
         .eq('id', friendId)
         .single();
       
-      if (!friendsFriendsError) {
-        const friendsCurrentFriends = friendsFriends.friends || [];
+      if (!friendDataError) {
+        const friendCurrentFriends = friendData.friends || [];
         
-        if (friendsCurrentFriends.includes(user.id)) {
-          const friendsUpdatedFriends = friendsCurrentFriends.filter(id => id !== user.id);
+        const existingRelationship = friendCurrentFriends.find(f => 
+          typeof f === 'object' && f.uid === user.id
+        );
+        
+        if (existingRelationship) {
+          const friendUpdatedFriends = friendCurrentFriends.filter(f => 
+            !(typeof f === 'object' && f.uid === user.id)
+          );
           
           await supabase
             .from('profiles')
-            .update({ friends: friendsUpdatedFriends })
+            .update({ friends: friendUpdatedFriends })
             .eq('id', friendId);
         }
       }

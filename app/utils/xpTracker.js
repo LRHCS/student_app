@@ -228,7 +228,7 @@ export async function isFirstStudySessionOfDay(userId) {
  */
 export function calculateLevel(xp) {
   // Tiered level calculation with fixed XP requirements per tier
-  if (!xp || xp < 0) return 1;
+  if (!xp || xp < 0) return 1; // Always return at least level 1
   
   // XP requirements per level tier
   const tierRequirements = [
@@ -242,7 +242,7 @@ export function calculateLevel(xp) {
   ];
   
   let remainingXP = xp;
-  let level = 1;
+  let level = 1; // Start at level 1
   let currentTier = 0;
   let previousTierMaxLevel = 0;
   
@@ -324,7 +324,14 @@ export function getLevelProgress(xp) {
   
   const xpInCurrentLevel = xp - xpForCurrentLevel;
   const xpRequiredForNextLevel = xpForNextLevel - xpForCurrentLevel;
-  const progressPercent = Math.min(100, Math.floor((xpInCurrentLevel / xpRequiredForNextLevel) * 100));
+  
+  // Calculate progress as a percentage, ensuring it's never 100% for level 1 with 0 XP
+  let progressPercent;
+  if (currentLevel === 1 && xp === 0) {
+    progressPercent = 0; // New user with 0 XP should show 0% progress in level 1
+  } else {
+    progressPercent = Math.min(100, Math.floor((xpInCurrentLevel / xpRequiredForNextLevel) * 100));
+  }
   
   return {
     currentLevel,

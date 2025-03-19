@@ -29,6 +29,7 @@ export async function GET(request) {
       dashboardUrl.searchParams.set('ts', Date.now().toString())
       dashboardUrl.searchParams.set('auth', 'true')
       dashboardUrl.searchParams.set('_', Math.random().toString(36).substring(2, 15))
+      dashboardUrl.searchParams.set('cleanup', 'true') // Flag to trigger cleanup script
       
       // Return with a 307 Temporary Redirect status code and strong cache prevention headers
       return NextResponse.redirect(dashboardUrl, {

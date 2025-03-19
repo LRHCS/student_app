@@ -38,6 +38,29 @@ export default function DashboardClient({ initialData, calendarData }) {
     const { isDarkMode, toggleDarkMode } = useDarkMode();
     const supabase = createClientComponentClient();
     
+    // Clean up any ongoing authentication processes
+    useEffect(() => {
+        // Check if this load is from an auth redirect with cleanup parameter
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('cleanup') || params.has('auth')) {
+            // Clear any authentication in progress flags
+            sessionStorage.removeItem('auth_in_progress');
+            
+            // Clear any auth timeouts
+            if (window.authTimeoutId) {
+                clearTimeout(window.authTimeoutId);
+                window.authTimeoutId = null;
+            }
+            
+            // Remove the query parameters to clean up the URL
+            // Only if this feature is supported by the browser
+            if (window.history && window.history.replaceState) {
+                const cleanUrl = window.location.pathname;
+                window.history.replaceState({}, document.title, cleanUrl);
+            }
+        }
+    }, []);
+    
     // Add logging for initial data
     console.log('Initial Data:', initialData);
     console.log('Pending Invitations:', initialData.pendingInvitations);
@@ -85,6 +108,10 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [hiddenCalendarExams, setHiddenCalendarExams] = useState(new Set());
     // State for shared exams for the calendar
     const [sharedExams, setSharedExams] = useState([]);
+    // Add states for confirmation modals
+    const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+    const [itemToDelete, setItemToDelete] = useState(null);
+    const [deleteType, setDeleteType] = useState(null); // 'course', 'exam', or 'assignment'
 
     const router = useRouter();
 
@@ -326,17 +353,33 @@ export default function DashboardClient({ initialData, calendarData }) {
     };
 
     const handleDeleteClick = async (courseId) => {
-        try {
-            const { error } = await supabase
-                .from('courses')
-                .delete()
-                .eq('id', courseId);
+        // Instead of deleting immediately, show confirmation
+        setItemToDelete(courseId);
+        setDeleteType('course');
+        setShowDeleteConfirmation(true);
+    };
 
-            if (error) throw error;
-            setOrderedCourses(orderedCourses.filter(course => course.id !== courseId));
+    // New function to handle the actual deletion after confirmation
+    const confirmDelete = async () => {
+        try {
+            if (deleteType === 'course' && itemToDelete) {
+                const { error } = await supabase
+                    .from('courses')
+                    .delete()
+                    .eq('id', itemToDelete);
+
+                if (error) throw error;
+                setOrderedCourses(orderedCourses.filter(course => course.id !== itemToDelete));
+            } 
+            // Handle other delete types if needed for exams/assignments
+
+            // Reset the state
+            setShowDeleteConfirmation(false);
+            setItemToDelete(null);
+            setDeleteType(null);
         } catch (error) {
-            console.error('Error deleting course:', error);
-            alert('Failed to delete course');
+            console.error(`Error deleting ${deleteType}:`, error);
+            alert(`Failed to delete ${deleteType}`);
         }
     };
 
@@ -846,6 +889,34 @@ export default function DashboardClient({ initialData, calendarData }) {
                     }} 
                 />
             </div>
+
+            {/* Delete Confirmation Modal */}
+            {showDeleteConfirmation && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
+                    <div className="bg-white p-6 rounded-lg shadow-lg w-96">
+                        <h3 className="text-xl font-semibold mb-4">Confirm Deletion</h3>
+                        <p className="mb-6">
+                            {deleteType === 'course' ? 
+                                'Are you sure you want to delete this course? This action cannot be undone.' : 
+                                `Are you sure you want to delete this ${deleteType}? This action cannot be undone.`}
+                        </p>
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={() => setShowDeleteConfirmation(false)}
+                                className="px-4 py-2 border rounded-md hover:bg-gray-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmDelete}
+                                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600"
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Add Course Modal */}
             {isAddingCourse && (

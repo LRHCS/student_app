@@ -50,9 +50,9 @@ function AudioNotes({ lessonId, canEdit }) {
         return;
       }
 
-      // List all files in the audio_note bucket with path containing lessonId
+      // List all files in the audionote bucket with path containing lessonId
       const { data, error } = await supabase.storage
-        .from('audio_note')
+        .from('audionote')
         .list(`${user.id}/${lessonId}`);
 
       if (error) {
@@ -231,7 +231,7 @@ function AudioNotes({ lessonId, canEdit }) {
       
       // Upload audio file to Supabase storage
       const { error: uploadError } = await supabase.storage
-        .from('audio_note')
+        .from('audionote')
         .upload(filePath, audioBlob);
 
       if (uploadError) {
@@ -248,7 +248,7 @@ function AudioNotes({ lessonId, canEdit }) {
         
         // Upload transcript to Supabase storage
         const { error: transcriptError } = await supabase.storage
-          .from('audio_note')
+          .from('audionote')
           .upload(transcriptPath, transcriptBlob);
 
         if (transcriptError) {
@@ -289,7 +289,7 @@ function AudioNotes({ lessonId, canEdit }) {
       
       // Get the public URL for the audio file
       const { data } = supabase.storage
-        .from('audio_note')
+        .from('audionote')
         .getPublicUrl(`${user.id}/${lessonId}/${fileName}`);
       
       if (data) {

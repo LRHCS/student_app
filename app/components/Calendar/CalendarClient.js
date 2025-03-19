@@ -613,39 +613,65 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         }
     };
 
-    const handleDeleteExam = async (examId) => {
-        if (window.confirm('Are you sure you want to delete this exam?')) {
-            const { error } = await supabase
-                .from("exams")
-                .delete()
-                .eq("id", examId)
-                .eq("uid", userId);
+    // Add states for delete confirmation modal
+    const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+    const [itemToDelete, setItemToDelete] = useState(null);
+    const [deleteType, setDeleteType] = useState(null); // 'exam' or 'assignment'
 
-            if (!error) {
-                setExams(exams.filter(exam => exam.id !== examId));
-                toast.success('Exam deleted successfully!');
-            } else {
-                console.error("Error deleting exam:", error);
-                toast.error('Failed to delete exam. Please try again.');
-            }
-        }
+    const handleDeleteExam = async (examId) => {
+        // Show confirmation modal instead of using window.confirm
+        setItemToDelete(examId);
+        setDeleteType('exam');
+        setShowDeleteConfirmation(true);
     };
 
     const handleDeleteAssignment = async (assignmentId) => {
-        if (window.confirm('Are you sure you want to delete this assignment?')) {
-            const { error } = await supabase
-                .from("assignments")
-                .delete()
-                .eq("id", assignmentId)
-                .eq("uid", userId);
+        // Show confirmation modal instead of using window.confirm
+        setItemToDelete(assignmentId);
+        setDeleteType('assignment');
+        setShowDeleteConfirmation(true);
+    };
 
-            if (!error) {
-                setAssignments(assignments.filter(assignment => assignment.id !== assignmentId));
-                toast.success('Assignment deleted successfully!');
-            } else {
-                console.error("Error deleting assignment:", error);
-                toast.error('Failed to delete assignment. Please try again.');
+    // New function to handle the actual deletion after confirmation
+    const confirmDelete = async () => {
+        try {
+            if (deleteType === 'exam' && itemToDelete) {
+                const { error } = await supabase
+                    .from("exams")
+                    .delete()
+                    .eq("id", itemToDelete)
+                    .eq("uid", userId);
+
+                if (!error) {
+                    setExams(exams.filter(exam => exam.id !== itemToDelete));
+                    toast.success('Exam deleted successfully!');
+                } else {
+                    console.error("Error deleting exam:", error);
+                    toast.error('Failed to delete exam. Please try again.');
+                }
+            } else if (deleteType === 'assignment' && itemToDelete) {
+                const { error } = await supabase
+                    .from("assignments")
+                    .delete()
+                    .eq("id", itemToDelete)
+                    .eq("uid", userId);
+
+                if (!error) {
+                    setAssignments(assignments.filter(assignment => assignment.id !== itemToDelete));
+                    toast.success('Assignment deleted successfully!');
+                } else {
+                    console.error("Error deleting assignment:", error);
+                    toast.error('Failed to delete assignment. Please try again.');
+                }
             }
+
+            // Reset the state
+            setShowDeleteConfirmation(false);
+            setItemToDelete(null);
+            setDeleteType(null);
+        } catch (error) {
+            console.error(`Error deleting ${deleteType}:`, error);
+            toast.error(`Failed to delete ${deleteType}`);
         }
     };
 
@@ -1549,6 +1575,32 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             </button>
                         </div>
                     </form>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {showDeleteConfirmation && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
+                    <div className="bg-white p-6 rounded-lg shadow-lg w-96">
+                        <h3 className="text-xl font-semibold mb-4">Confirm Deletion</h3>
+                        <p className="mb-6">
+                            Are you sure you want to delete this {deleteType}? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={() => setShowDeleteConfirmation(false)}
+                                className="px-4 py-2 border rounded-md hover:bg-gray-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmDelete}
+                                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600"
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

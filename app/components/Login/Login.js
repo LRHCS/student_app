@@ -43,6 +43,16 @@ export default function Login({ onAuthSuccess }) {
     }
     
     checkSession()
+    
+    // Clean up any ongoing authentication process on unmount
+    return () => {
+      if (window.authTimeoutId) {
+        clearTimeout(window.authTimeoutId)
+        window.authTimeoutId = null
+      }
+      // Remove the auth in progress flag
+      sessionStorage.removeItem('auth_in_progress')
+    }
   }, [router, supabase, onAuthSuccess])
 
   // Handle successful authentication
@@ -191,13 +201,32 @@ export default function Login({ onAuthSuccess }) {
 
     try {
       setLoading(true)
+      
+      // Set a flag in sessionStorage to track authentication state
+      sessionStorage.setItem('auth_in_progress', 'true')
+      
+      // Create a timeout to clean up if auth takes too long
+      const authTimeoutId = setTimeout(() => {
+        // If we're still on this page after timeout, auth was likely canceled
+        if (sessionStorage.getItem('auth_in_progress') === 'true') {
+          sessionStorage.removeItem('auth_in_progress')
+          setLoading(false)
+          setError('Authentication timed out. Please try again.')
+        }
+      }, 120000) // 2 minute timeout
+      
+      // Store the timeout ID so it can be cleared on unmount
+      window.authTimeoutId = authTimeoutId
+      
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           captchaToken,
           redirectTo: `${getBaseUrl()}/auth/callback`,
           queryParams: {
-            next: '/dashboard'
+            next: '/dashboard',
+            // Add a timestamp to prevent caching issues
+            _: Date.now().toString()
           }
         }
       });
@@ -208,6 +237,13 @@ export default function Login({ onAuthSuccess }) {
       // as the redirect will be handled by Supabase, and the callback
       // route will complete the process
     } catch (error) {
+      // Clean up on error
+      sessionStorage.removeItem('auth_in_progress')
+      if (window.authTimeoutId) {
+        clearTimeout(window.authTimeoutId)
+        window.authTimeoutId = null
+      }
+      
       console.error('OAuth error:', error);
       setError(error.message);
       setLoading(false);

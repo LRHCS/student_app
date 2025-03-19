@@ -2,7 +2,7 @@
     "mcpServers": {
       "supabase": {
         "command": "cmd /c npx",
-        "args": ["-y", "@modelcontextprotocol/server-postgres", "postgresql://postgres.gujrbvrsscxdfvlazkzk:PRwThcRjt5oKXKKE@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"]
+        "args": ["-y", "@modelcontextprotocol/server-postgres", "postgresql://postgres.vomdkzhllaojsfjdqban:PRwThcRjt5oKXKKE@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"]
       }
     }
   }

@@ -68,6 +68,10 @@ export default function CourseClient({ initialData }) {
     const [currentExam, setCurrentExam] = useState(null);
     const [selectedTopicForExam, setSelectedTopicForExam] = useState("");
     const [editExamTitle, setEditExamTitle] = useState("");
+    // Add state for delete confirmation modal
+    const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+    const [itemToDelete, setItemToDelete] = useState(null);
+    const [deleteType, setDeleteType] = useState(null); // 'exam', 'assignment', or 'lesson'
 
     // Add a useEffect to check user authentication
     useEffect(() => {
@@ -469,27 +473,10 @@ export default function CourseClient({ initialData }) {
     };
 
     const deleteLesson = async (lessonId) => {
-        if (window.confirm("Are you sure you want to delete this lesson?")) {
-            const { error } = await supabase
-                .from("lessons")
-                .delete()
-                .eq("id", lessonId);
-
-            if (error) {
-                console.error("Error deleting lesson:", error);
-                toast.error('Failed to delete lesson. Please try again.');
-                return;
-            }
-
-            setExamLessons(prevLessons => {
-                const newLessons = { ...prevLessons };
-                Object.keys(newLessons).forEach(examId => {
-                    newLessons[examId] = newLessons[examId].filter(lesson => lesson.id !== lessonId);
-                });
-                return newLessons;
-            });
-            toast.success('Lesson deleted successfully!');
-        }
+        // Show confirmation modal instead of using window.confirm
+        setItemToDelete(lessonId);
+        setDeleteType('lesson');
+        setShowDeleteConfirmation(true);
     };
 
     const updateExamDate = async (examId, newDate) => {
@@ -529,84 +516,17 @@ export default function CourseClient({ initialData }) {
     };
 
     const deleteExam = async (examId) => {
-            try {
-                // First delete all related exam_topics entries
-                const { error: examTopicsError } = await supabase
-                    .from("exam_topics")
-                    .delete()
-                    .eq("exam_id", examId);
-                
-                if (examTopicsError) {
-                    console.error("Error deleting related exam topics:", examTopicsError);
-                    toast.error('Failed to delete exam. Please try again.');
-                    return;
-                }
-                
-                // Then delete all related lessons/notes
-                if (examLessons[examId] && examLessons[examId].length > 0) {
-                    const lessonIds = examLessons[examId].map(lesson => lesson.id);
-                    const { error: lessonsError } = await supabase
-                        .from("lessons")
-                        .delete()
-                        .in("id", lessonIds);
-                    
-                    if (lessonsError) {
-                        console.error("Error deleting related lessons:", lessonsError);
-                        toast.error('Failed to delete related notes. Please try again.');
-                        return;
-                    }
-                }
-
-                // Finally delete the exam
-                const { error } = await supabase
-                    .from("exams")
-                    .delete()
-                    .eq("id", examId);
-
-                if (error) {
-                    console.error("Error deleting exam:", error);
-                    toast.error('Failed to delete exam. Please try again.');
-                    return;
-                }
-
-                // Update the state to remove the deleted exam
-                setExams(prevExams => prevExams.filter(exam => exam.id !== examId));
-                
-                // Clean up examLessons state if needed
-                setExamLessons(prevLessons => {
-                    const newLessons = { ...prevLessons };
-                    delete newLessons[examId];
-                    return newLessons;
-                });
-                
-                toast.success('Exam deleted successfully!');
-            } catch (error) {
-                console.error("Error in delete exam process:", error);
-                toast.error('An error occurred while deleting the exam.');
-            }
-        
+        // Show confirmation modal
+        setItemToDelete(examId);
+        setDeleteType('exam');
+        setShowDeleteConfirmation(true);
     };
 
     const deleteAssignment = async (assignmentId) => {
-            try {
-                const { error } = await supabase
-                    .from("assignments")
-                    .delete()
-                    .eq("id", assignmentId);
-
-                if (error) {
-                    console.error("Error deleting assignment:", error);
-                    toast.error('Failed to delete assignment. Please try again.');
-                    return;
-                }
-
-                // Update the state to remove the deleted assignment
-                setAssignments(prevAssignments => prevAssignments.filter(assignment => assignment.id !== assignmentId));
-                toast.success('Assignment deleted successfully!');
-            } catch (error) {
-                console.error("Error in delete assignment process:", error);
-                toast.error('An error occurred while deleting the assignment.');
-            }
+        // Show confirmation modal
+        setItemToDelete(assignmentId);
+        setDeleteType('assignment');
+        setShowDeleteConfirmation(true);
     };
 
     const handleAddNoteSubmit = async () => {
@@ -748,6 +668,107 @@ export default function CourseClient({ initialData }) {
             )
         );
         toast.success('Exam updated successfully!');
+    };
+
+    // New function to handle the actual deletion after confirmation
+    const confirmDelete = async () => {
+        try {
+            if (deleteType === 'exam' && itemToDelete) {
+                // First delete all related exam_topics entries
+                const { error: examTopicsError } = await supabase
+                    .from("exam_topics")
+                    .delete()
+                    .eq("exam_id", itemToDelete);
+                
+                if (examTopicsError) {
+                    console.error("Error deleting related exam topics:", examTopicsError);
+                    toast.error('Failed to delete exam. Please try again.');
+                    return;
+                }
+                
+                // Then delete all related lessons/notes
+                if (examLessons[itemToDelete] && examLessons[itemToDelete].length > 0) {
+                    const lessonIds = examLessons[itemToDelete].map(lesson => lesson.id);
+                    const { error: lessonsError } = await supabase
+                        .from("lessons")
+                        .delete()
+                        .in("id", lessonIds);
+                    
+                    if (lessonsError) {
+                        console.error("Error deleting related lessons:", lessonsError);
+                        toast.error('Failed to delete related notes. Please try again.');
+                        return;
+                    }
+                }
+
+                // Finally delete the exam
+                const { error } = await supabase
+                    .from("exams")
+                    .delete()
+                    .eq("id", itemToDelete);
+
+                if (error) {
+                    console.error("Error deleting exam:", error);
+                    toast.error('Failed to delete exam. Please try again.');
+                    return;
+                }
+
+                // Update the state to remove the deleted exam
+                setExams(prevExams => prevExams.filter(exam => exam.id !== itemToDelete));
+                
+                // Clean up examLessons state if needed
+                setExamLessons(prevLessons => {
+                    const newLessons = { ...prevLessons };
+                    delete newLessons[itemToDelete];
+                    return newLessons;
+                });
+                
+                toast.success('Exam deleted successfully!');
+            } else if (deleteType === 'assignment' && itemToDelete) {
+                const { error } = await supabase
+                    .from("assignments")
+                    .delete()
+                    .eq("id", itemToDelete);
+
+                if (error) {
+                    console.error("Error deleting assignment:", error);
+                    toast.error('Failed to delete assignment. Please try again.');
+                    return;
+                }
+
+                // Update the state to remove the deleted assignment
+                setAssignments(prevAssignments => prevAssignments.filter(assignment => assignment.id !== itemToDelete));
+                toast.success('Assignment deleted successfully!');
+            } else if (deleteType === 'lesson' && itemToDelete) {
+                const { error } = await supabase
+                    .from("lessons")
+                    .delete()
+                    .eq("id", itemToDelete);
+
+                if (error) {
+                    console.error("Error deleting lesson:", error);
+                    toast.error('Failed to delete lesson. Please try again.');
+                    return;
+                }
+
+                setExamLessons(prevLessons => {
+                    const newLessons = { ...prevLessons };
+                    Object.keys(newLessons).forEach(examId => {
+                        newLessons[examId] = newLessons[examId].filter(lesson => lesson.id !== itemToDelete);
+                    });
+                    return newLessons;
+                });
+                toast.success('Lesson deleted successfully!');
+            }
+
+            // Reset the state
+            setShowDeleteConfirmation(false);
+            setItemToDelete(null);
+            setDeleteType(null);
+        } catch (error) {
+            console.error(`Error deleting ${deleteType}:`, error);
+            toast.error(`Failed to delete ${deleteType}`);
+        }
     };
 
     // Add loading state to UI
@@ -1222,6 +1243,32 @@ export default function CourseClient({ initialData }) {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {showDeleteConfirmation && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 backdrop-blur-sm">
+                    <div className="bg-white p-6 rounded-lg shadow-lg w-96">
+                        <h3 className="text-xl font-semibold mb-4">Confirm Deletion</h3>
+                        <p className="mb-6">
+                            Are you sure you want to delete this {deleteType}? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={() => setShowDeleteConfirmation(false)}
+                                className="px-4 py-2 border rounded-md hover:bg-gray-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmDelete}
+                                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600"
+                            >
+                                Delete
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
