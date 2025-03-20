@@ -19,7 +19,8 @@ import {
   FaCalculator,
   FaFlask,
   FaLanguage,
-  FaPuzzlePiece
+  FaPuzzlePiece,
+  FaSave
 } from "react-icons/fa";
 import { FaArrowLeft } from "react-icons/fa";
 
@@ -42,6 +43,14 @@ export default function PracticeExamClient({ initialData }) {
   const [showAnswers, setShowAnswers] = useState(false);
   const [progressPercent, setProgressPercent] = useState(0);
   const [error, setError] = useState(null);
+  const [isSavingQuestions, setIsSavingQuestions] = useState(false);
+  const [savedQuestionsSuccess, setSavedQuestionsSuccess] = useState(false);
+  const [selectedQuestionsToSave, setSelectedQuestionsToSave] = useState({
+    multipleChoice: {},
+    shortAnswer: {},
+    essay: {},
+    specialized: {}
+  });
 
   const generateExam = async () => {
     setIsLoading(true);
@@ -359,6 +368,12 @@ export default function PracticeExamClient({ initialData }) {
       specialized: {}
     });
     setShowAnswers(false);
+    setSelectedQuestionsToSave({
+      multipleChoice: {},
+      shortAnswer: {},
+      essay: {},
+      specialized: {}
+    });
   };
 
   // Function to update the practice exam count
@@ -421,6 +436,201 @@ export default function PracticeExamClient({ initialData }) {
       console.error('Error updating practice exam count:', error);
       toast.error('Failed to save practice exam results');
     }
+  };
+
+  // Function to save practice exam questions as practice questions
+  const saveAsPracticeQuestions = async () => {
+    setIsSavingQuestions(true);
+    setSavedQuestionsSuccess(false);
+    
+    try {
+      // Get the current lesson to save the questions to
+      const { data: lessonData, error: lessonError } = await supabase
+        .from("lessons")
+        .select("id, practice_question")
+        .eq("topic_id", initialData.topicId)
+        .order("created_at", { ascending: false })
+        .limit(1);
+        
+      if (lessonError) {
+        throw lessonError;
+      }
+      
+      if (!lessonData || lessonData.length === 0) {
+        throw new Error("No lessons found for this topic. Add a lesson first to save practice questions.");
+      }
+      
+      const lessonId = lessonData[0].id;
+      const existingQuestions = lessonData[0].practice_question?.questions || [];
+      
+      // Format the questions to save
+      const newQuestions = [];
+      
+      // Add multiple choice questions
+      examData.multipleChoice?.forEach((q, index) => {
+        if (selectedQuestionsToSave.multipleChoice[index]) {
+          newQuestions.push({
+            id: `exam-mc-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            question: q.question,
+            answer: q.correctAnswer,
+            type: "multipleChoice",
+            options: q.options,
+            explanation: q.explanation,
+            state: "new"
+          });
+        }
+      });
+      
+      // Add short answer questions
+      examData.shortAnswer?.forEach((q, index) => {
+        if (selectedQuestionsToSave.shortAnswer[index]) {
+          newQuestions.push({
+            id: `exam-sa-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            question: q.question,
+            answer: q.modelAnswer,
+            type: "shortAnswer",
+            state: "new"
+          });
+        }
+      });
+      
+      // Add essay questions
+      examData.essay?.forEach((q, index) => {
+        if (selectedQuestionsToSave.essay[index]) {
+          newQuestions.push({
+            id: `exam-essay-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            question: q.question,
+            answer: q.keyPoints.join("\n"),
+            type: "essay",
+            state: "new"
+          });
+        }
+      });
+      
+      // Add specialized questions
+      examData.specialized?.forEach((q, index) => {
+        if (selectedQuestionsToSave.specialized[index]) {
+          newQuestions.push({
+            id: `exam-spec-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            question: q.question,
+            answer: q.solution || "No model solution provided",
+            type: "specialized",
+            specializedType: q.type,
+            state: "new"
+          });
+        }
+      });
+
+      if (newQuestions.length === 0) {
+        throw new Error("No questions selected to save. Please select at least one question.");
+      }
+      
+      // Combine with existing questions
+      const updatedQuestions = [...existingQuestions, ...newQuestions];
+      
+      // Save to database
+      const { error: updateError } = await supabase
+        .from("lessons")
+        .update({
+          practice_question: { questions: updatedQuestions },
+          updated_at: new Date().toISOString(),
+          last_practice_questions_update: new Date().toISOString()
+        })
+        .eq("id", lessonId);
+        
+      if (updateError) {
+        throw updateError;
+      }
+      
+      toast.success(`${newQuestions.length} practice questions saved successfully!`);
+      setSavedQuestionsSuccess(true);
+
+      // Clear selection after saving
+      setSelectedQuestionsToSave({
+        multipleChoice: {},
+        shortAnswer: {},
+        essay: {},
+        specialized: {}
+      });
+    } catch (error) {
+      console.error("Error saving practice questions:", error);
+      toast.error(error.message || "Failed to save practice questions");
+    } finally {
+      setIsSavingQuestions(false);
+    }
+  };
+
+  // Function to toggle selection of a question for saving
+  const toggleQuestionSelection = (questionType, index) => {
+    setSelectedQuestionsToSave(prev => ({
+      ...prev,
+      [questionType]: {
+        ...prev[questionType],
+        [index]: !prev[questionType][index]
+      }
+    }));
+  };
+
+  // Function to select or deselect all questions of a specific type
+  const toggleAllQuestionsOfType = (questionType, isSelected) => {
+    if (!examData || !examData[questionType]) return;
+
+    const updatedSelection = {};
+    examData[questionType].forEach((_, index) => {
+      updatedSelection[index] = isSelected;
+    });
+
+    setSelectedQuestionsToSave(prev => ({
+      ...prev,
+      [questionType]: updatedSelection
+    }));
+  };
+
+  // Function to select/deselect all questions in the exam
+  const toggleAllQuestions = (isSelected) => {
+    const newSelection = {
+      multipleChoice: {},
+      shortAnswer: {},
+      essay: {},
+      specialized: {}
+    };
+
+    if (examData.multipleChoice) {
+      examData.multipleChoice.forEach((_, index) => {
+        newSelection.multipleChoice[index] = isSelected;
+      });
+    }
+
+    if (examData.shortAnswer) {
+      examData.shortAnswer.forEach((_, index) => {
+        newSelection.shortAnswer[index] = isSelected;
+      });
+    }
+
+    if (examData.essay) {
+      examData.essay.forEach((_, index) => {
+        newSelection.essay[index] = isSelected;
+      });
+    }
+
+    if (examData.specialized) {
+      examData.specialized.forEach((_, index) => {
+        newSelection.specialized[index] = isSelected;
+      });
+    }
+
+    setSelectedQuestionsToSave(newSelection);
+  };
+
+  // Helper function to count selected questions
+  const countSelectedQuestions = () => {
+    let count = 0;
+    
+    for (const questionType in selectedQuestionsToSave) {
+      count += Object.values(selectedQuestionsToSave[questionType]).filter(Boolean).length;
+    }
+    
+    return count;
   };
 
   // Render the intro screen
@@ -643,6 +853,9 @@ export default function PracticeExamClient({ initialData }) {
 
   // Render the review screen
   if (currentStep === "review") {
+    // Calculate the total number of selected questions
+    const selectedQuestionCount = countSelectedQuestions();
+    
     return (
       <div className="container mx-auto px-4 py-8 max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
@@ -697,6 +910,62 @@ export default function PracticeExamClient({ initialData }) {
             </div>
           </div>
 
+          {/* Question selection controls */}
+          {showAnswers && !savedQuestionsSuccess && (
+            <div className="bg-blue-50 p-4 rounded-lg mb-6 border border-blue-200">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-medium text-blue-800">Select questions to save as practice questions</h3>
+                <div className="text-sm text-blue-800">{selectedQuestionCount} questions selected</div>
+              </div>
+              <div className="flex flex-wrap gap-2 mb-2">
+                <button 
+                  onClick={() => toggleAllQuestions(true)}
+                  className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded"
+                >
+                  Select All
+                </button>
+                <button 
+                  onClick={() => toggleAllQuestions(false)}
+                  className="text-xs bg-gray-600 hover:bg-gray-700 text-white px-2 py-1 rounded"
+                >
+                  Deselect All
+                </button>
+                {examData.multipleChoice.length > 0 && (
+                  <button 
+                    onClick={() => toggleAllQuestionsOfType('multipleChoice', true)}
+                    className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded"
+                  >
+                    Select All Multiple Choice
+                  </button>
+                )}
+                {examData.shortAnswer.length > 0 && (
+                  <button 
+                    onClick={() => toggleAllQuestionsOfType('shortAnswer', true)}
+                    className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded"
+                  >
+                    Select All Short Answer
+                  </button>
+                )}
+                {examData.essay.length > 0 && (
+                  <button 
+                    onClick={() => toggleAllQuestionsOfType('essay', true)}
+                    className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded"
+                  >
+                    Select All Essay
+                  </button>
+                )}
+                {examData.specialized && examData.specialized.length > 0 && (
+                  <button 
+                    onClick={() => toggleAllQuestionsOfType('specialized', true)}
+                    className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded"
+                  >
+                    Select All Specialized
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Multiple Choice Section */}
           {examData.multipleChoice.length > 0 && (
             <div className="mb-8">
@@ -706,9 +975,22 @@ export default function PracticeExamClient({ initialData }) {
               {examData.multipleChoice.map((question, qIndex) => (
                 <div key={`mc-${qIndex}`} className="mb-6 p-4 bg-gray-50 rounded-lg">
                   <div className="flex justify-between">
-                    <p className="font-medium mb-3">
-                      {qIndex + 1}. {question.question}
-                    </p>
+                    <div className="flex items-start">
+                      {showAnswers && !savedQuestionsSuccess && (
+                        <div className="mr-2 mt-1">
+                          <input
+                            type="checkbox"
+                            id={`mc-save-${qIndex}`}
+                            checked={!!selectedQuestionsToSave.multipleChoice[qIndex]}
+                            onChange={() => toggleQuestionSelection('multipleChoice', qIndex)}
+                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                        </div>
+                      )}
+                      <p className="font-medium mb-3">
+                        {qIndex + 1}. {question.question}
+                      </p>
+                    </div>
                     <button 
                       onClick={() => goToStep("multipleChoice", qIndex)}
                       className="text-sm text-blue-600 hover:underline ml-2 whitespace-nowrap"
@@ -764,9 +1046,22 @@ export default function PracticeExamClient({ initialData }) {
               {examData.shortAnswer.map((question, qIndex) => (
                 <div key={`sa-${qIndex}`} className="mb-6 p-4 bg-gray-50 rounded-lg">
                   <div className="flex justify-between">
-                    <p className="font-medium mb-3">
-                      {qIndex + 1}. {question.question}
-                    </p>
+                    <div className="flex items-start">
+                      {showAnswers && !savedQuestionsSuccess && (
+                        <div className="mr-2 mt-1">
+                          <input
+                            type="checkbox"
+                            id={`sa-save-${qIndex}`}
+                            checked={!!selectedQuestionsToSave.shortAnswer[qIndex]}
+                            onChange={() => toggleQuestionSelection('shortAnswer', qIndex)}
+                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                        </div>
+                      )}
+                      <p className="font-medium mb-3">
+                        {qIndex + 1}. {question.question}
+                      </p>
+                    </div>
                     <button 
                       onClick={() => goToStep("shortAnswer", qIndex)}
                       className="text-sm text-blue-600 hover:underline ml-2 whitespace-nowrap"
@@ -798,9 +1093,22 @@ export default function PracticeExamClient({ initialData }) {
               {examData.essay.map((question, qIndex) => (
                 <div key={`essay-${qIndex}`} className="mb-6 p-4 bg-gray-50 rounded-lg">
                   <div className="flex justify-between">
-                    <p className="font-medium mb-3">
-                      {qIndex + 1}. {question.question}
-                    </p>
+                    <div className="flex items-start">
+                      {showAnswers && !savedQuestionsSuccess && (
+                        <div className="mr-2 mt-1">
+                          <input
+                            type="checkbox"
+                            id={`essay-save-${qIndex}`}
+                            checked={!!selectedQuestionsToSave.essay[qIndex]}
+                            onChange={() => toggleQuestionSelection('essay', qIndex)}
+                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                        </div>
+                      )}
+                      <p className="font-medium mb-3">
+                        {qIndex + 1}. {question.question}
+                      </p>
+                    </div>
                     <button 
                       onClick={() => goToStep("essay", qIndex)}
                       className="text-sm text-blue-600 hover:underline ml-2 whitespace-nowrap"
@@ -869,14 +1177,27 @@ export default function PracticeExamClient({ initialData }) {
                   <div key={`specialized-${qIndex}`} className="mb-6 p-4 bg-gray-50 rounded-lg">
                     <div className="flex justify-between items-start">
                       <div className="flex items-start">
-                        <div className="mr-2 mt-1">{getQuestionTypeIcon(question.type)}</div>
-                        <div>
-                          <p className="font-medium mb-2">
-                            {qIndex + 1}. {question.question}
-                          </p>
-                          <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-xs rounded-full capitalize">
-                            {question.type?.replace(/_/g, ' ')}
-                          </span>
+                        {showAnswers && !savedQuestionsSuccess && (
+                          <div className="mr-2 mt-1">
+                            <input
+                              type="checkbox"
+                              id={`spec-save-${qIndex}`}
+                              checked={!!selectedQuestionsToSave.specialized[qIndex]}
+                              onChange={() => toggleQuestionSelection('specialized', qIndex)}
+                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                            />
+                          </div>
+                        )}
+                        <div className="flex items-start">
+                          <div className="mr-2 mt-1">{getQuestionTypeIcon(question.type)}</div>
+                          <div>
+                            <p className="font-medium mb-2">
+                              {qIndex + 1}. {question.question}
+                            </p>
+                            <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-xs rounded-full capitalize">
+                              {question.type?.replace(/_/g, ' ')}
+                            </span>
+                          </div>
                         </div>
                       </div>
                       <button 
@@ -987,7 +1308,37 @@ export default function PracticeExamClient({ initialData }) {
             >
               <FaChevronLeft className="mr-2" /> Back to Exam
             </button>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
+              {showAnswers && !savedQuestionsSuccess && (
+                <button
+                  onClick={saveAsPracticeQuestions}
+                  disabled={isSavingQuestions || selectedQuestionCount === 0}
+                  className={`
+                    text-white font-medium py-2 px-4 rounded-md flex items-center
+                    ${isSavingQuestions || selectedQuestionCount === 0 
+                      ? 'bg-gray-400 cursor-not-allowed' 
+                      : 'bg-green-600 hover:bg-green-700'}
+                  `}
+                >
+                  {isSavingQuestions ? (
+                    <>
+                      <FaSpinner className="animate-spin mr-2" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <FaSave className="mr-2" />
+                      Save {selectedQuestionCount} Selected Questions
+                    </>
+                  )}
+                </button>
+              )}
+              {savedQuestionsSuccess && (
+                <div className="bg-green-100 text-green-800 px-4 py-2 rounded-md flex items-center">
+                  <FaCheck className="mr-2" />
+                  Saved as Practice Questions
+                </div>
+              )}
               <button
                 onClick={restartExam}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md flex items-center"

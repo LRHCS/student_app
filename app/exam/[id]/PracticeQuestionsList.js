@@ -116,7 +116,7 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                                 Flashcards
                             </Link>
                             <Link
-                                href={`/flashcards?topic_id=${examId}&mode=learning`}
+                                href={`/practice-questions?exam_id=${examId}&mode=learning`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
                             >
@@ -126,7 +126,7 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                                 </span>
                             </Link>
                             <Link
-                                href={`/flashcards?topic_id=${examId}&mode=test`}
+                                href={`/practice-questions?exam_id=${examId}&mode=test`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >
@@ -150,7 +150,7 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                                 Flashcards
                             </Link>
                             <Link
-                                href={`/flashcards?topic_id=${examId}&mode=learning`}
+                                href={`/practice-questions?exam_id=${examId}&mode=learning`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
                             >
@@ -160,7 +160,7 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                                 </span>
                             </Link>
                             <Link
-                                href={`/flashcards?topic_id=${examId}&mode=test`}
+                                href={`/practice-questions?exam_id=${examId}&mode=test`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >

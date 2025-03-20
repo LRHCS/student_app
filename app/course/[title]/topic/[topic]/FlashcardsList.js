@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { supabase } from "../../utils/supabase/client";
+import { supabase } from "../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdSort } from "react-icons/md";
 import Link from "next/link";
 

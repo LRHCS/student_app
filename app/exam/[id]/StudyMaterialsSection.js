@@ -13,6 +13,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
     const [questionsCount, setQuestionsCount] = useState(0);
     const [flashcardsCount, setFlashcardsCount] = useState(0);
     const [dueLearningCount, setDueLearningCount] = useState(0);
+    const [forceRefresh, setForceRefresh] = useState(0);
 
     // Function to update counts from child components
     const updateFlashcardCounts = (totalCount, dueCount) => {
@@ -24,14 +25,34 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
         setQuestionsCount(count);
     };
 
+    // Toggle expansion and force refresh when expanded
+    const toggleExpansion = () => {
+        const newExpandedState = !isExpanded;
+        setIsExpanded(newExpandedState);
+        if (newExpandedState) {
+            // Force a refresh when expanding
+            setForceRefresh(prev => prev + 1);
+        }
+    };
+
     return (
         <div className="mb-6 bg-white rounded-lg shadow-md">
+            {/* Hidden FlashcardList to update counts even when collapsed */}
+            <div className="hidden">
+                <FlashcardList 
+                    examId={examId}
+                    alwaysExpanded={true}
+                    onCountsUpdate={updateFlashcardCounts}
+                    key={`hidden-flashcards-initial`}
+                />
+            </div>
+            
             <div 
                 className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-3 sm:px-4 py-3 bg-gray-100 rounded-t-lg gap-2"
             >
                 <div 
                     className="flex items-center gap-2 cursor-pointer hover:bg-gray-200 px-2 py-1 rounded w-full sm:w-auto"
-                    onClick={() => setIsExpanded(!isExpanded)}
+                    onClick={toggleExpansion}
                 >
                     {isExpanded ? <MdKeyboardArrowDown size={20} /> : <MdKeyboardArrowUp size={20} />}
                     <span className="font-medium">Materials</span>
@@ -42,11 +63,11 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                         <span className="text-gray-500 text-sm">
                             {questionsCount} questions
                         </span>
-                        {dueLearningCount > 0 && (
+                        
                             <span className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded-full">
                                 {dueLearningCount} due
                             </span>
-                        )}
+                        
                     </div>
                 </div>
             </div>
@@ -85,6 +106,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                                     examId={examId}
                                     alwaysExpanded={true}
                                     onCountsUpdate={updateFlashcardCounts}
+                                    key={`flashcards-${forceRefresh}`}
                                 />
                             </div>
                         ) : (

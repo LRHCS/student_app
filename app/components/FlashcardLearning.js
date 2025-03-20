@@ -1,0 +1,593 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { calculateNextReview, prepareLearningSession, calculateCardStats } from "../utils/spacedRepetition";
+import { supabase } from "../utils/supabase/client";
+import toast from "react-hot-toast";
+import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh } from "react-icons/md";
+import Link from "next/link";
+
+export default function FlashcardLearning({ 
+  examId = null, 
+  topicId = null, 
+  examIds = [],
+  mode = "learning",
+  initialCards = [],
+  onComplete = null
+}) {
+  const [cards, setCards] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({
+    totalCards: 0,
+    cardsCompleted: 0,
+    dueToday: 0,
+    dueTomorrow: 0,
+    dueThisWeek: 0,
+    newCards: 0,
+    learningCards: 0,
+    reviewCards: 0,
+    lapsedCards: 0
+  });
+  const [sessionStats, setSessionStats] = useState({
+    again: 0,
+    hard: 0,
+    good: 0,
+    easy: 0,
+    totalReviewed: 0
+  });
+  const [showSessionStats, setShowSessionStats] = useState(false);
+
+  useEffect(() => {
+    if (initialCards.length > 0) {
+      // Use provided cards if available
+      prepareCards(initialCards);
+    } else if (examId || topicId || examIds.length > 0) {
+      // Otherwise fetch cards based on provided IDs
+      fetchCards();
+    } else {
+      setLoading(false);
+      setCards([]);
+    }
+    // Stringify arrays to prevent unnecessary re-renders due to reference changes
+  }, [examId, topicId, JSON.stringify(examIds), JSON.stringify(initialCards)]);
+
+  const fetchCards = async () => {
+    setLoading(true);
+    try {
+      let allCards = [];
+
+      // Fetch cards based on examId
+      if (examId) {
+        const { data: examData, error: examError } = await supabase
+          .from("exams")
+          .select("flashcards")
+          .eq("id", examId)
+          .single();
+
+        if (examError) throw examError;
+
+        if (examData?.flashcards?.questions) {
+          allCards = examData.flashcards.questions.map(card => ({
+            ...card,
+            source: "exam",
+            sourceId: examId
+          }));
+        }
+      }
+      
+      // Fetch cards based on topicId
+      else if (topicId) {
+        // First, get all examIds associated with this topicId
+        const { data: examsTopics, error: examsTopicsError } = await supabase
+          .from("exam_topics")
+          .select("exam_id")
+          .eq("topic_id", topicId);
+          
+        if (examsTopicsError) throw examsTopicsError;
+        
+        if (examsTopics?.length > 0) {
+          const examIds = examsTopics.map(et => et.exam_id);
+          
+          // Fetch flashcards from all related exams
+          const { data: relatedExams, error: relatedExamsError } = await supabase
+            .from("exams")
+            .select("id, flashcards")
+            .in("id", examIds)
+            .not("flashcards", "is", null);
+            
+          if (relatedExamsError) throw relatedExamsError;
+          
+          relatedExams?.forEach(exam => {
+            if (exam.flashcards?.questions) {
+              allCards.push(...exam.flashcards.questions.map(card => ({
+                ...card,
+                source: "exam",
+                sourceId: exam.id
+              })));
+            }
+          });
+        }
+      }
+      
+      // Fetch cards based on multiple examIds
+      else if (examIds.length > 0) {
+        const { data: relatedExams, error: relatedExamsError } = await supabase
+          .from("exams")
+          .select("id, flashcards")
+          .in("id", examIds)
+          .not("flashcards", "is", null);
+          
+        if (relatedExamsError) throw relatedExamsError;
+        
+        relatedExams?.forEach(exam => {
+          if (exam.flashcards?.questions) {
+            allCards.push(...exam.flashcards.questions.map(card => ({
+              ...card,
+              source: "exam",
+              sourceId: exam.id
+            })));
+          }
+        });
+      }
+
+      prepareCards(allCards);
+    } catch (err) {
+      console.error("Error fetching flashcards:", err);
+      toast.error("Failed to load flashcards");
+      setLoading(false);
+    }
+  };
+
+  const prepareCards = (allCards) => {
+    // In learning mode, use the order defined by prepareLearningSession
+    // In test mode, randomize the cards
+    let processedCards;
+    
+    if (mode === "learning") {
+      processedCards = prepareLearningSession(allCards);
+      
+      // Calculate and update statistics
+      const cardStats = calculateCardStats(allCards);
+      setStats(prev => ({
+        ...prev,
+        totalCards: cardStats.totalCards,
+        dueToday: cardStats.dueToday,
+        dueTomorrow: cardStats.dueTomorrow,
+        dueThisWeek: cardStats.dueThisWeek,
+        newCards: cardStats.newCards,
+        learningCards: cardStats.learningCards,
+        reviewCards: cardStats.reviewCards,
+        lapsedCards: cardStats.lapsedCards
+      }));
+    } else {
+      // For test mode, randomize the cards
+      processedCards = [...allCards].sort(() => Math.random() - 0.5);
+    }
+    
+    setCards(processedCards);
+    setCurrentIndex(0);
+    setLoading(false);
+  };
+
+  const getCurrentCard = () => {
+    return cards[currentIndex];
+  };
+
+  const handleAnswer = async (rating) => {
+    // Update session stats
+    setSessionStats(prev => ({
+      ...prev,
+      [rating.toLowerCase()]: prev[rating.toLowerCase()] + 1,
+      totalReviewed: prev.totalReviewed + 1
+    }));
+
+    if (mode === "learning") {
+      // Get current card
+      const currentCard = getCurrentCard();
+      
+      // Calculate next review with SM-2 algorithm
+      const updatedCard = calculateNextReview(currentCard, rating);
+      
+      // Update the card in the local state
+      const newCards = [...cards];
+      newCards[currentIndex] = updatedCard;
+      setCards(newCards);
+      
+      // Save changes to the database
+      await saveCardProgress(updatedCard);
+    }
+    
+    // Move to next card or show completion
+    if (currentIndex < cards.length - 1) {
+      setCurrentIndex(currentIndex + 1);
+      setShowAnswer(false);
+    } else {
+      // Session complete
+      setStats(prev => ({
+        ...prev,
+        cardsCompleted: prev.cardsCompleted + 1
+      }));
+      
+      setShowSessionStats(true);
+      
+      if (onComplete) {
+        onComplete(sessionStats);
+      }
+    }
+  };
+
+  const saveCardProgress = async (card) => {
+    try {
+      // Get current flashcards from the source
+      const { data: sourceData, error: sourceError } = await supabase
+        .from("exams")
+        .select("flashcards")
+        .eq("id", card.sourceId)
+        .single();
+
+      if (sourceError) throw sourceError;
+
+      // Update the specific card in the collection
+      const currentCards = sourceData?.flashcards?.questions || [];
+      const updatedCards = currentCards.map(c => 
+        c.id === card.id 
+          ? {
+              ...c,
+              easeFactor: card.easeFactor,
+              interval: card.interval,
+              repetitions: card.repetitions,
+              lapses: card.lapses,
+              state: card.state,
+              nextReview: card.nextReview,
+              lastReviewed: card.lastReviewed,
+              rating: card.rating
+            } 
+          : c
+      );
+
+      // Save updated cards back to database
+      const { error: updateError } = await supabase
+        .from("exams")
+        .update({
+          flashcards: { questions: updatedCards },
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", card.sourceId);
+
+      if (updateError) throw updateError;
+    } catch (err) {
+      console.error("Error saving card progress:", err);
+      // Don't show error toast to avoid interrupting the user
+    }
+  };
+
+  const resetSession = () => {
+    setShowSessionStats(false);
+    setSessionStats({
+      again: 0,
+      hard: 0,
+      good: 0,
+      easy: 0,
+      totalReviewed: 0
+    });
+    
+    // If in learning mode, prepare a new session based on due cards
+    if (mode === "learning") {
+      prepareCards(cards);
+    } else {
+      // In test mode, just shuffle the cards again
+      const shuffledCards = [...cards].sort(() => Math.random() - 0.5);
+      setCards(shuffledCards);
+      setCurrentIndex(0);
+      setShowAnswer(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center p-8">
+        <div className="w-16 h-16 border-t-4 border-blue-500 border-solid rounded-full animate-spin"></div>
+        <p className="mt-4 text-gray-600">Loading flashcards...</p>
+      </div>
+    );
+  }
+
+  if (cards.length === 0) {
+    return (
+      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+        <div className="flex justify-between items-center mb-6">
+          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+            <MdArrowBack className="mr-1" />
+            <span>Back</span>
+          </Link>
+        </div>
+        
+        <div className="text-center py-12">
+          <div className="text-5xl text-gray-300 mb-4">
+            <MdOutlineFlag className="mx-auto" />
+          </div>
+          <h3 className="text-xl font-semibold mb-2">No Flashcards Available</h3>
+          <p className="text-gray-600 mb-6">
+            There are no flashcards to review. Try adding some flashcards first.
+          </p>
+          <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+            Go Back
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (showSessionStats) {
+    return (
+      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+        <div className="flex justify-between items-center mb-6">
+          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+            <MdArrowBack className="mr-1" />
+            <span>Back</span>
+          </Link>
+          <h2 className="text-xl font-semibold">Session Complete</h2>
+        </div>
+        
+        <div className="bg-blue-50 border border-blue-100 rounded-lg p-6 mb-6">
+          <h3 className="text-lg font-medium mb-4 text-blue-800">Session Summary</h3>
+          
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+              <div className="text-2xl font-bold text-blue-600">{sessionStats.totalReviewed}</div>
+              <div className="text-sm text-gray-600">Cards Reviewed</div>
+            </div>
+            
+            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+              <div className="text-2xl font-bold text-red-500">{sessionStats.again}</div>
+              <div className="text-sm text-gray-600">Again</div>
+            </div>
+            
+            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+              <div className="text-2xl font-bold text-orange-500">{sessionStats.hard}</div>
+              <div className="text-sm text-gray-600">Hard</div>
+            </div>
+            
+            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+              <div className="text-2xl font-bold text-green-500">{sessionStats.good + sessionStats.easy}</div>
+              <div className="text-sm text-gray-600">Good/Easy</div>
+            </div>
+          </div>
+          
+          {/* Bar chart representation */}
+          <div className="h-6 w-full bg-gray-200 rounded-full overflow-hidden mb-2">
+            {sessionStats.totalReviewed > 0 && (
+              <>
+                <div 
+                  className="h-full bg-red-500 float-left" 
+                  style={{ width: `${(sessionStats.again / sessionStats.totalReviewed) * 100}%` }}
+                ></div>
+                <div 
+                  className="h-full bg-orange-500 float-left" 
+                  style={{ width: `${(sessionStats.hard / sessionStats.totalReviewed) * 100}%` }}
+                ></div>
+                <div 
+                  className="h-full bg-green-500 float-left" 
+                  style={{ width: `${(sessionStats.good / sessionStats.totalReviewed) * 100}%` }}
+                ></div>
+                <div 
+                  className="h-full bg-emerald-400 float-left" 
+                  style={{ width: `${(sessionStats.easy / sessionStats.totalReviewed) * 100}%` }}
+                ></div>
+              </>
+            )}
+          </div>
+          
+          {/* Legend */}
+          <div className="flex flex-wrap justify-center gap-4 text-xs text-gray-600">
+            <div className="flex items-center">
+              <div className="w-3 h-3 bg-red-500 rounded-full mr-1"></div>
+              <span>Again ({Math.round((sessionStats.again / sessionStats.totalReviewed) * 100) || 0}%)</span>
+            </div>
+            <div className="flex items-center">
+              <div className="w-3 h-3 bg-orange-500 rounded-full mr-1"></div>
+              <span>Hard ({Math.round((sessionStats.hard / sessionStats.totalReviewed) * 100) || 0}%)</span>
+            </div>
+            <div className="flex items-center">
+              <div className="w-3 h-3 bg-green-500 rounded-full mr-1"></div>
+              <span>Good ({Math.round((sessionStats.good / sessionStats.totalReviewed) * 100) || 0}%)</span>
+            </div>
+            <div className="flex items-center">
+              <div className="w-3 h-3 bg-emerald-400 rounded-full mr-1"></div>
+              <span>Easy ({Math.round((sessionStats.easy / sessionStats.totalReviewed) * 100) || 0}%)</span>
+            </div>
+          </div>
+        </div>
+        
+        {mode === "learning" && (
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 mb-6">
+            <h3 className="text-lg font-medium mb-4">Upcoming Reviews</h3>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-3 rounded-lg shadow-sm">
+                <div className="text-lg font-semibold">{stats.dueToday}</div>
+                <div className="text-sm text-gray-600">Due today</div>
+              </div>
+              <div className="bg-white p-3 rounded-lg shadow-sm">
+                <div className="text-lg font-semibold">{stats.dueTomorrow}</div>
+                <div className="text-sm text-gray-600">Due tomorrow</div>
+              </div>
+              <div className="bg-white p-3 rounded-lg shadow-sm">
+                <div className="text-lg font-semibold">{stats.dueThisWeek}</div>
+                <div className="text-sm text-gray-600">Due this week</div>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        <div className="flex flex-wrap gap-3 justify-center">
+          <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
+            Exit
+          </Link>
+          <button 
+            onClick={resetSession}
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center"
+          >
+            <MdRefresh className="mr-1" />
+            Start New Session
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentCard = getCurrentCard();
+
+  return (
+    <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+      <div className="flex justify-between items-center mb-6">
+        <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+          <MdArrowBack className="mr-1" />
+          <span>Back</span>
+        </Link>
+        
+        <div className="flex items-center">
+          <span className="text-gray-600 mr-3">
+            {currentIndex + 1} / {cards.length}
+          </span>
+          <div className="bg-blue-100 text-blue-800 px-3 py-1 rounded-md text-sm font-medium">
+            {mode === "learning" ? "Learning Mode" : "Test Mode"}
+          </div>
+        </div>
+      </div>
+      
+      {/* Progress bar */}
+      <div className="h-2 bg-gray-200 rounded-full mb-6 overflow-hidden">
+        <div 
+          className="h-full bg-blue-600 transition-all duration-300"
+          style={{ width: `${((currentIndex) / cards.length) * 100}%` }}
+        ></div>
+      </div>
+      
+      {/* Card display */}
+      <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-sm min-h-[200px] flex flex-col">
+        <div className="text-gray-500 text-sm mb-2">
+          {mode === "learning" && currentCard.state && (
+            <span className={`inline-block px-2 py-0.5 rounded-full text-xs mr-2 ${
+              currentCard.state === 'New' ? 'bg-blue-100 text-blue-800' :
+              currentCard.state === 'Learning' ? 'bg-green-100 text-green-800' :
+              currentCard.state === 'Lapsed' ? 'bg-orange-100 text-orange-800' :
+              'bg-purple-100 text-purple-800'
+            }`}>
+              {currentCard.state}
+            </span>
+          )}
+          Question
+        </div>
+        
+        <div className="text-lg mb-4 flex-grow">
+          {currentCard.question}
+        </div>
+        
+        {showAnswer ? (
+          <div className="mt-4 pt-4 border-t border-gray-200">
+            <div className="text-gray-500 text-sm mb-2">Answer</div>
+            <div className="text-lg whitespace-pre-wrap">{currentCard.answer}</div>
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowAnswer(true)}
+            className="mt-auto w-full py-2 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors"
+          >
+            Show Answer
+          </button>
+        )}
+      </div>
+      
+      {/* Rating buttons */}
+      {showAnswer && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <button
+            onClick={() => handleAnswer('Again')}
+            className="p-3 flex flex-col items-center justify-center bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors"
+          >
+            <span className="font-semibold mb-1">Again</span>
+            <span className="text-xs">(&lt; 1m)</span>
+          </button>
+          
+          <button
+            onClick={() => handleAnswer('Hard')}
+            className="p-3 flex flex-col items-center justify-center bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors"
+          >
+            <span className="font-semibold mb-1">Hard</span>
+            <span className="text-xs">
+              {mode === "learning" && currentCard.repetitions > 0 ? 
+                `(${Math.round(currentCard.interval * 1.2)}d)` : 
+                "(1d)"}
+            </span>
+          </button>
+          
+          <button
+            onClick={() => handleAnswer('Good')}
+            className="p-3 flex flex-col items-center justify-center bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition-colors"
+          >
+            <span className="font-semibold mb-1">Good</span>
+            <span className="text-xs">
+              {mode === "learning" && currentCard.repetitions > 1 ? 
+                `(${Math.round(currentCard.interval * (currentCard.easeFactor || 2.5))}d)` : 
+                currentCard.repetitions === 1 ? 
+                "(3d)" : 
+                "(1d)"}
+            </span>
+          </button>
+          
+          <button
+            onClick={() => handleAnswer('Easy')}
+            className="p-3 flex flex-col items-center justify-center bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors"
+          >
+            <span className="font-semibold mb-1">Easy</span>
+            <span className="text-xs">
+              {mode === "learning" && currentCard.repetitions > 1 ? 
+                `(${Math.round(currentCard.interval * (currentCard.easeFactor || 2.5) * 1.3)}d)` : 
+                currentCard.repetitions === 1 ? 
+                "(7d)" : 
+                "(3d)"}
+            </span>
+          </button>
+        </div>
+      )}
+      
+      {/* Card navigation - only show when answer is not visible */}
+      {!showAnswer && (
+        <div className="flex justify-between mt-4">
+          <button
+            disabled={currentIndex === 0}
+            onClick={() => {
+              if (currentIndex > 0) {
+                setCurrentIndex(currentIndex - 1);
+              }
+            }}
+            className={`p-2 flex items-center ${
+              currentIndex === 0 ? 'text-gray-400 cursor-not-allowed' : 'text-blue-600 hover:text-blue-800'
+            }`}
+          >
+            <MdChevronLeft size={20} className="mr-1" />
+            <span>Previous</span>
+          </button>
+          
+          <button
+            disabled={currentIndex === cards.length - 1}
+            onClick={() => {
+              if (currentIndex < cards.length - 1) {
+                setCurrentIndex(currentIndex + 1);
+              }
+            }}
+            className={`p-2 flex items-center ${
+              currentIndex === cards.length - 1 ? 'text-gray-400 cursor-not-allowed' : 'text-blue-600 hover:text-blue-800'
+            }`}
+          >
+            <span>Skip</span>
+            <MdChevronRight size={20} className="ml-1" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+} 

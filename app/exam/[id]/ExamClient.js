@@ -633,7 +633,7 @@ export default function ExamClient({ initialData }) {
                                 <>
                                     <span className="ml-2">
                                         {exam.date 
-                                            ? formatDaysUntil(getDaysUntil(exam.date)) 
+                                            ? formatDaysUntil(getDaysUntil(exam.date)+1) 
                                             : 'No date set'}
                                     </span>
                                     <button

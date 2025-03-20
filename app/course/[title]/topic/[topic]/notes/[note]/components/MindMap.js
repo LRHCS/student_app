@@ -99,7 +99,7 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
                     : selected 
                         ? 'shadow-md min-w-[100px] max-w-[150px]' 
                         : 'shadow-sm hover:shadow-md min-w-[100px] max-w-[150px]'
-            } transition-all duration-300 ease-in-out z-10 ${
+            } transition-all duration-300 ease-in-out z-20 ${
                 node.isCollapsed ? 'border-2 border-dashed border-gray-400' : ''
             } ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             style={{
@@ -165,21 +165,17 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     const endNodeWidth = end.isCenter ? 170 : 140;
     const endNodeHeight = end.isCenter ? 60 : 50;
     
-    // Add extension to ensure connections properly reach the nodes
-    const startExtension = 3;  // Smaller extension to avoid overshooting
-    const endExtension = 0;    // No pull-back needed with proper arrowhead positioning
-    
     // Calculate connection points at the middle of the sides
     // For the start node - always use right side if node is on left, left side if node is on right
     let startX = isStartLeftOfEnd 
-        ? start.position?.x + startNodeWidth/2 + startExtension     // Right side of node
-        : start.position?.x - startNodeWidth/2 - startExtension;   // Left side of node
+        ? start.position?.x + startNodeWidth/2      // Right side of node
+        : start.position?.x - startNodeWidth/2;     // Left side of node
     let startY = start.position?.y;  // Middle height
     
     // For the end node - always use left side if node is on right, right side if node is on left
     let endX = isStartLeftOfEnd 
-        ? end.position?.x - endNodeWidth/2 + endExtension    // Left side of node
-        : end.position?.x + endNodeWidth/2 - endExtension;   // Right side of node
+        ? end.position?.x - endNodeWidth/2     // Left side of node
+        : end.position?.x + endNodeWidth/2;    // Right side of node
     let endY = end.position?.y;  // Middle height
     
     // Calculate distance and angle between nodes for better curve control
@@ -195,7 +191,7 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     // Increase curvature for more organic, flowing branches
     // Shorter branches get more curvature for visual appeal
     const baseCurveFactor = 0.4;
-    const distanceAdjustment = Math.min(1, distance / 500);
+    const distanceAdjustment = Math.min(1, distance / 200);
     const curveOffset = distance * (baseCurveFactor + (0.2 * (1 - distanceAdjustment)));
     
     // Create Bezier curve control points with natural asymmetry
@@ -210,7 +206,7 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     if (isStartLeftOfEnd) {
         // Going right - upward curve at start, leveling toward end
         const perpAngle = angle - (Math.PI / 2);
-        const perpFactor = 0.3;
+        const perpFactor = 0.1;
         
         cx1 = startX + curveOffset * 0.7;
         cy1 = startY + Math.sin(perpAngle) * curveOffset * perpFactor;
@@ -220,7 +216,7 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
     } else {
         // Going left - mirrored but still asymmetric
         const perpAngle = angle + (Math.PI / 2);
-        const perpFactor = 0.3;
+        const perpFactor = 0.1;
         
         cx1 = startX - curveOffset * 0.7;
         cy1 = startY + Math.sin(perpAngle) * curveOffset * perpFactor;
@@ -236,37 +232,20 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
             ? start.color?.bg || end.color?.bg 
             : "#666";
 
-    // Create a unique marker ID for each connection to support different colors
-    const markerId = `arrowhead-${start.id}-${end.id}`;
-
     return (
         <svg
             className="absolute top-0 left-0 w-full h-full pointer-events-none"
             style={{ 
-                zIndex: 0,
+                zIndex: 5,
                 overflow: 'visible' // Allow SVG content to exceed container boundaries
             }}
         >
-            <defs>
-                <marker
-                    id={markerId}
-                    markerWidth="10"
-                    markerHeight="7"
-                    refX="8"
-                    refY="3.5"
-                    orient="auto"
-                    markerUnits="strokeWidth"
-                >
-                    <polygon points="0 0, 10 3.5, 0 7" fill={strokeColor} />
-                </marker>
-            </defs>
             <path
                 d={`M ${startX} ${startY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${endX} ${endY}`}
                 fill="none"
                 stroke={strokeColor}
                 strokeWidth={strokeWidth}
                 strokeDasharray={isTemp ? "5,5" : isCollapsed ? "5,5" : "none"}
-                markerEnd={isTemp ? "" : `url(#${markerId})`}
                 style={{ 
                     transition: 'all 0.3s ease-in-out',
                     strokeLinecap: 'round', // Rounded ends for more organic look
@@ -283,7 +262,8 @@ const HORIZONTAL_SPACING = 260; // Reduced spacing for more compact layout
 const VERTICAL_SPACING = 120;   // Increased spacing between nodes in the same branch
 const GROUP_ANGLE_SPACING = 30; // Angle spacing between different branch groups
 const ANIMATION_DURATION = 500;
-const BRANCH_SPACING_FACTOR = 1.3; // Factor to increase spacing for larger branches
+const BRANCH_SPACING_FACTOR = 1.5; // Increased factor to create more space between branches
+const MIN_VERTICAL_NODE_SPACING = 80; // Minimum vertical space between nodes in the same branch
 
 // More vibrant colors for Buzan method with higher contrast
 const BRANCH_COLORS = [
@@ -298,6 +278,21 @@ const BRANCH_COLORS = [
 ];
 
 const calculateTreeLayout = (nodes, connections) => {
+
+        // Helper function to get all child nodes of a branch
+        const getAllChildNodes = (rootId, childrenMap) => {
+            const result = [];
+            const queue = [rootId];
+            
+            while (queue.length > 0) {
+                const nodeId = queue.shift();
+                const children = childrenMap.get(nodeId) || [];
+                result.push(...children);
+                queue.push(...children);
+            }
+            
+            return result;
+        };
     if (!nodes.length) return nodes;
 
     const centerNode = nodes.find(n => n.isCenter);
@@ -424,61 +419,90 @@ const calculateTreeLayout = (nodes, connections) => {
             }
         });
         
-        // Calculate vertical space needed per hemisphere
-        const calculateTotalVerticalSpace = (branches) => {
-            return branches.reduce((sum, branchId) => {
-                const branchSize = branchSizes.get(branchId);
-                // Approximate vertical space needed based on branch size
-                return sum + Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
-            }, 0);
+        // Calculate the maximum height required for a node at any level
+        const NODE_HEIGHT = 60; // Base height for a node
+        const NODE_PADDING = 30; // Padding between nodes
+
+        // Calculate height needed for a subtree rooted at nodeId
+        const calculateSubtreeHeight = (nodeId) => {
+            const children = childrenMap.get(nodeId) || [];
+            
+            if (children.length === 0) {
+                return NODE_HEIGHT; // Height of a leaf node
+            }
+            
+            // Calculate height needed for each child's subtree
+            const childrenHeights = children.map(calculateSubtreeHeight);
+            
+            // Total height is the sum of all children's heights plus padding between them
+            const totalChildrenHeight = childrenHeights.reduce((sum, height) => sum + height, 0) + 
+                                     (children.length - 1) * NODE_PADDING;
+            
+            // Return the maximum of node's own height and total children height
+            return Math.max(NODE_HEIGHT, totalChildrenHeight);
         };
         
-        const leftSpaceNeeded = calculateTotalVerticalSpace(leftBranches);
-        const rightSpaceNeeded = calculateTotalVerticalSpace(rightBranches);
+        // Calculate vertical space needed for each branch
+        const calculateBranchVerticalSpace = (branchId) => {
+            return calculateSubtreeHeight(branchId) + NODE_PADDING * 2; // Add padding around the branch
+        };
+        
+        // Calculate total vertical space needed for each hemisphere
+        const leftSpaceNeeded = leftBranches.reduce((sum, branchId) => 
+            sum + calculateBranchVerticalSpace(branchId), 0);
+        
+        const rightSpaceNeeded = rightBranches.reduce((sum, branchId) => 
+            sum + calculateBranchVerticalSpace(branchId), 0);
         
         // Position branches on the left side
         let leftCurrentY = -leftSpaceNeeded / 2;
-        leftBranches.forEach((branchId, index) => {
-            const branchSize = branchSizes.get(branchId);
-            const verticalSpace = Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
+        leftBranches.forEach((branchId) => {
+            const branchHeight = calculateBranchVerticalSpace(branchId);
+            const childNodes = getAllChildNodes(branchId, childrenMap);
+            const maxDepth = Math.max(0, ...childNodes.map(id => depths.get(id) || 0));
             
-            // Calculate branch spacing based on size
-            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSize) * BRANCH_SPACING_FACTOR);
-            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor;
+            // Calculate branch spacing based on size and maximum nesting depth
+            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSizes.get(branchId) || 1) * BRANCH_SPACING_FACTOR);
+            const depthBasedSpacing = Math.max(1, Math.log10(maxDepth + 1) * 0.5);
+            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor * depthBasedSpacing;
             
             // Position branch root on the left side
             const x = -branchSpacing;
-            const y = leftCurrentY + (verticalSpace / 2);
+            // Position at the center of this branch's allocated vertical space
+            const y = leftCurrentY + (branchHeight / 2);
             
             positions.set(branchId, { x, y });
             nodeColors.set(branchId, branchColors.get(branchId));
             
             // Update vertical position for next branch
-            leftCurrentY += verticalSpace + VERTICAL_SPACING;
+            leftCurrentY += branchHeight;
             
             // Position child nodes for this branch
             positionBranchNodes(branchId, 'left', x, y, branchSpacing);
         });
         
-        // Position branches on the right side
+        // Position branches on the right side with similar logic
         let rightCurrentY = -rightSpaceNeeded / 2;
-        rightBranches.forEach((branchId, index) => {
-            const branchSize = branchSizes.get(branchId);
-            const verticalSpace = Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
+        rightBranches.forEach((branchId) => {
+            const branchHeight = calculateBranchVerticalSpace(branchId);
+            const childNodes = getAllChildNodes(branchId, childrenMap);
+            const maxDepth = Math.max(0, ...childNodes.map(id => depths.get(id) || 0));
             
-            // Calculate branch spacing based on size
-            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSize) * BRANCH_SPACING_FACTOR);
-            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor;
+            // Calculate branch spacing based on size and maximum nesting depth
+            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSizes.get(branchId) || 1) * BRANCH_SPACING_FACTOR);
+            const depthBasedSpacing = Math.max(1, Math.log10(maxDepth + 1) * 0.5);
+            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor * depthBasedSpacing;
             
             // Position branch root on the right side
             const x = branchSpacing;
-            const y = rightCurrentY + (verticalSpace / 2);
+            // Position at the center of this branch's allocated vertical space
+            const y = rightCurrentY + (branchHeight / 2);
             
             positions.set(branchId, { x, y });
             nodeColors.set(branchId, branchColors.get(branchId));
             
             // Update vertical position for next branch
-            rightCurrentY += verticalSpace + VERTICAL_SPACING;
+            rightCurrentY += branchHeight;
             
             // Position child nodes for this branch
             positionBranchNodes(branchId, 'right', x, y, branchSpacing);
@@ -501,6 +525,42 @@ const calculateTreeLayout = (nodes, connections) => {
             parentChildMap.get(parent).push(nodeId);
         });
         
+        // Store height allocations for each node to maintain consistent spacing
+        const nodeHeightAllocations = new Map();
+        
+        // Calculate the height allocation for each subtree recursively
+        const calculateNodeHeightAllocation = (nodeId) => {
+            const children = childrenMap.get(nodeId) || [];
+            
+            if (children.length === 0) {
+                // Leaf nodes get a fixed height
+                nodeHeightAllocations.set(nodeId, MIN_VERTICAL_NODE_SPACING);
+                return MIN_VERTICAL_NODE_SPACING;
+            }
+            
+            // Calculate height for each child
+            let totalChildrenHeight = 0;
+            children.forEach(childId => {
+                const childHeight = calculateNodeHeightAllocation(childId);
+                totalChildrenHeight += childHeight;
+            });
+            
+            // Add padding between children
+            if (children.length > 1) {
+                totalChildrenHeight += (children.length - 1) * (MIN_VERTICAL_NODE_SPACING * 0.5);
+            }
+            
+            // Ensure minimum height
+            const allocationHeight = Math.max(MIN_VERTICAL_NODE_SPACING, totalChildrenHeight);
+            nodeHeightAllocations.set(nodeId, allocationHeight);
+            return allocationHeight;
+        };
+        
+        // Calculate height allocations for the branch root
+        if (!nodeHeightAllocations.has(branchId)) {
+            calculateNodeHeightAllocation(branchId);
+        }
+        
         // Process each depth level
         branchDepths.forEach(depth => {
             const nodesAtDepth = branchNodes.filter(id => depths.get(id) === depth);
@@ -521,9 +581,8 @@ const calculateTreeLayout = (nodes, connections) => {
                 if (!parentPos) return;
                 
                 const totalChildren = children.length;
-                const verticalSpacing = VERTICAL_SPACING * 0.7;
-                const totalHeight = totalChildren * verticalSpacing;
-                let startY = parentPos.y - (totalHeight / 2) + (verticalSpacing / 2);
+                // Get the total height allocated for this parent
+                const parentAllocation = nodeHeightAllocations.get(parentId) || (MIN_VERTICAL_NODE_SPACING * totalChildren);
                 
                 // Calculate horizontal position based on depth
                 const depthFactor = 0.9 - (0.1 * (depth - 1));
@@ -536,11 +595,22 @@ const calculateTreeLayout = (nodes, connections) => {
                     nodeX = parentPos.x + horizontalStep;
                 }
                 
+                // Calculate total height for all children based on their allocations
+                const childrenAllocations = children.map(id => nodeHeightAllocations.get(id) || MIN_VERTICAL_NODE_SPACING);
+                const totalAllocation = childrenAllocations.reduce((sum, height) => sum + height, 0);
+                
                 // Position each child node
+                let startY = parentPos.y - (totalAllocation / 2);
+                
                 children.forEach((nodeId, index) => {
-                    const nodeY = startY + (index * verticalSpacing);
+                    const nodeAllocation = nodeHeightAllocations.get(nodeId) || MIN_VERTICAL_NODE_SPACING;
+                    
+                    // Center this node within its allocated space
+                    const nodeY = startY + (nodeAllocation / 2);
                     positions.set(nodeId, { x: nodeX, y: nodeY });
-                    nodeColors.set(nodeId, branchColors.get(branchId));
+                    
+                    // Update startY for next node
+                    startY += nodeAllocation;
                 });
             });
         });

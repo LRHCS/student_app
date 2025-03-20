@@ -8,7 +8,7 @@ import { RiDeleteBin5Line } from "react-icons/ri";
 import { supabase } from "../../../../utils/supabase/client";
 import ProfileLink from "../../../../components/Header";
 import PracticeQuestionsList from "../../../../exam/[id]/PracticeQuestionsList";
-import FlashcardsList from "../../../../exam/[id]/FlashcardsList";
+import FlashcardsList from "./FlashcardsList";
 import { PiCardsFill, PiExam } from "../../../../config/icons";
 import { Card } from "../../../../UI";
 import toast from "react-hot-toast";
