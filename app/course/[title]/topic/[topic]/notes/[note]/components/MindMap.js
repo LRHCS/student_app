@@ -46,7 +46,7 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
         }
     };
 
-    // Use the node's color if available, otherwise use defaults
+    // Use the node's color if available, otherwise use defaults - more vibrant colors for Buzan style
     const bgColor = selected 
         ? 'bg-blue-500' 
         : node.color?.bg 
@@ -84,15 +84,18 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
         }
     }, [isDragging, dragStart]);
 
+    // Apply more rounded styles for Buzan method
     return (
         <div
             ref={nodeRef}
             data-node-id={node.id}
-            className={`absolute transform -translate-x-1/2 -translate-y-1/2 px-3 py-2 rounded-md ${
+            className={`absolute transform -translate-x-1/2 -translate-y-1/2 px-3 py-2 ${
+                node.isCenter ? 'rounded-full' : 'rounded-xl'
+            } ${
                 bgColor
             } ${textColor} ${
                 node.isCenter 
-                    ? 'font-semibold shadow-lg min-w-[140px] max-w-[180px]' 
+                    ? 'font-semibold shadow-lg min-w-[160px] min-h-[80px] flex items-center justify-center' 
                     : selected 
                         ? 'shadow-md min-w-[100px] max-w-[150px]' 
                         : 'shadow-sm hover:shadow-md min-w-[100px] max-w-[150px]'
@@ -105,6 +108,7 @@ const Node = ({ node, onDragStart, onDragEnd, onDrag, selected, onClick, onDoubl
                 opacity: node.isVisible === false ? 0 : 1,
                 backgroundColor: node.color?.bg && !selected ? node.color.bg : undefined,
                 color: node.color?.text ? node.color.text : undefined,
+                border: node.isCenter ? 'none' : `2px solid ${node.color?.bg || '#ddd'}`,
                 ...style
             }}
             onClick={(e) => {
@@ -178,36 +182,54 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
         : end.position?.x + endNodeWidth/2 - endExtension;   // Right side of node
     let endY = end.position?.y;  // Middle height
     
-    // Calculate control points for the curve
-    // The distance factor affects the curvature
-    const distance = Math.sqrt(
-        Math.pow(endX - startX, 2) + 
-        Math.pow(endY - startY, 2)
-    );
-    const curveOffset = distance * 0.25; // Less curvature for more direct lines
+    // Calculate distance and angle between nodes for better curve control
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const angle = Math.atan2(dy, dx);
     
-    const midX = (startX + endX) / 2;
-    const midY = (startY + endY) / 2;
+    // Calculate branch depth to adjust curve characteristics
+    const startIsCenter = start.isCenter;
+    const endDepth = start.isCenter ? 1 : 2;
     
-    // Create Bezier curve control points
+    // Increase curvature for more organic, flowing branches
+    // Shorter branches get more curvature for visual appeal
+    const baseCurveFactor = 0.4;
+    const distanceAdjustment = Math.min(1, distance / 500);
+    const curveOffset = distance * (baseCurveFactor + (0.2 * (1 - distanceAdjustment)));
+    
+    // Create Bezier curve control points with natural asymmetry
     let cx1, cy1, cx2, cy2;
     
-    // Direction of the curve depends on whether we're going left or right
+    // Determine branch thickness based on hierarchy and depth (thicker for main branches)
+    const baseThickness = isTemp ? 1 : startIsCenter ? 4 : 3.5 - (endDepth * 0.4);
+    const strokeWidth = Math.max(1.5, baseThickness);
+    
+    // Improved curve control point calculation for more organic flow
+    // This creates a more asymmetric, natural-looking curve
     if (isStartLeftOfEnd) {
-        // Going right
-        cx1 = startX + curveOffset;
-        cy1 = startY;
-        cx2 = endX - curveOffset;
-        cy2 = endY;
+        // Going right - upward curve at start, leveling toward end
+        const perpAngle = angle - (Math.PI / 2);
+        const perpFactor = 0.3;
+        
+        cx1 = startX + curveOffset * 0.7;
+        cy1 = startY + Math.sin(perpAngle) * curveOffset * perpFactor;
+        
+        cx2 = endX - curveOffset * 0.5;
+        cy2 = endY + Math.sin(perpAngle) * curveOffset * perpFactor * 0.7;
     } else {
-        // Going left
-        cx1 = startX - curveOffset;
-        cy1 = startY;
-        cx2 = endX + curveOffset;
-        cy2 = endY;
+        // Going left - mirrored but still asymmetric
+        const perpAngle = angle + (Math.PI / 2);
+        const perpFactor = 0.3;
+        
+        cx1 = startX - curveOffset * 0.7;
+        cy1 = startY + Math.sin(perpAngle) * curveOffset * perpFactor;
+        
+        cx2 = endX + curveOffset * 0.5;
+        cy2 = endY + Math.sin(perpAngle) * curveOffset * perpFactor * 0.7;
     }
 
-    // Determine stroke color from the node colors
+    // Determine stroke color from the node colors with improved brightness
     const strokeColor = isTemp 
         ? "#aaa" 
         : start.color?.bg || end.color?.bg 
@@ -228,42 +250,51 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
             <defs>
                 <marker
                     id={markerId}
-                    markerWidth="8"
-                    markerHeight="6"
-                    refX="7"
-                    refY="3"
+                    markerWidth="10"
+                    markerHeight="7"
+                    refX="8"
+                    refY="3.5"
                     orient="auto"
                     markerUnits="strokeWidth"
                 >
-                    <polygon points="0 0, 8 3, 0 6" fill={strokeColor} />
+                    <polygon points="0 0, 10 3.5, 0 7" fill={strokeColor} />
                 </marker>
             </defs>
             <path
                 d={`M ${startX} ${startY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${endX} ${endY}`}
                 fill="none"
                 stroke={strokeColor}
-                strokeWidth={isTemp ? 1 : 2.5}
+                strokeWidth={strokeWidth}
                 strokeDasharray={isTemp ? "5,5" : isCollapsed ? "5,5" : "none"}
                 markerEnd={isTemp ? "" : `url(#${markerId})`}
+                style={{ 
+                    transition: 'all 0.3s ease-in-out',
+                    strokeLinecap: 'round', // Rounded ends for more organic look
+                    strokeLinejoin: 'round' // Rounded joins for more organic look
+                }}
             />
         </svg>
     );
 };
 
-// Constants for layout
-const HORIZONTAL_SPACING = 320; // Increased horizontal spacing between levels
-const VERTICAL_SPACING = 100;   // Increased vertical spacing between nodes in the same level
-const GROUP_VERTICAL_SPACING = 140; // Increased vertical spacing between different branch groups
+// Constants for layout - adjusted for Buzan method
+const ANGLE_SPREAD = 180; // Only use left/right sides (horizontal layout)
+const HORIZONTAL_SPACING = 260; // Reduced spacing for more compact layout
+const VERTICAL_SPACING = 120;   // Increased spacing between nodes in the same branch
+const GROUP_ANGLE_SPACING = 30; // Angle spacing between different branch groups
 const ANIMATION_DURATION = 500;
+const BRANCH_SPACING_FACTOR = 1.3; // Factor to increase spacing for larger branches
 
-// Color schemes for different branches
+// More vibrant colors for Buzan method with higher contrast
 const BRANCH_COLORS = [
-    { bg: "#ef4444", text: "white" },      // Red
-    { bg: "#f97316", text: "white" },      // Orange
-    { bg: "#eab308", text: "white" },      // Yellow
-    { bg: "#10b981", text: "white" },      // Green
-    { bg: "#0ea5e9", text: "white" },      // Blue
-    { bg: "#8b5cf6", text: "white" },      // Purple
+    { bg: "#FF3366", text: "white" },      // Vibrant red
+    { bg: "#FF9500", text: "white" },      // Vibrant orange
+    { bg: "#FFCC00", text: "white" },      // Vibrant yellow
+    { bg: "#33CC66", text: "white" },      // Vibrant green
+    { bg: "#00CCFF", text: "white" },      // Vibrant blue
+    { bg: "#9966FF", text: "white" },      // Vibrant purple
+    { bg: "#FF6699", text: "white" },      // Pink
+    { bg: "#00CC99", text: "white" },      // Teal
 ];
 
 const calculateTreeLayout = (nodes, connections) => {
@@ -302,24 +333,47 @@ const calculateTreeLayout = (nodes, connections) => {
         }
     }
     
+    // Count nodes in each branch to determine spacing
+    const countBranchNodes = (branchId) => {
+        const result = new Set([branchId]);
+        const queue = [branchId];
+        
+        while (queue.length > 0) {
+            const id = queue.shift();
+            const children = childrenMap.get(id) || [];
+            children.forEach(childId => {
+                result.add(childId);
+                queue.push(childId);
+            });
+        }
+        
+        return result.size;
+    };
+    
     // Identify main branches from center node
     const mainBranches = childrenMap.get(centerNode.id) || [];
-    
-    // Explicitly assign branches to left/right sides (first half to right, second half to left)
     const totalBranches = mainBranches.length;
-    const rightBranchCount = Math.ceil(totalBranches / 2);
     
-    const rightBranches = mainBranches.slice(0, rightBranchCount);
-    const leftBranches = mainBranches.slice(rightBranchCount);
+    // Calculate branch sizes for better angle distribution
+    const branchSizes = new Map();
+    mainBranches.forEach(branchId => {
+        branchSizes.set(branchId, countBranchNodes(branchId));
+    });
+    
+    // Total size of all branches to calculate proportional angles
+    const totalBranchSize = [...branchSizes.values()].reduce((sum, size) => sum + size, 0);
     
     // Store branch colors for nodes
     const branchColors = new Map();
     
     // Assign colors to main branches
-    [...rightBranches, ...leftBranches].forEach((branchId, index) => {
+    mainBranches.forEach((branchId, index) => {
         const colorIndex = index % BRANCH_COLORS.length;
         branchColors.set(branchId, BRANCH_COLORS[colorIndex]);
     });
+    
+    // Track which hemisphere (left/right) each branch belongs to
+    const branchHemisphere = new Map();
     
     // Get all nodes in each branch (including the branch root)
     const getBranchNodes = (rootId) => {
@@ -336,74 +390,16 @@ const calculateTreeLayout = (nodes, connections) => {
         return result;
     };
     
-    // Calculate the tree height for each branch (for vertical positioning)
-    const calculateBranchHeight = (branchId) => {
-        // Get all nodes in this branch
-        const branchNodes = getBranchNodes(branchId);
-        
-        // Group nodes by level
-        const nodesByLevel = new Map();
-        branchNodes.forEach(nodeId => {
-            const depth = depths.get(nodeId);
-            if (!nodesByLevel.has(depth)) {
-                nodesByLevel.set(depth, []);
-            }
-            nodesByLevel.get(depth).push(nodeId);
-        });
-        
-        // Find the level with the most nodes
-        let maxNodesInLevel = 0;
-        nodesByLevel.forEach(nodesInLevel => {
-            maxNodesInLevel = Math.max(maxNodesInLevel, nodesInLevel.length);
-        });
-        
-        // Calculate total height of the branch
-        return (maxNodesInLevel - 1) * VERTICAL_SPACING;
-    };
-    
-    // Calculate the height of each branch
-    const branchHeights = new Map();
-    [...rightBranches, ...leftBranches].forEach(branchId => {
-        branchHeights.set(branchId, calculateBranchHeight(branchId));
-    });
-    
     // Mark each node with its branch for coloring
     const nodeBranches = new Map();
-    [...rightBranches, ...leftBranches].forEach(branchId => {
+    mainBranches.forEach(branchId => {
         const branchNodes = getBranchNodes(branchId);
         branchNodes.forEach(nodeId => {
             nodeBranches.set(nodeId, branchId);
         });
     });
     
-    // Get all nodes in each side
-    const rightNodes = rightBranches.flatMap(getBranchNodes);
-    const leftNodes = leftBranches.flatMap(getBranchNodes);
-    
-    // Organize nodes by level, branch, and side
-    const levelBranchMap = new Map();
-    
-    // Initialize the map
-    for (let i = 0; i <= Math.max(...Array.from(depths.values()), 0); i++) {
-        levelBranchMap.set(i, new Map());
-    }
-    
-    // Populate the map
-    nodes.forEach(node => {
-        if (node.id === centerNode.id) return;
-        
-        const depth = depths.get(node.id);
-        const branchId = nodeBranches.get(node.id);
-        
-        if (depth !== undefined && branchId) {
-            if (!levelBranchMap.get(depth).has(branchId)) {
-                levelBranchMap.get(depth).set(branchId, []);
-            }
-            levelBranchMap.get(depth).get(branchId).push(node.id);
-        }
-    });
-    
-    // Calculate positions
+    // Calculate positions using a horizontal layout (left-right only)
     const positions = new Map();
     const nodeColors = new Map();
     
@@ -411,72 +407,144 @@ const calculateTreeLayout = (nodes, connections) => {
     positions.set(centerNode.id, { x: 0, y: 0 });
     nodeColors.set(centerNode.id, { bg: "#171741", text: "white" }); // Dark blue for central topic
     
-    // Calculate vertical spacing for each side
-    const rightTotalHeight = rightBranches.reduce((sum, branchId) => 
-        sum + branchHeights.get(branchId), 0) + 
-        (rightBranches.length - 1) * GROUP_VERTICAL_SPACING;
-    
-    const leftTotalHeight = leftBranches.reduce((sum, branchId) => 
-        sum + branchHeights.get(branchId), 0) + 
-        (leftBranches.length - 1) * GROUP_VERTICAL_SPACING;
-    
-    // Position right branches (top to bottom)
-    let rightCurrentY = -rightTotalHeight / 2;
-    rightBranches.forEach(branchId => {
-        const branchHeight = branchHeights.get(branchId);
-        // Position the branch root (first level node)
-        const branchRootY = rightCurrentY + branchHeight / 2;
-        positions.set(branchId, { x: HORIZONTAL_SPACING, y: branchRootY });
-        nodeColors.set(branchId, branchColors.get(branchId));
+    // Calculate horizontal positions (left and right sides only)
+    if (totalBranches > 0) {
+        // Divide branches into left and right hemispheres
+        const leftBranches = [];
+        const rightBranches = [];
         
-        // Position all nodes in this branch by level
-        for (let level = 2; level <= Math.max(...Array.from(depths.values())); level++) {
-            if (levelBranchMap.get(level).has(branchId)) {
-                const nodesInLevel = levelBranchMap.get(level).get(branchId);
-                const levelHeight = (nodesInLevel.length - 1) * VERTICAL_SPACING;
-                const levelStartY = branchRootY - levelHeight / 2;
+        // Distribute branches evenly between left and right sides
+        mainBranches.forEach((branchId, index) => {
+            if (index % 2 === 0) {
+                rightBranches.push(branchId);
+                branchHemisphere.set(branchId, 'right');
+            } else {
+                leftBranches.push(branchId);
+                branchHemisphere.set(branchId, 'left');
+            }
+        });
+        
+        // Calculate vertical space needed per hemisphere
+        const calculateTotalVerticalSpace = (branches) => {
+            return branches.reduce((sum, branchId) => {
+                const branchSize = branchSizes.get(branchId);
+                // Approximate vertical space needed based on branch size
+                return sum + Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
+            }, 0);
+        };
+        
+        const leftSpaceNeeded = calculateTotalVerticalSpace(leftBranches);
+        const rightSpaceNeeded = calculateTotalVerticalSpace(rightBranches);
+        
+        // Position branches on the left side
+        let leftCurrentY = -leftSpaceNeeded / 2;
+        leftBranches.forEach((branchId, index) => {
+            const branchSize = branchSizes.get(branchId);
+            const verticalSpace = Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
+            
+            // Calculate branch spacing based on size
+            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSize) * BRANCH_SPACING_FACTOR);
+            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor;
+            
+            // Position branch root on the left side
+            const x = -branchSpacing;
+            const y = leftCurrentY + (verticalSpace / 2);
+            
+            positions.set(branchId, { x, y });
+            nodeColors.set(branchId, branchColors.get(branchId));
+            
+            // Update vertical position for next branch
+            leftCurrentY += verticalSpace + VERTICAL_SPACING;
+            
+            // Position child nodes for this branch
+            positionBranchNodes(branchId, 'left', x, y, branchSpacing);
+        });
+        
+        // Position branches on the right side
+        let rightCurrentY = -rightSpaceNeeded / 2;
+        rightBranches.forEach((branchId, index) => {
+            const branchSize = branchSizes.get(branchId);
+            const verticalSpace = Math.max(1, Math.sqrt(branchSize) * VERTICAL_SPACING);
+            
+            // Calculate branch spacing based on size
+            const sizeBasedSpacingFactor = Math.max(1, Math.log10(branchSize) * BRANCH_SPACING_FACTOR);
+            const branchSpacing = HORIZONTAL_SPACING * sizeBasedSpacingFactor;
+            
+            // Position branch root on the right side
+            const x = branchSpacing;
+            const y = rightCurrentY + (verticalSpace / 2);
+            
+            positions.set(branchId, { x, y });
+            nodeColors.set(branchId, branchColors.get(branchId));
+            
+            // Update vertical position for next branch
+            rightCurrentY += verticalSpace + VERTICAL_SPACING;
+            
+            // Position child nodes for this branch
+            positionBranchNodes(branchId, 'right', x, y, branchSpacing);
+        });
+    }
+    
+    // Helper function to position all nodes in a branch
+    function positionBranchNodes(branchId, hemisphere, parentX, parentY, branchSpacing) {
+        // Get all child nodes except the branch root itself
+        const branchNodes = getBranchNodes(branchId).filter(id => id !== branchId);
+        const branchDepths = Array.from(new Set(branchNodes.map(id => depths.get(id)))).sort();
+        
+        // Calculate nodes per parent for better vertical distribution
+        const parentChildMap = new Map();
+        branchNodes.forEach(nodeId => {
+            const parent = parentMap.get(nodeId);
+            if (!parentChildMap.has(parent)) {
+                parentChildMap.set(parent, []);
+            }
+            parentChildMap.get(parent).push(nodeId);
+        });
+        
+        // Process each depth level
+        branchDepths.forEach(depth => {
+            const nodesAtDepth = branchNodes.filter(id => depths.get(id) === depth);
+            
+            // Group nodes by their parent
+            const nodesByParent = new Map();
+            nodesAtDepth.forEach(nodeId => {
+                const parentId = parentMap.get(nodeId);
+                if (!nodesByParent.has(parentId)) {
+                    nodesByParent.set(parentId, []);
+                }
+                nodesByParent.get(parentId).push(nodeId);
+            });
+            
+            // Position each group of siblings
+            nodesByParent.forEach((children, parentId) => {
+                const parentPos = positions.get(parentId);
+                if (!parentPos) return;
                 
-                nodesInLevel.forEach((nodeId, index) => {
-                    positions.set(nodeId, {
-                        x: level * HORIZONTAL_SPACING,
-                        y: levelStartY + index * VERTICAL_SPACING
-                    });
+                const totalChildren = children.length;
+                const verticalSpacing = VERTICAL_SPACING * 0.7;
+                const totalHeight = totalChildren * verticalSpacing;
+                let startY = parentPos.y - (totalHeight / 2) + (verticalSpacing / 2);
+                
+                // Calculate horizontal position based on depth
+                const depthFactor = 0.9 - (0.1 * (depth - 1));
+                const horizontalStep = HORIZONTAL_SPACING * depthFactor;
+                let nodeX;
+                
+                if (hemisphere === 'left') {
+                    nodeX = parentPos.x - horizontalStep;
+                } else {
+                    nodeX = parentPos.x + horizontalStep;
+                }
+                
+                // Position each child node
+                children.forEach((nodeId, index) => {
+                    const nodeY = startY + (index * verticalSpacing);
+                    positions.set(nodeId, { x: nodeX, y: nodeY });
                     nodeColors.set(nodeId, branchColors.get(branchId));
                 });
-            }
-        }
-        
-        rightCurrentY += branchHeight + GROUP_VERTICAL_SPACING;
-    });
-    
-    // Position left branches (top to bottom)
-    let leftCurrentY = -leftTotalHeight / 2;
-    leftBranches.forEach(branchId => {
-        const branchHeight = branchHeights.get(branchId);
-        // Position the branch root (first level node)
-        const branchRootY = leftCurrentY + branchHeight / 2;
-        positions.set(branchId, { x: -HORIZONTAL_SPACING, y: branchRootY });
-        nodeColors.set(branchId, branchColors.get(branchId));
-        
-        // Position all nodes in this branch by level
-        for (let level = 2; level <= Math.max(...Array.from(depths.values())); level++) {
-            if (levelBranchMap.get(level).has(branchId)) {
-                const nodesInLevel = levelBranchMap.get(level).get(branchId);
-                const levelHeight = (nodesInLevel.length - 1) * VERTICAL_SPACING;
-                const levelStartY = branchRootY - levelHeight / 2;
-                
-                nodesInLevel.forEach((nodeId, index) => {
-                    positions.set(nodeId, {
-                        x: -level * HORIZONTAL_SPACING,
-                        y: levelStartY + index * VERTICAL_SPACING
-                    });
-                    nodeColors.set(nodeId, branchColors.get(branchId));
-                });
-            }
-        }
-        
-        leftCurrentY += branchHeight + GROUP_VERTICAL_SPACING;
-    });
+            });
+        });
+    }
     
     // Apply positions and colors to nodes
     return nodes.map(node => {
@@ -513,6 +581,7 @@ const MindMap = ({ lessonId, title }, ref) => {
     const [isNodeAdded, setIsNodeAdded] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [viewportDimensions, setViewportDimensions] = useState({ width: 0, height: 0 });
+    const [isPanMode, setIsPanMode] = useState(false);
 
     // Apply layout whenever nodes or connections change
     useEffect(() => {
@@ -1059,76 +1128,6 @@ const MindMap = ({ lessonId, title }, ref) => {
         };
     }, [scale, containerRef]);
 
-    // Implementation of handlePan - needed for panning functionality
-    const handlePan = useCallback((e) => {
-        if (isPanning && panStart) {
-            const dx = e.clientX - panStart.x;
-            const dy = e.clientY - panStart.y;
-            setPanOffset({
-                x: panStart.offset.x + dx,
-                y: panStart.offset.y + dy
-            });
-        }
-    }, [isPanning, panStart]);
-
-    // Toggle node collapse function
-    const toggleNodeCollapse = (nodeId) => {
-        setCollapsedNodes(prev => {
-            const newCollapsed = new Set(prev);
-            if (newCollapsed.has(nodeId)) {
-                newCollapsed.delete(nodeId);
-            } else {
-                newCollapsed.add(nodeId);
-            }
-            return newCollapsed;
-        });
-    };
-
-    // Add keyboard event handlers
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            // Only handle keyboard shortcuts when not in edit mode
-            if (isEditing) return;
-            
-            switch (e.key) {
-                case 'Tab':
-                    // Add a new child node to the selected node
-                    if (selectedNode) {
-                        e.preventDefault();
-                        addNode(selectedNode);
-                    }
-                    break;
-                case 'Backspace':
-                case 'Delete':
-                    // Delete the selected node
-                    if (selectedNode && !nodes.find(n => n.id === selectedNode)?.isCenter) {
-                        e.preventDefault();
-                        deleteNode(selectedNode);
-                    }
-                    break;
-                case 'Enter':
-                    // Start editing the selected node
-                    if (selectedNode) {
-                        e.preventDefault();
-                        setIsEditing(true);
-                    }
-                    break;
-                case 'Escape':
-                    // Cancel any ongoing action
-                    if (isConnecting) {
-                        e.preventDefault();
-                        setIsConnecting(false);
-                        setConnectionStart(null);
-                        setTempConnection(null);
-                    }
-                    break;
-            }
-        };
-        
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedNode, isEditing, isConnecting, nodes, connections]);
-
     // Function to reset view back to default
     const resetView = useCallback(() => {
         setScale(1);
@@ -1143,6 +1142,226 @@ const MindMap = ({ lessonId, title }, ref) => {
     // Function to zoom out
     const zoomOut = useCallback(() => {
         setScale(prev => Math.max(0.3, prev * 0.8));
+    }, []);
+
+    // Function to center the mind map
+    const centerMindMap = useCallback(() => {
+        resetView();
+    }, [resetView]);
+
+    // Enhanced pan functions
+    const startPan = useCallback((clientX, clientY) => {
+        setIsPanning(true);
+        setPanStart({
+            x: clientX,
+            y: clientY,
+            offset: { ...panOffset }
+        });
+        document.body.style.cursor = 'grabbing';
+    }, [panOffset]);
+
+    const doPan = useCallback((clientX, clientY) => {
+        if (isPanning && panStart) {
+            const dx = clientX - panStart.x;
+            const dy = clientY - panStart.y;
+            setPanOffset({
+                x: panStart.offset.x + dx,
+                y: panStart.offset.y + dy
+            });
+        }
+    }, [isPanning, panStart]);
+    
+    const endPan = useCallback(() => {
+        if (isPanning) {
+            setIsPanning(false);
+            setPanStart(null);
+            document.body.style.cursor = 'default';
+        }
+    }, [isPanning]);
+    
+    // Toggle node collapse function
+    const toggleNodeCollapse = (nodeId) => {
+        setCollapsedNodes(prev => {
+            const newCollapsed = new Set(prev);
+            if (newCollapsed.has(nodeId)) {
+                newCollapsed.delete(nodeId);
+            } else {
+                newCollapsed.add(nodeId);
+            }
+            return newCollapsed;
+        });
+    };
+    
+    // Add keyboard navigation for panning and node selection
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            // Only handle keyboard shortcuts when not in edit mode
+            if (isEditing) return;
+            
+            const panDistance = 50;
+            
+            // If a node is selected, use arrow keys to navigate between nodes
+            if (selectedNode) {
+                switch (e.key) {
+                    case 'ArrowUp':
+                    case 'ArrowDown':
+                    case 'ArrowLeft':
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        navigateToNearestNode(e.key);
+                        break;
+                        
+                    case 'Tab':
+                        // Add a new child node to the selected node
+                        e.preventDefault();
+                        addNode(selectedNode);
+                        break;
+                    case 'Backspace':
+                    case 'Delete':
+                        // Delete the selected node
+                        if (!nodes.find(n => n.id === selectedNode)?.isCenter) {
+                            e.preventDefault();
+                            deleteNode(selectedNode);
+                        }
+                        break;
+                    case 'Enter':
+                        // Start editing the selected node
+                        e.preventDefault();
+                        setIsEditing(true);
+                        break;
+                    case 'Escape':
+                        // Deselect the node
+                        e.preventDefault();
+                        setSelectedNode(null);
+                        break;
+                }
+            } else {
+                // No node selected, use arrow keys for panning
+                switch (e.key) {
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        setPanOffset(prev => ({ ...prev, y: prev.y + panDistance }));
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        setPanOffset(prev => ({ ...prev, y: prev.y - panDistance }));
+                        break;
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        setPanOffset(prev => ({ ...prev, x: prev.x + panDistance }));
+                        break;
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        setPanOffset(prev => ({ ...prev, x: prev.x - panDistance }));
+                        break;
+                    case 'Escape':
+                        // Cancel any ongoing action
+                        if (isConnecting) {
+                            e.preventDefault();
+                            setIsConnecting(false);
+                            setConnectionStart(null);
+                            setTempConnection(null);
+                        }
+                        break;
+                }
+            }
+        };
+        
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedNode, isEditing, isConnecting, nodes, connections]);
+
+    // Function to find and navigate to the nearest node in a given direction
+    const navigateToNearestNode = (direction) => {
+        if (!selectedNode) return;
+        
+        const currentNode = nodes.find(n => n.id === selectedNode);
+        if (!currentNode || !currentNode.position) return;
+        
+        // Filter to only visible nodes
+        const visibleNodes = getVisibleNodes();
+        
+        // Find the nearest node in the specified direction
+        let nearestNode = null;
+        let minDistance = Infinity;
+        
+        visibleNodes.forEach(node => {
+            if (node.id === selectedNode || !node.position) return;
+            
+            const dx = node.position.x - currentNode.position.x;
+            const dy = node.position.y - currentNode.position.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            // Check if the node is in the correct direction
+            let isInDirection = false;
+            switch (direction) {
+                case 'ArrowUp':
+                    isInDirection = dy < 0 && Math.abs(dy) > Math.abs(dx);
+                    break;
+                case 'ArrowDown':
+                    isInDirection = dy > 0 && Math.abs(dy) > Math.abs(dx);
+                    break;
+                case 'ArrowLeft':
+                    isInDirection = dx < 0 && Math.abs(dx) > Math.abs(dy);
+                    break;
+                case 'ArrowRight':
+                    isInDirection = dx > 0 && Math.abs(dx) > Math.abs(dy);
+                    break;
+            }
+            
+            if (isInDirection && distance < minDistance) {
+                minDistance = distance;
+                nearestNode = node;
+            }
+        });
+        
+        if (nearestNode) {
+            setSelectedNode(nearestNode.id);
+            
+            // Ensure the selected node is visible in the viewport
+            ensureNodeVisible(nearestNode);
+        }
+    };
+    
+    // Function to ensure a node is visible by panning if necessary
+    const ensureNodeVisible = (node) => {
+        if (!containerRef.current || !node.position) return;
+        
+        const viewportWidth = viewportDimensions.width;
+        const viewportHeight = viewportDimensions.height;
+        
+        // Calculate node position in viewport coordinates
+        const nodeViewportX = node.position.x * scale + panOffset.x + centerPosition.x;
+        const nodeViewportY = node.position.y * scale + panOffset.y + centerPosition.y;
+        
+        // Define margins from the edges
+        const margin = 100;
+        
+        // Check if the node is out of view
+        let newPanX = panOffset.x;
+        let newPanY = panOffset.y;
+        
+        if (nodeViewportX < margin) {
+            newPanX += (margin - nodeViewportX);
+        } else if (nodeViewportX > viewportWidth - margin) {
+            newPanX -= (nodeViewportX - (viewportWidth - margin));
+        }
+        
+        if (nodeViewportY < margin) {
+            newPanY += (margin - nodeViewportY);
+        } else if (nodeViewportY > viewportHeight - margin) {
+            newPanY -= (nodeViewportY - (viewportHeight - margin));
+        }
+        
+        // Update pan offset if needed
+        if (newPanX !== panOffset.x || newPanY !== panOffset.y) {
+            setPanOffset({ x: newPanX, y: newPanY });
+        }
+    };
+
+    // Toggle pan mode
+    const togglePanMode = useCallback(() => {
+        setIsPanMode(prev => !prev);
     }, []);
 
     return (
@@ -1176,6 +1395,15 @@ const MindMap = ({ lessonId, title }, ref) => {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h16v16H4z" />
                     </svg>
                 </button>
+                <button 
+                    className={`p-2 hover:bg-gray-100 rounded-md mt-1 ${isPanMode ? 'bg-blue-100' : ''}`} 
+                    onClick={togglePanMode}
+                    title={isPanMode ? "Turn off Pan Mode" : "Turn on Pan Mode"}
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
+                    </svg>
+                </button>
             </div>
             
             {/* Generate AI button */}
@@ -1192,6 +1420,15 @@ const MindMap = ({ lessonId, title }, ref) => {
                 )}
             </button>
             
+
+            
+            {/* Pan mode indicator */}
+            {isPanMode && (
+                <div className="absolute top-4 left-4 z-50 bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-medium shadow-md animate-pulse">
+                    Pan Mode Active
+                </div>
+            )}
+            
             <div 
                 ref={containerRef} 
                 className="w-full h-full"
@@ -1201,20 +1438,24 @@ const MindMap = ({ lessonId, title }, ref) => {
                     }
                 }}
                 onMouseDown={(e) => {
-                    // Enable panning with middle mouse button (button 1) or left button (0) on empty space
-                    if ((e.button === 1) || (e.button === 0 && e.target === containerRef.current)) {
+                    // Enable panning with middle mouse button (button 1) or left button in pan mode
+                    // or left button (0) on empty space
+                    if (e.button === 1 || 
+                        (e.button === 0 && isPanMode) || 
+                        (e.button === 0 && e.target === containerRef.current)) {
                         e.preventDefault();
-                        setIsPanning(true);
-                        setPanStart({ 
-                            x: e.clientX, 
-                            y: e.clientY, 
-                            offset: { ...panOffset } 
-                        });
-                        document.body.style.cursor = 'grabbing';
+                        startPan(e.clientX, e.clientY);
+                    }
+                }}
+                onTouchStart={(e) => {
+                    if (e.touches.length === 1) {
+                        // Single touch for panning
+                        e.preventDefault();
+                        startPan(e.touches[0].clientX, e.touches[0].clientY);
                     }
                 }}
                 onMouseMove={(e) => {
-                    handlePan(e);
+                    doPan(e.clientX, e.clientY);
                     if (isConnecting && connectionStart) {
                         const rect = containerRef.current.getBoundingClientRect();
                         setTempConnection({
@@ -1223,21 +1464,16 @@ const MindMap = ({ lessonId, title }, ref) => {
                         });
                     }
                 }}
-                onMouseUp={() => {
-                    if (isPanning) {
-                        setIsPanning(false);
-                        setPanStart(null);
-                        document.body.style.cursor = 'default';
+                onTouchMove={(e) => {
+                    if (e.touches.length === 1 && isPanning) {
+                        e.preventDefault();
+                        doPan(e.touches[0].clientX, e.touches[0].clientY);
                     }
                 }}
-                onMouseLeave={() => {
-                    if (isPanning) {
-                        setIsPanning(false);
-                        setPanStart(null);
-                        document.body.style.cursor = 'default';
-                    }
-                }}
-                style={{ cursor: isPanning ? 'grabbing' : 'grab' }}
+                onMouseUp={endPan}
+                onTouchEnd={endPan}
+                onMouseLeave={endPan}
+                style={{ cursor: isPanning ? 'grabbing' : isPanMode ? 'move' : 'grab' }}
             >
 
                 {/* Main transform container - handles both scaling and panning */}

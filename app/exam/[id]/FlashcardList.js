@@ -358,9 +358,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
 
             // Update local state
             setFlashcards([...flashcards, newFlashcard]);
-            
-            // Show success toast
-            toast.success("Flashcard added successfully!");
+
             
             // Modal will stay open in add mode
             if (!isAddMode) {

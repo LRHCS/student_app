@@ -144,76 +144,37 @@ export async function POST(request) {
       let messageContent = [
         { 
           type: "text",
-          text: `You are tasked with creating a mind map structure based on a student's note. You will format your output as valid JSON that can be directly parsed without additional processing.
+          text: `Generate a structured mind map in valid JSON format based on the student's note. Ensure the JSON is directly parseable without additional processing.
 
-Here is the student's note:
-
-<student_note>
-${textContent}
-</student_note>
-
-The main topic of this note is: "${title}"
-
-Create a JSON structure representing a mind map with: 
-- [ ]  List the Key Terms
-- [ ]  Outline the Terms (Main Topics, Sub Topics), Only use Keywords
-    1. Grouping
-        1. Put Related things together
-- [ ]  Main topics
-- [ ]  Find the Thought Process (Flow of ideas, know the starting point)
-    - How does the main Terms relate to each other
-    - Cause / Effect of something other
-    - Part of something
-    - Location / Timing
-    1. Relational
-        1. How Ideas are related together (important enough)
-    2. Directional
-        1. Arrow
-- [ ]  Find the Relationships
-
-The exact JSON format must be:
-
+Input:
+Student's Note: <student_note>${textContent}</student_note>
+Main Topic: "${title}"
+Mind Map Structure:
+Nodes: Represent key concepts with concise labels (1-5 words).
+Connections: Show relationships (cause/effect, hierarchy, sequence).
+Layout:
+Central node (id: "1", position {x: 0, y: 0}).
+Main topics (200-250px from center).
+Subtopics (400-450px from center), evenly spaced radially.
+Language: Maintain the student's original terminology and language.
+Limit: Max 15 nodes (~3000 tokens).
+Formatting: No comments or extra text—only a valid JSON object.
+JSON Format:
+json
+Copy
+Edit
 {
   "nodes": [
-    {
-      "id": "1",
-      "label": "${title}",
-      "isCenter": true,
-      "position": { "x": 0, "y": 0 }
-    },
-    {
-      "id": "2",
-      "label": "First key concept",
-      "isCenter": false,
-      "position": { "x": 200, "y": -150 }
-    }
-    // more nodes with proper positioning
+    { "id": "1", "label": "${title}", "isCenter": true, "position": { "x": 0, "y": 0 } },
+    { "id": "2", "label": "First key concept", "isCenter": false, "position": { "x": 200, "y": -150 } }
+    // More nodes...
   ],
   "connections": [
-    {
-      "id": "connection1",
-      "start": "1",
-      "end": "2"
-    }
-    // more connections between nodes
+    { "id": "connection1", "start": "1", "end": "2" }
+    // More connections...
   ]
 }
-
-Requirements:
-1. The central node must have id "1" and be positioned at (0,0)
-2. Generate unique IDs for other nodes (use timestamp-style numbers like "1741635096337")
-3. Position nodes in a radial layout:
-   - Main concept nodes: ~200-250 pixels from center
-   - Detail nodes: ~400-450 pixels from center
-   - Space them evenly around the circle
-4. Keep node labels concise (1-5 words)
-5. Ensure all connections have valid start and end node IDs
-6. Do not include any comments in the JSON structure
-7. No More than 3000 tokens.(This is important, do not exceed this limit), this is about 15 Nodes
-8. IMPORTANT: Maintain the same language, terminology, vocabulary, and writing style as in the student's original content. If the student's notes are in a language other than English, use that same language for all node labels.
-9. If there are any images or files in the note, incorporate their content into the mind map nodes as appropriate.
-
-IMPORTANT: Your entire response must be a single, valid, parseable JSON object with no additional text, explanation, or markdown. The JSON should start with { and end with } with nothing before or after.`
+Focus on clear relationships, logical structure, and effective visualization of the thought process.`
         }
       ];
       

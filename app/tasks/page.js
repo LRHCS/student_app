@@ -152,11 +152,29 @@ export default function TasksPage() {
       const dailyActivity = profile?.daily_activity?.[today] || {};
       const pomodoroSessions = profile?.pomodoro_sessions?.[today] || {};
       
-      // Check if notes were created today
+      // Check for notes created today
       const { count: notesCount } = await supabase
         .from('lessons')
         .select('id', { count: 'exact', head: true })
         .eq('uid', userId)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+      
+      // Check for summaries created today
+      const { count: summaryCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', userId)
+        .not('summary', 'is', null)
+        .gte('updated_at', `${today}T00:00:00`)
+        .lt('updated_at', `${today}T23:59:59`);
+        
+      // Check for practice questions created today
+      const { count: practiceQuestionCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', userId)
+        .not('practice_question', 'is', null)
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
       
@@ -169,12 +187,22 @@ export default function TasksPage() {
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
       
-      // Create tasks array similar to DailyTasks component
+      // Create tasks array to match DailyTasks component implementation
       return [
         {
           id: 'create_note',
           completed: notesCount > 0,
           claimed: todaysClaimedTasks.includes('create_note')
+        },
+        {
+          id: 'create_summary',
+          completed: summaryCount > 0,
+          claimed: todaysClaimedTasks.includes('create_summary')
+        },
+        {
+          id: 'create_practice_question',
+          completed: practiceQuestionCount > 0,
+          claimed: todaysClaimedTasks.includes('create_practice_question')
         },
         {
           id: 'finish_assignment',
@@ -193,7 +221,7 @@ export default function TasksPage() {
         },
         {
           id: 'complete_pomodoro',
-          completed: pomodoroSessions?.totalMinutes >= 30,
+          completed: getPomodoroCompletionStatus(pomodoroSessions),
           claimed: todaysClaimedTasks.includes('complete_pomodoro')
         }
       ];
@@ -203,6 +231,32 @@ export default function TasksPage() {
     }
   };
   
+  // Helper function to check pomodoro completion status
+  const getPomodoroCompletionStatus = (todaysSessions) => {
+    if (!todaysSessions) return false;
+    
+    // Calculate total minutes using the available data structure
+    // First try to use the minutes field directly if available
+    let totalMinutes = todaysSessions.minutes || todaysSessions.totalMinutes || 0;
+    
+    // If totalMinutes is still 0 but we have periods data, calculate from periods
+    if (totalMinutes === 0 && todaysSessions.periods && Array.isArray(todaysSessions.periods)) {
+      totalMinutes = todaysSessions.periods.reduce((total, period) => {
+        return total + (period.minutes || 0);
+      }, 0);
+    }
+    
+    // If we still have 0 and have old sessions format, try that as fallback
+    if (totalMinutes === 0 && todaysSessions.sessions) {
+      totalMinutes = todaysSessions.sessions.reduce((total, session) => {
+        return total + (session.duration || session.minutes || 0);
+      }, 0);
+    }
+    
+    // Return true if pomodoro sessions total at least 30 minutes
+    return totalMinutes >= 30;
+  };
+
   // Helper function to fetch and check weekly tasks
   const fetchWeeklyTasks = async (userId, profile, weekStart, weekEnd, weekId) => {
     try {
@@ -211,18 +265,40 @@ export default function TasksPage() {
       // Check practice exams completed this week
       const { data: examsData } = await supabase
         .from('exams')
-        .select('practice_exam_count')
+        .select('practice_exam_count, updated_at')
         .eq('uid', userId)
         .gte('updated_at', `${weekStart}T00:00:00`)
         .lte('updated_at', `${weekEnd}T23:59:59`);
       
+      // Calculate total practice exams count within this week
       let weeklyPracticeExamCount = 0;
-      if (examsData) {
+      if (examsData && examsData.length > 0) {
         examsData.forEach(exam => {
           if (exam.practice_exam_count && typeof exam.practice_exam_count === 'number') {
             weeklyPracticeExamCount += exam.practice_exam_count;
           }
         });
+      }
+      
+      // Check for flashcard usage data within this week
+      // We need to check all days in the week from the daily activity data
+      const { data: flashcardData } = await supabase
+        .from('profiles')
+        .select('daily_activity')
+        .eq('id', userId)
+        .single();
+        
+      // Calculate total flashcard usage for the week
+      let weeklyFlashcardCount = 0;
+      const dailyActivity = flashcardData?.daily_activity || {};
+      
+      // Iterate through each day in the week
+      const start = new Date(weekStart);
+      const end = new Date(weekEnd);
+      for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
+        const dateStr = day.toISOString().split('T')[0];
+        const dayActivity = dailyActivity[dateStr] || {};
+        weeklyFlashcardCount += (dayActivity.flashcard_usage || 0) + (dayActivity.practice_question_usage || 0);
       }
       
       // Check assignments completed this week
@@ -234,7 +310,7 @@ export default function TasksPage() {
         .gte('updated_at', `${weekStart}T00:00:00`)
         .lte('updated_at', `${weekEnd}T23:59:59`);
       
-      // Create tasks array similar to WeeklyTasks component
+      // Create tasks array to match WeeklyTasks component implementation
       return [
         {
           id: 'practice_exams',
@@ -243,7 +319,7 @@ export default function TasksPage() {
         },
         {
           id: 'review_flashcards',
-          completed: (profile?.flashcard_usage || 0) >= 150,
+          completed: weeklyFlashcardCount >= 150,
           claimed: weeklyClaimedTasks.includes('review_flashcards')
         },
         {
@@ -261,34 +337,122 @@ export default function TasksPage() {
   // Helper function to fetch and check onboarding tasks
   const fetchOnboardingTasks = async (userId, profile) => {
     try {
-      // Just a simplified placeholder - actual logic would need to match NewUserTasks component
       const claimedTasks = profile?.claimed_tasks || [];
+      const completedTasks = [];
       
-      // Check some basic onboarding tasks
-      const { data: userLessons } = await supabase
+      // Check for courses created by the user
+      const hasCourse = await checkTableForUserItems('courses', userId);
+      if (hasCourse) completedTasks.push('create_course');
+      
+      // Check for topics created by the user
+      const hasTopic = await checkTableForUserItems('topics', userId);
+      if (hasTopic) completedTasks.push('create_topic');
+      
+      // Check for lessons created by the user
+      const hasLesson = await checkTableForUserItems('lessons', userId);
+      if (hasLesson) completedTasks.push('create_lesson');
+      
+      // Check for notes in lessons
+      const { count: notesCount } = await supabase
         .from('lessons')
-        .select('id')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', userId);
+      if (notesCount > 0) completedTasks.push('take_notes');
+      
+      // Check for practice questions in lessons
+      const { count: practiceCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
         .eq('uid', userId)
-        .limit(1);
+        .not('practice_question', 'is', null);
+      if (practiceCount > 0) completedTasks.push('add_practice');
       
-      const hasCreatedLesson = userLessons && userLessons.length > 0;
+      // Check for exam/assignment creation
+      const hasExam = await checkTableForUserItems('exams', userId);
+      const hasAssignment = await checkTableForUserItems('assignments', userId);
+      if (hasExam || hasAssignment) completedTasks.push('create_exam');
       
-      // Simplified tasks - actual app would have more
+      // Check for flashcard usage
+      if (profile?.flashcard_usage > 0) {
+        completedTasks.push('use_flashcards');
+      }
+      
+      // Check for pomodoro sessions
+      if (profile?.pomodoro_sessions && 
+          ((Array.isArray(profile.pomodoro_sessions) && profile.pomodoro_sessions.length > 0) || 
+           (typeof profile.pomodoro_sessions === 'object' && Object.keys(profile.pomodoro_sessions).length > 0))) {
+        completedTasks.push('start_pomodoro');
+      }
+      
+      // Check for meta task completion
+      const isMetaTaskCompleted = completedTasks.length >= 8; // 8 tasks excluding meta task
+      
+      // Build tasks array matching NewUserTasks component implementation
       return [
         {
-          id: 'create_first_note',
-          completed: hasCreatedLesson,
-          claimed: claimedTasks.includes('create_first_note')
+          id: 'create_course',
+          completed: completedTasks.includes('create_course'),
+          claimed: claimedTasks.includes('create_course')
         },
         {
-          id: 'explore_dashboard',
-          completed: true, // Assume completed since user is on tasks page
-          claimed: claimedTasks.includes('explore_dashboard')
+          id: 'create_topic',
+          completed: completedTasks.includes('create_topic'),
+          claimed: claimedTasks.includes('create_topic')
+        },
+        {
+          id: 'create_lesson',
+          completed: completedTasks.includes('create_lesson'),
+          claimed: claimedTasks.includes('create_lesson')
+        },
+        {
+          id: 'take_notes',
+          completed: completedTasks.includes('take_notes'),
+          claimed: claimedTasks.includes('take_notes')
+        },
+        {
+          id: 'add_practice',
+          completed: completedTasks.includes('add_practice'),
+          claimed: claimedTasks.includes('add_practice')
+        },
+        {
+          id: 'create_exam',
+          completed: completedTasks.includes('create_exam'),
+          claimed: claimedTasks.includes('create_exam')
+        },
+        {
+          id: 'use_flashcards',
+          completed: completedTasks.includes('use_flashcards'),
+          claimed: claimedTasks.includes('use_flashcards')
+        },
+        {
+          id: 'start_pomodoro',
+          completed: completedTasks.includes('start_pomodoro'),
+          claimed: claimedTasks.includes('start_pomodoro')
+        },
+        {
+          id: 'start_journey',
+          completed: isMetaTaskCompleted,
+          claimed: claimedTasks.includes('start_journey')
         }
       ];
     } catch (error) {
       console.error('Error fetching onboarding tasks:', error);
       return [];
+    }
+  };
+  
+  // Generic helper function to check table for user items
+  const checkTableForUserItems = async (tableName, userId, columnName = 'uid') => {
+    try {
+      const { count, error } = await supabase
+        .from(tableName)
+        .select('id', { count: 'exact', head: true })
+        .eq(columnName, userId);
+        
+      return (!error && count && count > 0);
+    } catch (error) {
+      console.error(`Error checking ${tableName}:`, error);
+      return false;
     }
   };
 

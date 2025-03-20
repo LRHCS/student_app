@@ -142,7 +142,7 @@ export async function POST(request) {
       let messageContent = [
         { 
           type: "text", 
-          text: `You are tasked with creating a concise and engaging summary of a student's note using the Feynman Technique. The Feynman Technique involves explaining a concept in simple terms as if teaching it to someone else, which helps to identify gaps in understanding and reinforce learning.
+          text: `You are tasked with generating a clear and engaging summary of a student's note using the Feynman Technique. This method involves breaking down complex concepts into simple terms, as if teaching someone with little or no background knowledge.
 
 Here is the student's note:
 
@@ -150,18 +150,13 @@ Here is the student's note:
 ${textContent}
 </student_note>
 
-To create the summary:
-1. Read the student's note carefully.
-2. Identify the main concept or idea being discussed.
-3. If there are image or PDF attachments, incorporate their content in your understanding.
-4. Imagine you are explaining this concept to someone who has no prior knowledge of the subject.
-5. Use simple language and avoid jargon or complex terms.
-6. Focus on the core ideas and their relationships.
-7. If possible, use an analogy or real-world example to illustrate the concept.
-8. IMPORTANT: Keep the same language style, terminology, and tone as used in the student's original notes, files, and images. If the notes are in a specific language other than English, use that same language.
-
-Your summary should be 2-3 sentences long and capture the essence of the note in an engaging and easy-to-understand manner. Aim to make the concept accessible to a general audience while maintaining accuracy.
-only return the summary, no other text or comments` 
+Instructions:
+Understand the Note: Read the student's content carefully, identifying the main idea and key details.
+Simplify the Explanation: Imagine you are explaining the concept to a beginner. Use plain language and avoid unnecessary jargon.
+Maintain the Student's Style: Keep the same tone, terminology, and language as used in the student's note. If the note is in another language, write the summary in that language.
+Use Analogies & Examples: If helpful, include a simple analogy or real-world example to clarify the concept.
+Be Concise & Engaging: Summarize the key idea in 2-3 sentences, making it easy to understand while staying accurate.
+Only return the summary—no additional comments or explanations.` 
         }
       ];
       
@@ -190,7 +185,7 @@ only return the summary, no other text or comments`
 
       const msg = await anthropic.messages.create({
         model: "claude-3-5-haiku-20241022",
-        max_tokens: 150,
+        max_tokens: 250,
         temperature: 0.7,
         messages: [{ role: "user", content: messageContent }]
       });

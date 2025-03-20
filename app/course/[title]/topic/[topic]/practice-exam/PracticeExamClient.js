@@ -431,8 +431,8 @@ export default function PracticeExamClient({ initialData }) {
         case "theoretical":
           return (
             <ul className="space-y-2 pl-5 list-disc text-gray-700">
-              <li>Calculation-based Problem Solving Questions (8 questions)</li>
-              <li>Focus on quantitative analysis and numerical solutions</li>
+              <li>Essay baased Questions (8 questions)</li>
+              <li>Short answer questions (2 questions)</li>
             </ul>
           );
         case "practical":

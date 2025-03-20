@@ -162,123 +162,159 @@ export async function POST(request) {
     }
     
     // Define specialized prompts for different course categories
-    const categoryPrompts = {
-      theoretical: `
-For theoretical subjects like languages, philosophy, literature, and humanities:
-- Focus EXCLUSIVELY on calculation-based problem solving questions
-- Convert abstract theoretical concepts into quantitative problems that require numerical solutions
-- Include statistical analysis of data related to theoretical concepts
-- For language courses, include problems involving computational linguistics or statistical analysis of text
-- Include questions that require mathematical modeling of theoretical frameworks
-- Ensure all questions have a clear numerical answer that can be calculated
-- Include formulas and equations when necessary for solving the problems`,
-      
-      practical: `
-For practical subjects like mathematics, physics, chemistry, and statistics:
-- Include questions that test understanding of formulas, equations, and mathematical concepts
-- More Problem-Solving Questions
-- FOR EACH QUESTIONS, I NEED TO CALCULATE FOR THE ANSWER
-`,
-      
-      coding: `
+    // Define specialized prompts for different course categories
+const categoryPrompts = {
+  theoretical: `
+For subjects like philosophy, literature, languages, and humanities, create questions that:
+
+Encourage deep critical thinking and engagement with complex ideas.
+Analyze, interpret, and evaluate texts, arguments, or artistic expressions.
+Require students to construct arguments rather than memorize facts.
+Focus on the application of concepts to real-world cultural, ethical, and societal issues.
+Avoid simple recall questions—instead, prompt discussion, comparison, and synthesis of ideas.
+Guidelines for Each Subject:
+
+Philosophy:
+Analyze famous philosophical arguments (e.g., Plato's Cave, Kant's Categorical Imperative).
+Debate ethical dilemmas and moral philosophy (e.g., Utilitarianism vs. Deontology).
+Apply philosophical ideas to modern societal issues (e.g., AI and consciousness, free will vs. determinism).
+
+Literature:
+Close-read and interpret passages from literary works.
+Compare themes, symbols, and character developments across different texts.
+Analyze literary styles, historical influences, and authorial intent.
+
+Languages & Linguistics:
+Analyze the evolution of language over time and cultural influences on vocabulary.
+Examine grammar, syntax, and linguistic structures in different languages.
+Discuss translation theory and challenges in literary adaptation.
+Explore semiotics and meaning in communication.
+
+Humanities (History, Art, Culture, Ethics, etc.):
+Analyze historical events through different ideological lenses.
+Discuss the impact of art, music, and media on societal change.
+Debate ethical dilemmas in history, politics, and cultural development.
+Explore comparative religion and its effects on different civilizations.`,
+
+  practical: `
+For practical subjects like **mathematics, physics, chemistry, engineering, and statistics**:
+- **Only** include real-world, **hands-on** problem-solving questions.
+- **No direct theoretical questions**—theory should be a **tool** to solve applied problems.
+- Design **scenarios** where students must **apply formulas, calculations, and concepts** to real-life situations.
+- Questions must be **calculation-heavy** and require solving for numerical answers.
+- **Example areas**:
+  - **Physics**: Mechanics, electromagnetism, thermodynamics—calculating real-world forces, energy, motion, resistance, etc.
+  - **Chemistry**: Reaction rates, material properties, stoichiometry—solving for precise chemical quantities.
+  - **Mathematics**: Engineering-based optimization, financial modeling, statistical data analysis.
+  - **Statistics**: Predictive modeling, real-world data interpretation, risk analysis.
+  - **Engineering**: Structural load calculations, electrical circuit analysis, fluid dynamics.
+- **Each question must require step-by-step calculations.**
+- **No multiple-choice or essay questions**—all questions should require numerical problem-solving.`,
+
+  coding: `
 For coding and computer science subjects:
-- Multiple choice questions should test understanding of programming concepts, syntax, and algorithms
-- Include questions about code snippets where students identify outputs, errors, or best practices
-- Short answer questions should focus on explaining algorithms, data structures, and programming concepts
-- Essay questions should involve designing solutions to programming problems, analyzing code efficiency, or discussing software principles
-- Include debugging questions where students identify and fix errors in provided code
-- Ask students to trace through code execution and explain the output or behavior
-- Problem-Solving Questions
-- Include problem-solving questions with data, graphs, or diagrams to analyze`,
-      
-      general: `
+- Multiple-choice questions should test **programming concepts, syntax, and algorithms**.
+- Include **code snippets** where students must identify outputs, errors, or best practices.
+- Short answer questions should focus on **explaining algorithms, data structures, and software principles**.
+- Essay questions should require:
+  - **Designing solutions to programming problems**.
+  - **Analyzing code efficiency and optimization**.
+  - **Explaining real-world software development principles**.
+- Include debugging questions where students must **identify and fix errors** in provided code.
+- **Trace through code execution and explain behavior/output**.
+- Include problem-solving questions with **data, graphs, or diagrams to analyze**.`,
+
+  general: `
 For general or mixed subjects:
-- Create a balanced mix of theoretical and practical questions
-- Multiple choice questions should test both factual knowledge and conceptual understanding
-- Short answer questions should focus on explaining key concepts and their applications
-- Essay questions should require critical thinking and application of knowledge
-- Include questions that connect different topics or concepts within the subject
-- Include questions that require students to apply their knowledge to solve problems
-`,
-    };
+- **Balanced mix** of theoretical and practical questions.
+- **Multiple-choice** should test both **factual knowledge** and **conceptual understanding**.
+- **Short answer** should explain **key concepts and applications**.
+- **Essay questions** should involve **critical thinking and problem application**.
+- Include **interdisciplinary questions** connecting **multiple topics**.
+- **Require students to apply knowledge** to solve problems.` 
+};
 
-    // Define difficulty level prompts
-    const difficultyPrompts = {
-      easy: `
+// Define difficulty level prompts
+const difficultyPrompts = {
+  easy: `
 Create easier questions that focus on:
-- Basic recall of key concepts, definitions, and facts
-- Simple applications of formulas or theories
-- Straightforward interpretations and explanations
-- Clear, direct problems with fewer steps to solve
-- Topics covered explicitly in the material
-- More hints and guidance in question prompts
-- Fewer complex relationships between concepts`,
-
-      medium: `
+- **Basic recall** of key concepts, definitions, and facts.
+- **Simple applications** of formulas or theories.
+- **Straightforward problems** with fewer steps to solve.
+- **Explicit guidance** in question prompts.
+- **Direct and clear problem statements**.`,
+  
+  medium: `
 Create moderate difficulty questions that focus on:
-- Both recall and application of concepts
-- Deeper understanding of relationships between ideas
-- Some multi-step problems that require combining concepts
-- Analysis of examples not explicitly covered in materials
-- Less explicit hints in question prompts
-- Some synthesis of different parts of the material`,
+- **Application** of concepts in problem-solving.
+- **Multi-step calculations** that require combining concepts.
+- **Deeper understanding** of relationships between ideas.
+- **Scenarios that mimic real-world situations**.
+- **Less explicit hints** in problem prompts.`,
+  
+  hard: `
+Create **extremely challenging** questions at **national competition level**:
+- **Multi-step problems** requiring **advanced reasoning**.
+- **Olympiad-level difficulty**.
+- **Minimal guidance or scaffolding**.
+- **Deep theoretical analysis and mathematical rigor**.
+- **Complex problems integrating multiple subject areas**.
+- **Hidden patterns, edge cases, and exceptions**.
+- **Proof-based reasoning required for solutions**.` 
+};
 
-      hard: `
-Create extremely challenging questions at the level that would be difficult even for top-performing Chinese students:
-- Complex multi-step problems requiring advanced reasoning and mathematical rigor
-- Olympiad-level difficulty
-- Little to no scaffolding or hints in the problem statement
-- Questions that require identifying subtle edge cases or exceptions
-- Involve deep analysis of advanced theoretical frameworks
-- Questions comparable to national competition level in China
-- Require precise reasoning and mathematical proof techniques
-- Problems that integrate concepts across different subject areas
-- Questions that challenge even highly prepared students
-- Require identifying hidden patterns or principles not explicitly stated`
-    };
+// Determine the appropriate specialized prompt based on course category
+const specializedPrompt = categoryPrompts[courseCategory] || categoryPrompts.general;
 
-    // Determine the appropriate specialized prompt based on course category
-    const specializedPrompt = categoryPrompts[courseCategory] || categoryPrompts.general;
-    
-    // Determine the appropriate difficulty prompt
-    const difficultyPrompt = difficultyPrompts[difficulty] || difficultyPrompts.medium;
-    
-    console.log(specializedPrompt);
-    // Generate practice exam using Claude API
-    let practiceExam;
-    try {
-      // Determine question counts based on category
-      let promptTemplate;
-      
-      if (courseCategory === 'theoretical') {
-        promptTemplate = `
-Please create a structured practice exam with the following sections:
-1. No multiple choice questions for theoretical subjects with calculation focus
-2. No short answer questions for theoretical subjects with calculation focus
-3. No essay questions for theoretical subjects with calculation focus
-4. Specialized Questions (8 questions) - focus entirely on calculation-based problem solving questions for theoretical subjects that require numerical solutions`;
-      } else if (courseCategory === 'practical' || courseCategory === 'coding') {
-        promptTemplate = `
-Please create a structured practice exam with the following sections:
-1. No multiple choice questions for practical/coding subjects
-2. No short answer questions for practical/coding subjects 
-3. No essay questions for practical/coding subjects
-4. Specialized Questions (7 questions) - focus entirely on specialized questions for ${courseCategory} subjects`;
-      } else {
-        // General category
-        promptTemplate = `
-Please create a structured practice exam with the following sections:
-1. Multiple Choice Questions (3 questions)
-2. Short Answer Questions (2 questions)
-3. Essay/Long Form Question (1 question)
-4. Specialized Questions (3 questions)`;
-      }
+// Determine the appropriate difficulty prompt
+const difficultyPrompt = difficultyPrompts[difficulty] || difficultyPrompts.medium;
 
-      // Prepare message with or without files
-      let messageContent = [
-        { 
-          type: "text",
-          text: `Create a comprehensive practice exam for the topic "${topicTitle}". Use the following lessons and practice questions as your source material.
+console.log(specializedPrompt);
+
+// Generate practice exam using API
+let practiceExam;
+try {
+  let promptTemplate;
+
+  if (courseCategory === 'theoretical') {
+    promptTemplate = `
+Please create a structured practice exam with the following sections:
+1. Just **3 short answer**, and **4 essay questions**.
+
+`;
+  } 
+  else if (courseCategory === 'practical' || courseCategory === 'coding') {
+    promptTemplate = `
+Please create a structured practice exam with the following sections:
+1. **No multiple choice, short answer, or essay questions**.
+2. **Specialized Questions (8 questions)** - Focus **entirely** on **calculation-based** problem-solving questions.
+3. All problems **must require numerical solutions** using formulas, equations, and quantitative analysis.
+4. **Specialized Questions (7 questions)** - **Real-world application** of concepts in ${courseCategory}.
+5. **For practical subjects**, create **7 high-quality problem-solving questions**:
+   - **Physics**: Engineering-style calculations, motion analysis, electrical circuit analysis.
+   - **Chemistry**: Industrial chemical reactions, materials science, environmental chemistry.
+   - **Mathematics**: Engineering problems, statistical modeling, real-world problem-solving.
+   - **Statistics**: Predicting trends, interpreting financial or healthcare data.
+   - **Engineering**: Construction load balancing, aerodynamics, robotics optimization.
+6. **For coding subjects**, create:
+   - **Algorithm design challenges**.
+   - **Debugging exercises with broken code snippets**.
+   - **Code completion tasks** requiring logical thinking.
+   - **Data structure problems with real-world applications**.`;
+  } 
+  else {
+    promptTemplate = `
+Please create a structured practice exam with the following sections:
+1. **Multiple Choice Questions (3 questions)**.
+2. **Short Answer Questions (2 questions)**.
+3. **Essay/Long Form Question (1 question)**.
+4. **Specialized Questions (3 questions)**.`;
+  }
+
+  let messageContent = [
+    { 
+      type: "text",
+      text: `Create a comprehensive practice exam for the topic "${topicTitle}". Use the following lessons and practice questions as your source material.
 
 LESSONS:
 ${lessonContents}
@@ -295,19 +331,16 @@ ${difficultyPrompt}
 ${promptTemplate}
 
 For each question:
-- Make sure it tests understanding of key concepts from the lessons
-- Adjust the difficulty to match the selected level (${difficulty})
-- For multiple choice, provide 4 options with one correct answer
-- For short answer and essay questions, include a model answer or key points that should be addressed
-- Make sure the questions are not too similar to each other
-- Make sure the questions are not too similar to the practice questions
-- Make sure the questions are not too similar to the lessons
-- Make sure the questions are not too similar to the topic title
-- Allow for multiple correct answers in multiple choice questions
-- If there are any images or files in the lessons, incorporate relevant ones into your questions as appropriate
-- IMPORTANT: You must maintain the exact same language, terminology, vocabulary, and writing style as in the student's original content. If the lessons or attached materials are in a language other than English, you must create the entire exam in that same language.
+- Ensure **real-world application** (especially for practical subjects).
+- Ensure difficulty level matches **${difficulty}**.
+- For multiple choice, provide **4 options with at least 1 correct answer**.
+- For short answer and essay, include **model answers or key points**.
+- Ensure **questions do not repeat** content from lessons or practice exercises.
+- Allow for **multiple correct answers** in multiple choice where applicable.
+- Maintain **the exact same language, terminology, vocabulary, and writing style** as the original content.
+- If the source material is **not in English**, generate the exam in the **same language**.
 
-Format your response as valid JSON with the following structure:
+Format your response as **valid JSON**:
 {
   "title": "Practice Exam: [Topic Title]",
   "description": "Brief description of the exam content and purpose",
@@ -315,57 +348,37 @@ Format your response as valid JSON with the following structure:
     {
       "question": "Question text",
       "options": ["Option A", "Option B", "Option C", "Option D"],
-      "correctAnswer": "Option A, Option B",
-      "explanation": "Explanation of why this is correct"
+      "correctAnswer": "Option A",
+      "explanation": "Explanation of why this answer is correct"
     }
   ],
   "shortAnswer": [
     {
       "question": "Question text",
-      "modelAnswer": "Expected answer text"
+      "modelAnswer": "Model answer text"
     }
   ],
   "essay": [
     {
       "question": "Question text",
-      "keyPoints": ["Point 1", "Point 2", "Point 3"]
+      "keyPoints": ["Key point 1", "Key point 2", "Key point 3"]
     }
   ],
   "specialized": [
     {
       "type": "specialized_question_type",
-      "question": "Question text",
-      "data": {}, // Specialized data structure specific to the question type
-      "solution": "Solution or answer"
+      "question": "Real-world applied question text",
+      "data": {},
+      "solution": "Step-by-step solution"
     }
   ]
 }
 
-IMPORTANT: 
-- For theoretical subjects: Keep multipleChoice, shortAnswer, and essay arrays populated as specified, but specialized should be an empty array [].
-- For practical/coding subjects: multipleChoice, shortAnswer, and essay should be empty arrays [], while specialized should have 7 items.
-- All arrays must be present in your output, even if empty.
+Make sure your response contains **only the JSON object** and nothing else.` 
+    }
+  ];
 
-For "specialized" questions, include question types that are relevant to the course category:
-- For language courses: Translation exercises, text analysis, etc.
-- For math/science: Problem solving with formulas
-- For coding: Code debugging, algorithm tracing, code completion, etc.
 
-${courseCategory === 'practical' || courseCategory === 'coding' 
-  ? `For ${courseCategory} subjects, focus on creating 7 high-quality specialized questions that thoroughly test practical skills and application at the ${difficulty} difficulty level. Skip the other question types entirely.` 
-  : courseCategory === 'theoretical'
-  ? `For theoretical subjects, create 8 challenging calculation-based problem solving questions at the ${difficulty} difficulty level. Each problem should:
-    - Have a clear numerical solution that can be calculated
-    - Include any necessary formulas or equations
-    - Require mathematical reasoning and calculation
-    - Be presented with a "type" field that best describes the problem (use "numerical_analysis", "problem_solving", "formula_application")
-    - Include sample solutions with step-by-step calculations
-  Skip the traditional question types entirely.`
-  : ''}
-
-Make sure your response contains only the JSON object and nothing else.`
-        }
-      ];
       
       // Add files if present (limit to 5 images and 2 PDFs to avoid token limits)
       const imagesToInclude = allFileUrls
