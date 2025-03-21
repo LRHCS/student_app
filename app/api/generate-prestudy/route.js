@@ -21,6 +21,20 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", session.user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     // Check for Anthropic API key
     if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
       console.log('No Anthropic API key found, using fallback content');
@@ -65,6 +79,20 @@ export async function POST(request) {
         ? principles.map(p => `- ${p}`).join('\n') 
         : `- Focus on the easy stuff that builds a foundation\n- Get familiar with new terminology without memorization\n- Go wide to see the big picture across connected topics`;
       
+      // Create a user info section
+      const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+        ? `
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the prestudy guide to be appropriate for this student's educational level and background.
+`
+        : '';
+      
       const messageContent = [
         { 
           type: "text", 
@@ -72,6 +100,7 @@ export async function POST(request) {
 
 The topic is: "${noteTitle}" (part of topic "${noteTopic}" in course "${noteCourse}")
 
+${userInfoSection}
 Follow these prestudy principles:
 ${principlesText}
 
@@ -83,6 +112,7 @@ The prestudy should prepare someone to learn this topic by providing:
 
 Keep it concise, practical, and focused on preparation rather than teaching the topic itself.
 The language should be simple and easy to understand, using the same language as the topic.
+If the student's preferred language is specified, consider that language preference when appropriate.
 Maximum length: 150 words.
 
 Format the response with markdown headings and bullet points.` 

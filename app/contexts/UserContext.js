@@ -269,7 +269,8 @@ export function UserProvider({ children }) {
                   display_name: session.user.email.split('@')[0],
                   avatar: session.user.user_metadata?.avatar_url || 
                          'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg',
-                  friends: [] // Initialize empty friends array
+                  friends: [], // Initialize empty friends array
+                  user_basic_info: {} // Initialize empty user_basic_info object
                 })
                 .select()
                 .single()
@@ -289,14 +290,18 @@ export function UserProvider({ children }) {
             setUser({
               ...session.user,
               ...profile,
-              avatar: profile.avatar // Ensure we're using the profile avatar
+              avatar: profile.avatar, // Ensure we're using the profile avatar
+              user_basic_info: profile.user_basic_info || {} // Ensure user_basic_info is available
             })
             
             // Fetch friends data
             await fetchFriends(profile.id)
           } else {
             // Fallback to just session user data if we couldn't get/create profile
-            setUser(session.user)
+            setUser({
+              ...session.user,
+              user_basic_info: {} // Add empty user_basic_info even in fallback
+            })
           }
           
           // Only redirect from login page when authenticated, not from the root path (/)

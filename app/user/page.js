@@ -11,6 +11,7 @@ import ProfileActions from "../components/Profile/ProfileActions";
 import FeedbackForm from "../components/Profile/FeedbackForm";
 import XPActivity from "../components/Profile/XPActivity";
 import AchievementList from "../components/Profile/AchievementList";
+import UserBasicInfoForm from "../components/Profile/UserBasicInfoForm";
 
 // Get color for level indicator based on level
 const getLevelColor = (level) => {
@@ -25,7 +26,9 @@ const getLevelColor = (level) => {
 };
 
 export default async function UserProfile() {
-    const supabase = createServerComponentClient({ cookies });
+    // Properly await cookies() before using it
+    const cookieStore = cookies();
+    const supabase = createServerComponentClient({ cookies: () => cookieStore });
     
     // Fetch user data
     const { data: { user } } = await supabase.auth.getUser();
@@ -42,7 +45,7 @@ export default async function UserProfile() {
     // Fetch profile data
     const { data: profile } = await supabase
         .from("profiles")
-        .select("avatar, achievement, xp, xp_history, display_name")
+        .select("avatar, achievement, xp, xp_history, display_name, user_basic_info")
         .eq("id", user.id)
         .single();
 
@@ -61,6 +64,7 @@ export default async function UserProfile() {
         new Date(b.timestamp) - new Date(a.timestamp)
     );
     const displayName = profile?.display_name || user.email;
+    const userBasicInfo = profile?.user_basic_info || {};
 
     // Process achievements data
     const processedAchievements = achievementsData?.map(achievement => {
@@ -152,6 +156,13 @@ export default async function UserProfile() {
                             </div>
                         </div>
                     </div>
+                </div>
+
+                {/* User Basic Information Form */}
+                <div className="mb-8">
+                    <Suspense fallback={<div className="h-[150px] animate-pulse bg-gray-100 rounded"></div>}>
+                        <UserBasicInfoForm userId={user.id} initialData={userBasicInfo} />
+                    </Suspense>
                 </div>
 
                 {/* XP History Section */}

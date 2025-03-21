@@ -502,7 +502,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         // Regular learning mode link for normal users
         return (
             <Link
-                href={`/flashcards?exam_id=${examId}&mode=learning`}
+                href={`/flashcards?exam_id=${examId}&mode=flashcards`}
                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                     hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
             >
@@ -534,7 +534,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                     {examId && (
                         <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
                             <Link
-                                href={`/flashcards?exam_id=${examId}&mode=normal`}
+                                href={`/flashcards?exam_id=${examId}&mode=flashcards`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >
@@ -580,7 +580,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                             {alwaysExpanded && examId && (
                                 <div className="flex flex-wrap gap-2 mb-4">
                                     <Link
-                                        href={`/flashcards?exam_id=${examId}&mode=normal`}
+                                        href={`/flashcards?exam_id=${examId}&mode=flashcards`}
                                         className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                             hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                                     >

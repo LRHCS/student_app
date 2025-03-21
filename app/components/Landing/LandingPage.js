@@ -74,7 +74,7 @@ const LandingPage = () => {
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2, duration: 0.6 }}
             >
-              The Everything App with AI, For <p className="text-6xl md:text-8xl underline decoration-gradient-to-r from-black to-violet-600">Students</p>
+              AI-Powered Learning Station For  <p className="text-6xl md:text-8xl underline decoration-gradient-to-r from-black to-violet-600">Students</p>
             </motion.h1>
             
             <motion.p 
@@ -181,7 +181,7 @@ const LandingPage = () => {
               viewport={{ once: true, margin: "-100px" }}
             >
               {/* Timeline Node */}
-              <div className="absolute left-1/2 w-12 h-12 bg-violet-600 rounded-full transform -translate-x-1/2 z-10 hidden md:flex items-center justify-center">
+              <div className="absolute left-1/2 w-12 h-12 bg-violet-600 rounded-full transform -translate-x-1/2 z-20 hidden md:flex items-center justify-center">
                 <FiLayers className="text-white text-2xl" />
               </div>
               
@@ -209,7 +209,7 @@ const LandingPage = () => {
               </div>
               
               {/* Right Content - Text */}
-              <div className="w-full md:w-1/2 md:pl-12 order-1 md:order-2">
+              <div className="w-full md:w-1/2 md:pl-12 order-1 md:order-2 z-10">
                 <div className="md:hidden flex items-center justify-center mb-6">
                   <div className="w-12 h-12 bg-violet-600 rounded-full flex items-center justify-center">
                     <FiLayers className="text-white text-2xl" />
@@ -301,7 +301,6 @@ const LandingPage = () => {
                       <BiNetworkChart className="text-violet-600 text-3xl" />
                     </div>
                     {/* Dotted lines showing disconnection */}
-                    <div className="absolute top-1/3 left-1/3 w-1/3 h-1/3 border-2 border-dashed border-gray-400 rounded-lg opacity-60"></div>
                   </div>
                   <p className="text-gray-600 italic text-sm">Islands of information with no bridges between them...</p>
                 </div>
@@ -333,9 +332,7 @@ const LandingPage = () => {
                         <div className="text-white font-bold text-sm">✕</div>
                       </div>
                     </div>
-                    <div className="absolute top-0 left-0 w-full h-full flex items-center justify-center opacity-30">
-                      <div className="w-full h-16 border-2 border-dashed border-gray-400"></div>
-                    </div>
+
                   </div>
                   <p className="text-gray-600 italic text-sm">Traditional apps don't learn from your study patterns...</p>
                 </div>
@@ -406,95 +403,156 @@ const LandingPage = () => {
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 mb-16">
-            {/* PARA System */}
-            <motion.div 
-              variants={fadeIn}
-              initial="initial"
-              whileInView="animate"
-              viewport={{ once: true }}
-            >
-              <div className="flex items-center mb-6">
-                <div className="h-12 w-12 bg-primary-100 rounded-full flex items-center justify-center mr-4">
-                  <FiLayers className="text-primary-600 text-2xl" />
+          {/* PARA System Structure Card */}
+          <motion.div 
+            className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-blue-50 to-violet-50 p-8 rounded-2xl shadow-lg border border-blue-100"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <div className="flex flex-col md:flex-row items-center gap-8">
+              <div className="w-full md:w-1/3">
+                <div className="h-20 w-20 bg-primary-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
+                  <FiLayers className="text-primary-600 text-4xl" />
                 </div>
-                <h3 className="text-2xl font-bold">PARA System Structure</h3>
+                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">PARA System Structure</h3>
               </div>
-              <p className="text-gray-700 mb-6">
-                Organize all your academic work with the proven PARA method: Projects, Areas, Resources, and Archives.
-                Never lose track of assignments, notes, or resources again.
-              </p>
-              <ul className="space-y-3">
-                <li className="flex items-start">
-                  <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                  <span><strong>Projects:</strong> Current courses, assignments, and group work</span>
-                </li>
-                <li className="flex items-start">
-                  <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                  <span><strong>Areas:</strong> Ongoing subjects and responsibilities</span>
-                </li>
-                <li className="flex items-start">
-                  <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                  <span><strong>Resources:</strong> Reference materials and knowledge base</span>
-                </li>
-                <li className="flex items-start">
-                  <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                  <span><strong>Archives:</strong> Completed courses and past materials</span>
-                </li>
-              </ul>
-              <div className="mt-8">
-                <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
-                  Start Organizing Now <FiPlay className="ml-2" />
-                </Link>
+              <div className="w-full md:w-2/3">
+                <p className="text-gray-700 mb-6">
+                  Organize all your academic work with the proven PARA method: Projects, Areas, Resources, and Archives.
+                  Never lose track of assignments, notes, or resources again.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ">
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Projects:</strong> Current courses, assignments, and group work</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Areas:</strong> Ongoing subjects and responsibilities</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Resources:</strong> Reference materials and knowledge base</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Archives:</strong> Completed courses and past materials</span>
+                  </div>
+                </div>
+                <div className="mt-8">
+                  <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                    Start Organizing Now <FiPlay className="ml-2" />
+                  </Link>
+                </div>
               </div>
-            </motion.div>
+            </div>
+          </motion.div>
 
-            {/* Note Functions */}
-            <motion.div 
-              variants={fadeIn}
-              initial="initial"
-              whileInView="animate"
-              viewport={{ once: true }}
-            >
-              <div className="flex items-center mb-6">
-                <div className="h-12 w-12 bg-primary-100 rounded-full flex items-center justify-center mr-4">
-                  <FiFileText className="text-primary-600 text-2xl" />
+          {/* Versatile Note-Taking Card */}
+          <motion.div 
+            className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-green-50 to-teal-50 p-8 rounded-2xl shadow-lg border border-green-100"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <div className="flex flex-col md:flex-row items-center gap-8">
+              <div className="w-full md:w-1/3">
+                <div className="h-20 w-20 bg-primary-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
+                  <FiFileText className="text-primary-600 text-4xl" />
                 </div>
-                <h3 className="text-2xl font-bold">Versatile Note-Taking</h3>
+                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">Versatile Note-Taking</h3>
               </div>
-              <p className="text-gray-700 mb-6">
-                Capture and organize your thoughts in whatever format works best for your learning style,
-                all in one unified platform.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                  <FiPenTool className="text-primary-600 text-2xl mb-3" />
-                  <h4 className="font-bold mb-2">Markdown Notes</h4>
-                  <p className="text-gray-600">Format notes elegantly with simple markdown syntax</p>
+              <div className="w-full md:w-2/3">
+                <p className="text-gray-700 mb-6">
+                  Capture and organize your thoughts in whatever format works best for your learning style,
+                  all in one unified platform.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-start">
+                    <FiPenTool className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <div>
+                      <h4 className="font-bold mb-1">Markdown Notes</h4>
+                      <p className="text-gray-600 text-sm">Format notes elegantly with simple markdown syntax</p>
+                    </div>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-start">
+                    <FiMic className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <div>
+                      <h4 className="font-bold mb-1">Audio Notes</h4>
+                      <p className="text-gray-600 text-sm">Record lectures and add annotations for easy review</p>
+                    </div>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-start">
+                    <BiNetworkChart className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <div>
+                      <h4 className="font-bold mb-1">Mind Maps</h4>
+                      <p className="text-gray-600 text-sm">Visualize connections between concepts and ideas</p>
+                    </div>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-start">
+                    <BiFile className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <div>
+                      <h4 className="font-bold mb-1">Practice Questions</h4>
+                      <p className="text-gray-600 text-sm">Create and solve questions to reinforce learning</p>
+                    </div>
+                  </div>
                 </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                  <FiMic className="text-primary-600 text-2xl mb-3" />
-                  <h4 className="font-bold mb-2">Audio Notes</h4>
-                  <p className="text-gray-600">Record lectures and add annotations for easy review</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                  <BiNetworkChart className="text-primary-600 text-2xl mb-3" />
-                  <h4 className="font-bold mb-2">Mind Maps</h4>
-                  <p className="text-gray-600">Visualize connections between concepts and ideas</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                  <BiFile className="text-primary-600 text-2xl mb-3" />
-                  <h4 className="font-bold mb-2">Practice Questions</h4>
-                  <p className="text-gray-600">Create and solve questions to reinforce learning</p>
+                <div className="mt-8">
+                  <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                    Try All Note Types <FiPlay className="ml-2" />
+                  </Link>
                 </div>
               </div>
-              <div className="mt-8">
-                <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
-                  Try All Note Types <FiPlay className="ml-2" />
-                </Link>
+            </div>
+          </motion.div>
+          
+          {/* Active Learning Section */}
+          <motion.div 
+            className="max-w-5xl mx-auto mt-20 mb-16 bg-gradient-to-r from-violet-50 to-purple-50 p-8 rounded-2xl shadow-lg border border-violet-100"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <div className="flex flex-col md:flex-row items-center gap-8">
+              <div className="w-full md:w-1/3">
+                <div className="h-20 w-20 bg-violet-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
+                  <LuLightbulb className="text-violet-600 text-4xl" />
+                </div>
+                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">Active Learning Revolution</h3>
               </div>
-            </motion.div>
-          </div>
+              <div className="w-full md:w-2/3">
+                <p className="text-gray-700 mb-6">
+                  Replace boring passive learning with scientifically proven active learning techniques that make studying fun and effective.
+                  Our platform encourages engagement through interactive exercises, spaced repetition, and recall practice.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Flashcards:</strong> Create interactive cards for quick review</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Spaced Repetition:</strong> Review at optimal intervals</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Practice Exams:</strong> Test yourself with custom quizzes</span>
+                  </div>
+                  <div className="flex items-start bg-white p-4 rounded-lg">
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Mindmaps:</strong> Visualize connections between concepts</span>
+                  </div>
+                  <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
+                    Start Active Learning <FiPlay className="ml-2" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </motion.div>
           
           <motion.div 
             className="text-center mt-12"

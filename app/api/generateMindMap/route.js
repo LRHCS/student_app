@@ -21,6 +21,20 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", session.user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     // Check for Anthropic API key
     if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
       return NextResponse.json(
@@ -140,6 +154,20 @@ export async function POST(request) {
     // Generate mindmap using Claude API
     let mindmapData;
     try {
+      // Create a user info section
+      const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+        ? `
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the mind map to be appropriate for this student's educational level and background.
+`
+        : '';
+
       // Prepare message with or without files
       let messageContent = [
         { 
@@ -149,6 +177,7 @@ export async function POST(request) {
 Input:
 Student's Note: <student_note>${textContent}</student_note>
 Main Topic: "${title}"
+${userInfoSection}
 Mind Map Structure:
 Nodes: Represent key concepts with concise labels (1-5 words).
 Connections: Show relationships (cause/effect, hierarchy, sequence).
@@ -156,7 +185,7 @@ Layout:
 Central node (id: "1", position {x: 0, y: 0}).
 Main topics (200-250px from center).
 Subtopics (400-450px from center), evenly spaced radially.
-Language: Maintain the student's original terminology and language.
+Language: Maintain the student's original terminology and language. If the student's preferred language is specified, consider that language preference when appropriate.
 Limit: Max 15 nodes (~3000 tokens).
 Formatting: No comments or extra text—only a valid JSON object.
 JSON Format:

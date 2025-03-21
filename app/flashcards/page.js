@@ -12,16 +12,20 @@ export default function FlashcardsPage() {
     const examId = searchParams.get("exam_id");
     const topicId = searchParams.get("topic_id");
     const examIdsParam = searchParams.get("exam_ids");
-    const mode = searchParams.get("mode") || "normal";
+    const mode = searchParams.get("mode") || "learning";
     
     // Parse exam_ids if provided
     const examIds = examIdsParam ? examIdsParam.split(",") : [];
+    
+    // Validate mode to ensure it's one of the supported values
+    const validModes = ["learning", "test", "flashcards"];
+    const validatedMode = validModes.includes(mode) ? mode : "learning";
     
     return {
       examId,
       topicId,
       examIds,
-      mode
+      mode: validatedMode
     };
   }, [searchParams]);
   

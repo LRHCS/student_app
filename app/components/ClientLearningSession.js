@@ -72,31 +72,38 @@ const ClientLearningSession = ({ initialData }) => {
                 // Get the current date
                 const today = new Date();
                 
-                // Get Monday of current week
-                const monday = new Date(today);
-                monday.setDate(today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1));
-                monday.setHours(0, 0, 0, 0);
+                // Get date from 7 days ago for finished lessons
+                const sevenDaysAgo = new Date(today);
+                sevenDaysAgo.setDate(today.getDate() - 7);
+                sevenDaysAgo.setHours(0, 0, 0, 0);
                 
-                // Get Sunday of current week
-                const sunday = new Date(monday);
-                sunday.setDate(monday.getDate() + 6);
-                sunday.setHours(23, 59, 59, 999);
+                // Convert to ISO string for Supabase query
+                const sevenDaysAgoStr = sevenDaysAgo.toISOString();
                 
-                // Convert to ISO strings for Supabase query
-                const weekStart = monday.toISOString();
-                const weekEnd = sunday.toISOString();
-                
+                // Fetch all lessons for status 0 and 1, and only last 7 days for status 2
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("*, topics(title, courses(title))")
-                    .gte('created_at', weekStart)
-                    .lte('created_at', weekEnd)
-                    .order('created_at', { ascending: false });
+                    .select("*, topics(title, courses(title))");
                 
                 if (error) throw error;
                 
+                // Filter lessons based on status and date
+                const filteredLessons = lessonsData.filter(lesson => {
+                    // For status 0 and 1, include all lessons regardless of date
+                    if (lesson.status === 0 || lesson.status === 1) {
+                        return true;
+                    }
+                    // For status 2 (finished), only include lessons created within 7 days
+                    else if (lesson.status === 2) {
+                        const lessonDate = new Date(lesson.created_at);
+                        return lessonDate >= sevenDaysAgo;
+                    }
+                    // Include all other statuses (though this shouldn't typically happen)
+                    return true;
+                });
+                
                 // Process the lessons to include course and topic info
-                const processedLessons = lessonsData.map(lesson => ({
+                const processedLessons = filteredLessons.map(lesson => ({
                     ...lesson,
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
@@ -105,7 +112,7 @@ const ClientLearningSession = ({ initialData }) => {
                 
                 setTodayLessons(processedLessons);
             } catch (error) {
-                console.error("Error fetching this week's lessons:", error);
+                console.error("Error fetching lessons:", error);
             } finally {
                 setIsLoading(false);
             }
@@ -945,7 +952,7 @@ const ClientLearningSession = ({ initialData }) => {
                             }}
                         >
                             <FaBook className="mr-3 text-blue-500" />
-                            <span>This Week's Lessons</span>
+                            <span>Lessons</span>
                         </button>
                         
                         <button
@@ -1012,7 +1019,7 @@ const ClientLearningSession = ({ initialData }) => {
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaBook className="text-xs sm:text-base" />
-                        <span className="whitespace-nowrap">This Week's Lessons</span>
+                        <span className="whitespace-nowrap">Lessons</span>
                     </div>
                 </button>
                 <button
@@ -1086,21 +1093,18 @@ const ClientLearningSession = ({ initialData }) => {
                                         );
                                     }}
                                     onAddTask={(newLesson) => {
-                                        // Get the current date range (Monday to Sunday of current week)
-                                        const today = new Date();
-                                        const monday = new Date(today);
-                                        monday.setDate(today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1));
-                                        monday.setHours(0, 0, 0, 0);
-                                        
-                                        const sunday = new Date(monday);
-                                        sunday.setDate(monday.getDate() + 6);
-                                        sunday.setHours(23, 59, 59, 999);
-                                        
-                                        // Get the lesson's creation date
-                                        const lessonDate = new Date(newLesson.created_at);
-                                        
-                                        // Only add the lesson if it's within the current week
-                                        if (lessonDate >= monday && lessonDate <= sunday) {
+                                        // Only add finished lessons (status 2) if created within past 7 days
+                                        if (newLesson.status === 2) {
+                                            const lessonDate = new Date(newLesson.created_at);
+                                            const sevenDaysAgo = new Date();
+                                            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+                                            
+                                            if (lessonDate >= sevenDaysAgo) {
+                                                setTodayLessons(prevLessons => [...prevLessons, newLesson]);
+                                                toast.success("Lesson added successfully");
+                                            }
+                                        } else {
+                                            // For status 0 and 1, add all lessons regardless of date
                                             setTodayLessons(prevLessons => [...prevLessons, newLesson]);
                                             toast.success("Lesson added successfully");
                                         }

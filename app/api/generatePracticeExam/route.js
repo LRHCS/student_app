@@ -14,6 +14,20 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", session.user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     // Check for Anthropic API key
     if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
       return NextResponse.json(
@@ -311,6 +325,20 @@ Please create a structured practice exam with the following sections:
 4. **Specialized Questions (3 questions)**.`;
   }
 
+  // User basic info section
+  const userInfoPrompt = userBasicInfo && Object.keys(userBasicInfo).length > 0 
+    ? `
+STUDENT INFORMATION:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the exam to be appropriate for this student's educational level and background.
+`
+    : '';
+
   let messageContent = [
     { 
       type: "text",
@@ -327,7 +355,7 @@ ${specializedPrompt}
 
 DIFFICULTY LEVEL: ${difficulty}
 ${difficultyPrompt}
-
+${userInfoPrompt}
 ${promptTemplate}
 
 For each question:
@@ -339,6 +367,7 @@ For each question:
 - Allow for **multiple correct answers** in multiple choice where applicable.
 - Maintain **the exact same language, terminology, vocabulary, and writing style** as the original content.
 - If the source material is **not in English**, generate the exam in the **same language**.
+- If the student's preferred language is specified, consider that language preference when appropriate.
 
 Format your response as **valid JSON**:
 {
@@ -378,96 +407,94 @@ Make sure your response contains **only the JSON object** and nothing else.`
     }
   ];
 
-
-      
-      // Add files if present (limit to 5 images and 2 PDFs to avoid token limits)
-      const imagesToInclude = allFileUrls
-        .filter(file => file.type === 'image')
-        .slice(0, 5);
-        
-      const pdfsToInclude = allFileUrls
-        .filter(file => file.type === 'pdf')
-        .slice(0, 2);
-        
-      // Add images
-      if (imagesToInclude.length > 0) {
-        for (const file of imagesToInclude) {
-          messageContent.push({
-            type: "image",
-            source: {
-              type: "url",
-              url: file.url
-            }
-          });
-        }
-      }
-      
-      // Add PDFs
-      if (pdfsToInclude.length > 0) {
-        for (const file of pdfsToInclude) {
-          messageContent.push({
-            type: "document",
-            source: {
-              type: "url",
-              url: file.url
-            }
-          });
-        }
-      }
-      
-      const msg = await anthropic.messages.create({
-        model: "claude-3-5-haiku-20241022",
-        max_tokens: 4000,
-        temperature: 0.7,
-        messages: [{ role: "user", content: messageContent }]
-      });
-      
-      // Extract the content text and find the JSON part
-      const responseText = msg.content[0].text.trim();
-      
-      // Try to extract JSON if it's not already properly formatted
-      let jsonText = responseText;
-      if (!jsonText.startsWith('{')) {
-        // Try to find JSON between brackets
-        const startIdx = responseText.indexOf('{');
-        const endIdx = responseText.lastIndexOf('}');
-        
-        if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-          jsonText = responseText.substring(startIdx, endIdx + 1);
-        } else {
-          throw new Error("Could not parse AI response as JSON");
-        }
-      }
-      
-      // Parse the JSON
-      practiceExam = JSON.parse(jsonText);
-      
-      // Ensure all expected arrays exist in the response, even if empty
-      practiceExam = {
-        title: practiceExam.title || `Practice Exam: ${topicTitle}`,
-        description: practiceExam.description || "A practice exam to test your knowledge of the topic",
-        multipleChoice: Array.isArray(practiceExam.multipleChoice) ? practiceExam.multipleChoice : [],
-        shortAnswer: Array.isArray(practiceExam.shortAnswer) ? practiceExam.shortAnswer : [],
-        essay: Array.isArray(practiceExam.essay) ? practiceExam.essay : [],
-        specialized: Array.isArray(practiceExam.specialized) ? practiceExam.specialized : []
-      };
-      
-    } catch (err) {
-      console.error("AI exam generation error:", err);
-      return NextResponse.json(
-        { error: "AI exam generation failed: " + err.message },
-        { status: 500 }
-      );
-    }
-
-    // Return the generated practice exam
-    return NextResponse.json({ exam: practiceExam });
+  // Add files if present (limit to 5 images and 2 PDFs to avoid token limits)
+  const imagesToInclude = allFileUrls
+    .filter(file => file.type === 'image')
+    .slice(0, 5);
     
-  } catch (error) {
-    console.error("Unhandled error in generatePracticeExam API:", error);
-    return NextResponse.json(
-      { error: "Server error: " + (error.message || "Unknown error") },
-      { status: 500 }
-    );
+  const pdfsToInclude = allFileUrls
+    .filter(file => file.type === 'pdf')
+    .slice(0, 2);
+    
+  // Add images
+  if (imagesToInclude.length > 0) {
+    for (const file of imagesToInclude) {
+      messageContent.push({
+        type: "image",
+        source: {
+          type: "url",
+          url: file.url
+        }
+      });
+    }
   }
+  
+  // Add PDFs
+  if (pdfsToInclude.length > 0) {
+    for (const file of pdfsToInclude) {
+      messageContent.push({
+        type: "document",
+        source: {
+          type: "url",
+          url: file.url
+        }
+      });
+    }
+  }
+  
+  const msg = await anthropic.messages.create({
+    model: "claude-3-5-haiku-20241022",
+    max_tokens: 4000,
+    temperature: 0.7,
+    messages: [{ role: "user", content: messageContent }]
+  });
+  
+  // Extract the content text and find the JSON part
+  const responseText = msg.content[0].text.trim();
+  
+  // Try to extract JSON if it's not already properly formatted
+  let jsonText = responseText;
+  if (!jsonText.startsWith('{')) {
+    // Try to find JSON between brackets
+    const startIdx = responseText.indexOf('{');
+    const endIdx = responseText.lastIndexOf('}');
+    
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+      jsonText = responseText.substring(startIdx, endIdx + 1);
+    } else {
+      throw new Error("Could not parse AI response as JSON");
+    }
+  }
+  
+  // Parse the JSON
+  practiceExam = JSON.parse(jsonText);
+  
+  // Ensure all expected arrays exist in the response, even if empty
+  practiceExam = {
+    title: practiceExam.title || `Practice Exam: ${topicTitle}`,
+    description: practiceExam.description || "A practice exam to test your knowledge of the topic",
+    multipleChoice: Array.isArray(practiceExam.multipleChoice) ? practiceExam.multipleChoice : [],
+    shortAnswer: Array.isArray(practiceExam.shortAnswer) ? practiceExam.shortAnswer : [],
+    essay: Array.isArray(practiceExam.essay) ? practiceExam.essay : [],
+    specialized: Array.isArray(practiceExam.specialized) ? practiceExam.specialized : []
+  };
+  
+} catch (err) {
+  console.error("AI exam generation error:", err);
+  return NextResponse.json(
+    { error: "AI exam generation failed: " + err.message },
+    { status: 500 }
+  );
+}
+
+// Return the generated practice exam
+return NextResponse.json({ exam: practiceExam });
+
+} catch (error) {
+  console.error("Unhandled error in generatePracticeExam API:", error);
+  return NextResponse.json(
+    { error: "Server error: " + (error.message || "Unknown error") },
+    { status: 500 }
+  );
+}
 } 

@@ -20,6 +20,20 @@ export async function POST(request) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", session.user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
 
     // Check for Anthropic API key
     if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
@@ -138,6 +152,20 @@ export async function POST(request) {
     // Generate summary using Claude API
     let summary;
     try {
+      // Create a user info section
+      const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+        ? `
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the summary to be appropriate for this student's educational level and background.
+`
+        : '';
+
       // Prepare message with or without files
       let messageContent = [
         { 
@@ -150,13 +178,15 @@ Here is the student's note:
 ${textContent}
 </student_note>
 
+${userInfoSection}
 Instructions:
 Understand the Note: Read the student's content carefully, identifying the main idea and key details.
 Simplify the Explanation: Imagine you are explaining the concept to a beginner. Use plain language and avoid unnecessary jargon.
 Maintain the Student's Style: Keep the same tone, terminology, and language as used in the student's note. If the note is in another language, write the summary in that language.
 Use Analogies & Examples: If helpful, include a simple analogy or real-world example to clarify the concept.
 Be Concise & Engaging: Summarize the key idea in 2-3 sentences, making it easy to understand while staying accurate.
-Only return the summary—no additional comments or explanations.` 
+If the student's preferred language is specified, consider that language preference when appropriate.
+Only return the summary, **no additional comments or explanations.**` 
         }
       ];
       

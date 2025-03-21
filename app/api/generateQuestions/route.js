@@ -21,6 +21,20 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", session.user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     // Check for Anthropic API key
     if (!process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY) {
       return NextResponse.json(
@@ -138,6 +152,20 @@ export async function POST(request) {
     // Generate questions using Claude API
     let generatedQuestions;
     try {
+      // Create a user info section
+      const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+        ? `
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the practice questions to be appropriate for this student's educational level and background.
+`
+        : '';
+
       // Prepare message with or without files
       let messageContent = [
         { 
@@ -150,11 +178,12 @@ Here is the student's note:
 ${textContent}
 </student_note>
 
+${userInfoSection}
 Please generate 5 practice questions with their answers based on this content. Each question should be concise and focused on a single concept. The answer should be brief but complete. 
 
 If there are any images or files in the attachments, incorporate their content into your questions as appropriate. For example, if there's an image of a diagram, you could ask about elements in the diagram.
 
-IMPORTANT: You must maintain the exact same language, terminology, vocabulary, and writing style as in the student's original content. If the student's notes or attached materials are in a language other than English, you must create the questions and answers in that same language.
+IMPORTANT: You must maintain the exact same language, terminology, vocabulary, and writing style as in the student's original content. If the student's notes or attached materials are in a language other than English, you must create the questions and answers in that same language. If the student's preferred language is specified, consider that language preference when appropriate.
 
 Format your response as valid JSON array of objects with ONLY question and answer fields. For example:
 [
