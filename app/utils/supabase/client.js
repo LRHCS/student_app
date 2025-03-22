@@ -2,7 +2,18 @@ import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 
 // Create Supabase client with debug logging
 console.log('Creating Supabase client component...');
-export const supabase = createClientComponentClient();
+export const supabase = createClientComponentClient({
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  supabaseKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  options: {
+    realtime: {
+      enabled: true,
+    },
+    db: {
+      schema: 'public',
+    },
+  },
+});
 console.log('Supabase client created successfully');
 
 // Add a debug method to test the client

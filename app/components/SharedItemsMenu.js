@@ -247,7 +247,7 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
                                 <p className="text-xs text-gray-600 mb-1">
                                   {exam.date ? new Date(exam.date).toLocaleDateString() : 'No date set'}
                                 </p>
-                                <p className="text-xs text-gray-500">
+                                <p className="text-xs text-gray-500 truncate max-w-[200px]">
                                   {course?.title && topic?.title ? 
                                     `${course.title} - ${topic.title}` : 
                                     (topic?.title || 'Unknown Topic')}

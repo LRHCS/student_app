@@ -259,9 +259,9 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
                                 className="flex items-center justify-between p-2 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
                                 onClick={() => toggleTopic(topic.id)}
                             >
-                                <h3 className="font-medium text-gray-700">{topic.title}</h3>
+                                <h3 className="font-medium text-gray-700 truncate">{topic.title}</h3>
                                 <div className="flex items-center">
-                                    <span className="text-sm text-gray-500 mr-2">
+                                    <span className="text-sm text-gray-500 mr-2 truncate">
                                         {topicLessons.length} {topicLessons.length === 1 ? 'note' : 'notes'}
                                     </span>
                                     <svg 

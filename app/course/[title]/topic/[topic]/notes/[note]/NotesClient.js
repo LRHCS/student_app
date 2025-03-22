@@ -32,6 +32,8 @@ import {
     MdMoreVert,
     MdContentCopy,
     MdOutlineLibraryBooks,
+    MdOutlineAI, // Added for AI generation icon
+    MdOutlineLightbulb,
 
 } from 'react-icons/md';
 import Link from 'next/link';
@@ -1752,6 +1754,101 @@ export default function NotesClient({ initialData }) {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [notePanelWidth, maximizedPanel, isSmallScreen]);
     
+    // Add new state variables for AI note generation
+    const [showAIModal, setShowAIModal] = useState(false);
+    const [aiGenerationParams, setAIGenerationParams] = useState({
+        topic: '',
+        subject: '',
+        complexity: 'medium',
+        style: 'balanced',
+        additionalInstructions: ''
+    });
+    const [isGeneratingNotes, setIsGeneratingNotes] = useState(false);
+    
+    // Add function to handle opening the AI modal
+    const handleOpenAIModal = () => {
+        setAIGenerationParams({
+            ...aiGenerationParams,
+            topic: title || '' // Pre-fill with the current note title
+        });
+        setShowAIModal(true);
+    };
+    
+    // Add function to handle AI note generation
+    const handleGenerateNotes = async () => {
+        if (!canEdit) return;
+        
+        try {
+            setIsGeneratingNotes(true);
+            
+            const response = await fetch('/api/ai/generate-notes', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(aiGenerationParams),
+            });
+            
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to generate notes');
+            }
+            
+            const data = await response.json();
+            
+            if (data.success && data.blocks && data.blocks.length > 0) {
+                // Map the API response blocks to our block format
+                const newBlocks = data.blocks.map(block => ({
+                    id: block.id || uuidv4(),
+                    type: mapBlockType(block.type),
+                    content: block.content,
+                    properties: block.properties || {}
+                }));
+                
+                // Add the generated blocks to the existing content
+                let updatedBlocks;
+                
+                if (blocks.length === 1 && blocks[0].content === '') {
+                    // If there's only an empty block, replace it
+                    updatedBlocks = newBlocks;
+                } else {
+                    // Otherwise append to existing content
+                    updatedBlocks = [...blocks, ...newBlocks];
+                }
+                
+                setBlocks(updatedBlocks);
+                saveNote(updatedBlocks);
+                
+                toast.success('AI-generated notes added successfully!');
+            } else {
+                throw new Error('No content was generated');
+            }
+            
+            // Close the modal
+            setShowAIModal(false);
+            
+        } catch (error) {
+            console.error('Error generating notes:', error);
+            toast.error(error.message || 'Failed to generate notes');
+        } finally {
+            setIsGeneratingNotes(false);
+        }
+    };
+    
+    // Helper function to map API block types to our block types
+    const mapBlockType = (apiBlockType) => {
+        const typeMap = {
+            'heading1': 'heading',
+            'heading2': 'heading',
+            'heading3': 'heading',
+            'bulletList': 'bullet-list',
+            'numberedList': 'numbered-list',
+            'paragraph': 'text'
+        };
+        
+        return typeMap[apiBlockType] || 'text';
+    };
+    
     return (
         <div className="flex flex-col bg-white h-screen overflow-hidden">
             <div className="sticky top-0 z-50 bg-gray-100 shadow-sm">
@@ -1775,6 +1872,17 @@ export default function NotesClient({ initialData }) {
                                 className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
                             >
                                 {showMindMap ?   <MdNotes className="text-xl" />:<RiMindMap className="text-xl" />}
+                            </button>
+                        )}
+                        {/* Add AI generation button */}
+                        {canEdit && (
+                            <button
+                                onClick={handleOpenAIModal}
+                                className="flex items-center px-3 py-1 text-sm bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors"
+                                title="Generate notes with AI"
+                            >
+                                <MdOutlineLightbulb className="mr-1" />
+                                AI Notes
                             </button>
                         )}
                         <button
@@ -2146,6 +2254,153 @@ export default function NotesClient({ initialData }) {
                                 className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                             >
                                 Export
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* AI Note Generation Modal */}
+            {showAIModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-lg max-w-md w-full max-h-[90vh] flex flex-col shadow-xl">
+                        <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h2 className="text-xl font-semibold text-gray-800 flex items-center">
+                                <MdOutlineLightbulb className="text-purple-600 mr-2" /> Generate Study Notes
+                            </h2>
+                            <button 
+                                onClick={() => setShowAIModal(false)}
+                                className="text-gray-500 hover:text-gray-700"
+                                disabled={isGeneratingNotes}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <div className="p-4 overflow-auto flex-grow">
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Topic <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={aiGenerationParams.topic}
+                                        onChange={(e) => setAIGenerationParams({
+                                            ...aiGenerationParams,
+                                            topic: e.target.value
+                                        })}
+                                        placeholder="e.g., Photosynthesis, French Revolution"
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingNotes}
+                                        required
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Subject (optional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={aiGenerationParams.subject}
+                                        onChange={(e) => setAIGenerationParams({
+                                            ...aiGenerationParams,
+                                            subject: e.target.value
+                                        })}
+                                        placeholder="e.g., Biology, History"
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingNotes}
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Complexity
+                                    </label>
+                                    <select
+                                        value={aiGenerationParams.complexity}
+                                        onChange={(e) => setAIGenerationParams({
+                                            ...aiGenerationParams,
+                                            complexity: e.target.value
+                                        })}
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingNotes}
+                                    >
+                                        <option value="beginner">Beginner</option>
+                                        <option value="medium">Intermediate</option>
+                                        <option value="advanced">Advanced</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Style
+                                    </label>
+                                    <select
+                                        value={aiGenerationParams.style}
+                                        onChange={(e) => setAIGenerationParams({
+                                            ...aiGenerationParams,
+                                            style: e.target.value
+                                        })}
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingNotes}
+                                    >
+                                        <option value="balanced">Balanced</option>
+                                        <option value="concise">Concise</option>
+                                        <option value="comprehensive">Comprehensive</option>
+                                        <option value="visual">Visual/Diagrams</option>
+                                        <option value="examples">Example-focused</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Additional Instructions (optional)
+                                    </label>
+                                    <textarea
+                                        value={aiGenerationParams.additionalInstructions}
+                                        onChange={(e) => setAIGenerationParams({
+                                            ...aiGenerationParams,
+                                            additionalInstructions: e.target.value
+                                        })}
+                                        placeholder="E.g., Include mathematical formulas, focus on historical context, etc."
+                                        className="w-full p-2 border rounded h-24"
+                                        disabled={isGeneratingNotes}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="p-4 border-t border-gray-200 flex justify-end gap-2">
+                            <button
+                                onClick={() => setShowAIModal(false)}
+                                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+                                disabled={isGeneratingNotes}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleGenerateNotes}
+                                disabled={!aiGenerationParams.topic || isGeneratingNotes}
+                                className={`px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 flex items-center gap-2 ${
+                                    !aiGenerationParams.topic || isGeneratingNotes ? 'opacity-50 cursor-not-allowed' : ''
+                                }`}
+                            >
+                                {isGeneratingNotes ? (
+                                    <>
+                                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        Generating...
+                                    </>
+                                ) : (
+                                    <>
+                                        <MdOutlineLightbulb />
+                                        Generate Notes
+                                    </>
+                                )}
                             </button>
                         </div>
                     </div>

@@ -11,6 +11,10 @@ import AchievementService from './components/AchievementService';
 import { Toaster } from 'react-hot-toast';
 import { viewport } from './config/viewport';
 import { sharedMetadata } from './config/metadata';
+import dynamic from 'next/dynamic';
+
+// Dynamically import the AssistantButton with no SSR
+const AssistantButton = dynamic(() => import('./components/AssistantButton'));
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -109,6 +113,7 @@ export default function RootLayout({ children }) {
                   </main>
                   <CollaborationIndicators />
                   <TimerContainer />
+                  <AssistantButton />
                   <Toaster 
                     position="bottom-right"
                     toastOptions={{

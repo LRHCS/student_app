@@ -1478,7 +1478,7 @@ const MindMap = ({ lessonId, title }, ref) => {
             
             {/* Generate AI button */}
             <button 
-                className="absolute bottom-4 right-4 z-50 bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-full shadow-lg flex items-center justify-center transition-all duration-200"
+                className="absolute top-4 right-4 z-50 bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-full shadow-lg flex items-center justify-center transition-all duration-200"
                 onClick={generateMindMap} 
                 disabled={isGenerating}
                 title="Generate Mind Map with AI"

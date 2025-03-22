@@ -484,10 +484,10 @@ export default function FlashcardLearning({
     return (
       <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
         <div className="flex justify-between items-center mb-6">
-          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+          <a href={router.back() || "/"} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
             <span>Back</span>
-          </Link>
+          </a>
         </div>
         
         <div className="text-center py-12">

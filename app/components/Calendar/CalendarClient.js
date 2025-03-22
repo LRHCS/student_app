@@ -40,11 +40,14 @@ const hasContent = (date, exams, assignments) => {
 };
 
 const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentStatus, updateExamStatus }) => (
-    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-md">
-        <div className="p-4 rounded shadow-lg w-11/12 max-w-md max-h-[80vh] overflow-y-auto bg-white text-black border border-gray-700 rounded-lg">
-            <div className="flex justify-between items-center mb-4">
+    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-md z-50">
+        <div className="p-4 rounded-lg shadow-lg w-11/12 max-w-md max-h-[80vh] overflow-y-auto bg-white text-black border border-gray-300">
+            <div className="flex justify-between items-center mb-4 sticky top-0 bg-white pt-2 pb-3 border-b">
                 <h3 className="font-bold text-lg">{formatDate(date)}</h3>
-                <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-xl">
+                <button 
+                    onClick={onClose} 
+                    className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700"
+                >
                     &times;
                 </button>
             </div>
@@ -55,24 +58,24 @@ const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentSt
                         {exams.map((item) => (
                             <div
                                 key={`exam-${item.id}`}
-                                className="flex items-center justify-between p-2 border rounded-lg"
+                                className="flex flex-col gap-2 p-3 border rounded-lg mb-2 shadow-sm"
                             >
-                                <div className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-900"
+                                <div 
+                                    className="flex items-center gap-2 cursor-pointer"
                                     onClick={() => window.location.href = `/exam/${item.id}`}
                                 >
-                                    <PiExam className="text-xl" />
-                                    <span>{item.title}</span>
+                                    <PiExam className="text-xl text-blue-500" />
+                                    <span className="font-medium">{item.title}</span>
                                 </div>
-                                <div className="flex gap-2">
+                                <div className="flex justify-between items-center mt-1">
                                     <select
                                         value={item.status || 0}
                                         onChange={(e) => updateExamStatus(item.id, Number(e.target.value))}
-                                        className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                        title="Status"
+                                        className={`text-sm p-2 rounded-full ${getStatusText(item.status).color} w-36`}
                                     >
-                                        <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                        <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                        <option className="bg-green-200" value={2} title="Completed">Completed</option>
+                                        <option className="bg-gray-200" value={0}>Not Started</option>
+                                        <option className="bg-yellow-200" value={1}>In Progress</option>
+                                        <option className="bg-green-200" value={2}>Completed</option>
                                     </select>
                                 </div>
                             </div>
@@ -86,29 +89,38 @@ const DayContentModal = ({ date, exams, assignments, onClose, updateAssignmentSt
                         {assignments.map((item) => (
                             <div
                                 key={`assignment-${item.id}`}
-                                className="flex items-center justify-between p-2 border rounded-lg"
+                                className="flex flex-col gap-2 p-3 border rounded-lg mb-2 shadow-sm"
                             >
                                 <div className="flex items-center gap-2">
-                                    <MdOutlineAssignment className="text-xl" />
-                                    <span>{item.title}</span>
+                                    <MdOutlineAssignment className="text-xl text-green-500" />
+                                    <span className="font-medium">{item.title}</span>
                                 </div>
-                                                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
+                                <div className="flex justify-between items-center mt-1">
+                                    <select
+                                        value={item.status || 0}
+                                        onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
+                                        className={`text-sm p-2 rounded-full ${getStatusText(item.status).color} w-36`}
+                                    >
+                                        <option className="bg-gray-200" value={0}>Not Started</option>
+                                        <option className="bg-yellow-200" value={1}>In Progress</option>
+                                        <option className="bg-green-200" value={2}>Completed</option>
+                                    </select>
+                                </div>
                             </div>
                         ))}
                     </div>
                 )}
                 {!exams.length && !assignments.length && (
-                    <p className="text-gray-500 text-center">No events for this day</p>
+                    <p className="text-gray-500 text-center py-10">No events for this day</p>
                 )}
+            </div>
+            <div className="sticky bottom-0 pt-3 pb-2 border-t mt-4 bg-white flex justify-center">
+                <button 
+                    onClick={onClose}
+                    className="px-5 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700 font-medium"
+                >
+                    Close
+                </button>
             </div>
         </div>
     </div>
@@ -378,6 +390,11 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         0
     ).getDate();
 
+    // Create a helper function for consistent date formatting
+    const formatDateToString = (date) => {
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+
     // Calculate days from next month to display
     const totalCells = 42; // 6 rows x 7 days
     const daysFromNextMonth = totalCells - (adjustedFirstDay + daysInMonth);
@@ -607,8 +624,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     };
 
     // Add this function to handle click events
-    const handleDayClick = (date, dayExams, isMobile) => {
-        if (isMobile) {
+    const handleDayClick = (date, dayExams, dayAssignments) => {
+        const isMobile = window.innerWidth < 768;
+        if (isMobile || window.innerWidth < 1024) {
             setSelectedDate(date);
         }
     };
@@ -746,6 +764,121 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
         }
     };
 
+    // Create a function component for exam items to ensure consistent display
+    const ExamItem = ({ item, onMouseEnter, onMouseLeave, isHovered, onEdit, onDelete }) => (
+        <div 
+            draggable={true}
+            onDragStart={(e) => handleDragStart(e, item, "exam")}
+            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+            ${item.isPast 
+                    ? 'bg-gray-100 text-gray-500 border-none' 
+                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+            onMouseEnter={() => onMouseEnter(item.id)}
+            onMouseLeave={() => onMouseLeave(null)}
+        >
+            <Link 
+                href={`/exam/${item.id}`}
+                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
+            >
+                <div className="flex items-center gap-2">
+                    <PiExam className="text-xl flex-shrink-0" />
+                    <span className="truncate font-medium">{item.title}</span>
+                </div>
+                {getCourseName(item, 'exam') && (
+                    <div className="text-xs text-gray-500 ml-7 truncate">
+                        {getCourseName(item, 'exam')}
+                    </div>
+                )}
+            </Link>
+            {isHovered && (
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onEdit(item);
+                        }}
+                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                        title="Edit"
+                    >
+                        <AiOutlineEdit size={16} />
+                    </button>
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete(item.id);
+                        }}
+                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                        title="Delete"
+                    >
+                        <AiOutlineDelete size={16} />
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+
+    // Create a function component for assignment items to ensure consistent display
+    const AssignmentItem = ({ item, onMouseEnter, onMouseLeave, isHovered, onEdit, onDelete, onStatusChange }) => (
+        <div 
+            draggable={true}
+            onDragStart={(e) => handleDragStart(e, item, "assignment")}
+            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
+                ${item.isPast 
+                    ? 'bg-gray-100 text-gray-500 border-none' 
+                    : 'hover:bg-gray-100'} cursor-pointer relative`}
+            onMouseEnter={() => onMouseEnter(item.id)}
+            onMouseLeave={() => onMouseLeave(null)}
+        >
+            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
+                <div className="flex items-center gap-2">
+                    <MdOutlineAssignment className="text-xl flex-shrink-0" />
+                    <span className="truncate font-medium">{item.title}</span>
+                </div>
+                {getCourseName(item, 'assignment') && (
+                    <div className="text-xs text-gray-500 ml-7 truncate">
+                        {getCourseName(item, 'assignment')}
+                    </div>
+                )}
+                <div className="" onClick={(e) => e.stopPropagation()}>
+                    <select
+                        value={item.status || 0}
+                        onChange={(e) => onStatusChange(item.id, Number(e.target.value))}
+                        className={`text-xs p-1 rounded ${getStatusText(item.status).color} w-full md:w-auto`}
+                        title="Status"
+                    >
+                        <option className="bg-gray-200" value={0}>Not Started</option>
+                        <option className="bg-yellow-200" value={1}>In Progress</option>
+                        <option className="bg-green-200" value={2}>Completed</option>
+                    </select>
+                </div>
+            </div>
+            {isHovered && (
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onEdit(item);
+                        }}
+                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
+                        title="Edit"
+                    >
+                        <AiOutlineEdit size={16} />
+                    </button>
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete(item.id);
+                        }}
+                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
+                        title="Delete"
+                    >
+                        <AiOutlineDelete size={16} />
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
@@ -757,18 +890,18 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     return (
         <div className="mx-auto p-4 rounded-lg">
             {/* Navigation header */}
-            <div className="flex justify-around items-center mb-4">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row justify-between items-center mb-4 gap-3">
+                <h2 className="font-bold text-xl">
+                    {currentDate.toLocaleString("default", { month: "long", year: "numeric" })}
+                </h2>
+                <div className="flex items-center gap-2">
                     <button 
-                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors " 
+                        className="text-2xl hover:bg-gray-100 p-2 rounded-full transition-colors" 
                         onClick={prevMonth}
                         title="Previous Month"
                     >
                         <GrFormPreviousLink />
                     </button>
-                    <h2 className="font-bold text-xl">
-                        {currentDate.toLocaleString("default", { month: "long", year: "numeric" })}
-                    </h2>                
                     <button 
                         onClick={goToCurrentMonth}
                         title="Today"
@@ -784,11 +917,10 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         <GrFormNextLink />
                     </button>
                 </div>
-
             </div>
 
             {/* Calendar grid with responsive design */}
-            <div className="grid grid-cols-7 gap-2 border border-gray-400 rounded-lg p-4">
+            <div className="hidden md:grid grid-cols-7 gap-2 border border-gray-400 rounded-lg p-4 md:p-2 lg:p-4">
                 {weekDays.map((day) => (
                     <div key={day} className="font-bold text-center p-2 h-8">
                         <span className="hidden sm:inline">{day}</span>
@@ -798,11 +930,13 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 {/* Previous month days */}
                 {Array(adjustedFirstDay).fill(null).map((_, i) => {
                     const prevMonthDay = daysInPrevMonth - adjustedFirstDay + i + 1;
-                    const prevMonthDate = new Date(
+                    const dateObj = new Date(
                         currentDate.getFullYear(),
                         currentDate.getMonth() - 1,
                         prevMonthDay
-                    ).toISOString().split('T')[0];
+                    );
+                    // Create the date string in local timezone to prevent offset issues
+                    const prevMonthDate = formatDateToString(dateObj);
                     
                     const dayExams = exams.filter((item) => item.date.startsWith(prevMonthDate));
                     const dayAssignments = assignments.filter((item) => item.date.startsWith(prevMonthDate));
@@ -814,9 +948,16 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDrop={(e) => handleDrop(e, prevMonthDate)}
                             onClick={() => {
                                 const isMobile = window.innerWidth < 1024;
-                                handleDayClick(prevMonthDate, dayExams, isMobile);
+                                handleDayClick(prevMonthDate, dayExams, dayAssignments);
                             }}
-                            className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
+                            className={`border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2
+                                ${(() => {
+                                    // Get today's date in local timezone without time component
+                                    const today = new Date();
+                                    const todayStr = formatDateToString(today);
+                                    return prevMonthDate === todayStr ? "bg-gray-300 rounded " : "";
+                                })()}
+                                sm:min-h-24 min-h-12 rounded-lg md:p-1 lg:p-2`}
                         >
                             {/* Add button */}
                             <button
@@ -852,124 +993,28 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
                                 {/* Full content for larger screens */}
                                 <div className="hidden lg:block w-full ">
-                                    {dayExams.map((item) => (
-                                        <div 
+                                    {dayExams.map(item => (
+                                        <ExamItem 
                                             key={`exam-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "exam")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                            ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredExamId(item.id)}
-                                            onMouseLeave={() => setHoveredExamId(null)}
-                                        >
-                                            <Link 
-                                                href={`/exam/${item.id}`}
-                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <PiExam className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'exam') && (
-                                                    <div className="text-xs text-gray-500  ml-7">
-                                                        {getCourseName(item, 'exam')}
-                                                    </div>
-                                                )}
-                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
-
-                                            </div>
-                                            </Link>
-                                            {/* Hover Actions - Only show when this specific item is hovered */}
-                                            {hoveredExamId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditExam(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteExam(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredExamId}
+                                            onMouseLeave={setHoveredExamId}
+                                            isHovered={hoveredExamId === item.id}
+                                            onEdit={handleEditExam}
+                                            onDelete={handleDeleteExam}
+                                        />
                                     ))}
-                                    {dayAssignments.map((item) => (
-                                        <div 
+                                    {dayAssignments.map(item => (
+                                        <AssignmentItem 
                                             key={`assignment-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "assignment")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                                ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredAssignmentId(item.id)}
-                                            onMouseLeave={() => setHoveredAssignmentId(null)}
-                                        >
-                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
-                                                <div className="flex items-center gap-2">
-                                                    <MdOutlineAssignment className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'assignment') && (
-                                                    <div className="text-xs text-gray-500  ml-7">
-                                                        {getCourseName(item, 'assignment')}
-                                                    </div>
-                                                )}
-                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
-                                            </div>
-                                            </div>
-                                            {hoveredAssignmentId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditAssignment(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteAssignment(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredAssignmentId}
+                                            onMouseLeave={setHoveredAssignmentId}
+                                            isHovered={hoveredAssignmentId === item.id}
+                                            onEdit={handleEditAssignment}
+                                            onDelete={handleDeleteAssignment}
+                                            onStatusChange={updateAssignmentStatus}
+                                        />
                                     ))}
                                 </div>
                             </div>
@@ -978,11 +1023,13 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 })}
                 {/* Current month days */}
                 {[...Array(daysInMonth)].map((_, day) => {
-                    const date = new Date(
+                    const dateObj = new Date(
                         currentDate.getFullYear(),
                         currentDate.getMonth(),
                         day + 1
-                    ).toISOString().split('T')[0];
+                    );
+                    // Create the date string in local timezone to prevent offset issues
+                    const date = formatDateToString(dateObj);
                     
                     const dayExams = exams.filter((item) => item.date.startsWith(date));
                     const dayAssignments = assignments.filter((item) => item.date.startsWith(date));
@@ -995,16 +1042,16 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDrop={(e) => handleDrop(e, date)}
                             onClick={() => {
                                 const isMobile = window.innerWidth < 1024;
-                                handleDayClick(date, dayExams, isMobile);
+                                handleDayClick(date, dayExams, dayAssignments);
                             }}
                             className={`border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2
                                 ${(() => {
                                     // Get today's date in local timezone without time component
                                     const today = new Date();
-                                    const todayStr = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString().split('T')[0];
+                                    const todayStr = formatDateToString(today);
                                     return date === todayStr ? "bg-gray-300 rounded " : "";
                                 })()}
-                                sm:min-h-24 min-h-12 rounded-lg `}
+                                sm:min-h-24 min-h-12 rounded-lg md:p-1 lg:p-2`}
                         >
                             {/* Add button */}
                             <button
@@ -1040,137 +1087,45 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
                                 {/* Full content for larger screens */}
                                 <div className="hidden lg:block w-full">
-                                    {dayExams.map((item) => (
-                                        <div 
+                                    {dayExams.map(item => (
+                                        <ExamItem 
                                             key={`exam-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "exam")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                            ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredExamId(item.id)}
-                                            onMouseLeave={() => setHoveredExamId(null)}
-                                        >
-                                            <Link 
-                                                href={`/exam/${item.id}`}
-                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <PiExam className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'exam') && (
-                                                    <div className="text-xs text-gray-500  ml-7">
-                                                        {getCourseName(item, 'exam')}
-                                                    </div>
-                                                )}
-                                                <div className="" onClick={(e) => e.stopPropagation()}>
-
-                                                </div>
-                                            </Link>
-                                            {/* Hover Actions - Only show when this specific item is hovered */}
-                                            {hoveredExamId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditExam(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteExam(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredExamId}
+                                            onMouseLeave={setHoveredExamId}
+                                            isHovered={hoveredExamId === item.id}
+                                            onEdit={handleEditExam}
+                                            onDelete={handleDeleteExam}
+                                        />
                                     ))}
-                                    {dayAssignments.map((item) => (
-                                        <div 
+                                    {dayAssignments.map(item => (
+                                        <AssignmentItem 
                                             key={`assignment-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "assignment")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                                ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredAssignmentId(item.id)}
-                                            onMouseLeave={() => setHoveredAssignmentId(null)}
-                                        >
-                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
-                                                <div className="flex items-center gap-2">
-                                                    <MdOutlineAssignment className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'assignment') && (
-                                                    <div className="text-xs text-gray-500  ml-7">
-                                                        {getCourseName(item, 'assignment')}
-                                                    </div>
-                                                )}
-                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
-                                            </div>                                            </div>
-                                            {hoveredAssignmentId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditAssignment(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteAssignment(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredAssignmentId}
+                                            onMouseLeave={setHoveredAssignmentId}
+                                            isHovered={hoveredAssignmentId === item.id}
+                                            onEdit={handleEditAssignment}
+                                            onDelete={handleDeleteAssignment}
+                                            onStatusChange={updateAssignmentStatus}
+                                        />
                                     ))}
                                 </div>
                             </div>
                         </div>
                     );
                 })}
+                
                 {/* Next month days */}
                 {Array(daysFromNextMonth).fill(null).map((_, i) => {
                     const nextMonthDay = i + 1;
-                    const nextMonthDate = new Date(
+                    const dateObj = new Date(
                         currentDate.getFullYear(),
                         currentDate.getMonth() + 1,
                         nextMonthDay
-                    ).toISOString().split('T')[0];
+                    );
+                    // Create the date string in local timezone to prevent offset issues
+                    const nextMonthDate = formatDateToString(dateObj);
                     
                     const dayExams = exams.filter((item) => item.date.startsWith(nextMonthDate));
                     const dayAssignments = assignments.filter((item) => item.date.startsWith(nextMonthDate));
@@ -1182,9 +1137,16 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                             onDrop={(e) => handleDrop(e, nextMonthDate)}
                             onClick={() => {
                                 const isMobile = window.innerWidth < 1024;
-                                handleDayClick(nextMonthDate, dayExams, isMobile);
+                                handleDayClick(nextMonthDate, dayExams, dayAssignments);
                             }}
-                            className="border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2 sm:min-h-24 min-h-12 text-gray-400"
+                            className={`border p-2 relative group cursor-pointer border border-gray-300 rounded-lg p-2
+                                ${(() => {
+                                    // Get today's date in local timezone without time component
+                                    const today = new Date();
+                                    const todayStr = formatDateToString(today);
+                                    return nextMonthDate === todayStr ? "bg-gray-300 rounded " : "";
+                                })()}
+                                sm:min-h-24 min-h-12 rounded-lg md:p-1 lg:p-2`}
                         >
                             {/* Add button */}
                             <button
@@ -1220,123 +1182,28 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
                                 {/* Full content for larger screens */}
                                 <div className="hidden lg:block w-full">
-                                    {dayExams.map((item) => (
-                                        <div 
+                                    {dayExams.map(item => (
+                                        <ExamItem 
                                             key={`exam-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "exam")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                            ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredExamId(item.id)}
-                                            onMouseLeave={() => setHoveredExamId(null)}
-                                        >
-                                            <Link 
-                                                href={`/exam/${item.id}`}
-                                                className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2"
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <PiExam className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'exam') && (
-                                                    <div className="text-xs text-gray-500 ml-7">
-                                                        {getCourseName(item, 'exam')}
-                                                    </div>
-                                                )}
-                                                <div className="" onClick={(e) => e.stopPropagation()}>
-
-                                                </div>
-                                            </Link>
-                                            {/* Hover Actions */}
-                                            {hoveredExamId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditExam(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteExam(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredExamId}
+                                            onMouseLeave={setHoveredExamId}
+                                            isHovered={hoveredExamId === item.id}
+                                            onEdit={handleEditExam}
+                                            onDelete={handleDeleteExam}
+                                        />
                                     ))}
-                                    {dayAssignments.map((item) => (
-                                        <div 
+                                    {dayAssignments.map(item => (
+                                        <AssignmentItem 
                                             key={`assignment-${item.id}`}
-                                            draggable={true}
-                                            onDragStart={(e) => handleDragStart(e, item, "assignment")}
-                                            className={`flex items-center justify-between mt-1 p-1 text-sm rounded-lg 
-                                                ${item.isPast 
-                                                    ? 'bg-gray-100 text-gray-500 border-none' 
-                                                    : 'hover:bg-gray-100'} cursor-pointer relative`}
-                                            onMouseEnter={() => setHoveredAssignmentId(item.id)}
-                                            onMouseLeave={() => setHoveredAssignmentId(null)}
-                                        >
-                                            <div className="flex flex-col gap-1 w-full border border-gray-400 rounded-lg p-2">
-                                                <div className="flex items-center gap-2">
-                                                    <MdOutlineAssignment className="text-xl" />
-                                                    {item.title}
-                                                </div>
-                                                {getCourseName(item, 'assignment') && (
-                                                    <div className="text-xs text-gray-500  ml-7">
-                                                        {getCourseName(item, 'assignment')}
-                                                    </div>
-                                                )}
-                                                                                            <div className="" onClick={(e) => e.stopPropagation()}>
-                                                <select
-                                                    value={item.status || 0}
-                                                    onChange={(e) => updateAssignmentStatus(item.id, Number(e.target.value))}
-                                                    className={`text-xs p-1 rounded ${getStatusText(item.status).color}`}
-                                                    title="Status"
-                                                >
-                                                    <option className="bg-gray-200" value={0} title="Not Started">Not Started</option>
-                                                    <option className="bg-yellow-200" value={1} title="In Progress">In Progress</option>
-                                                    <option className="bg-green-200" value={2} title="Completed">Completed</option>
-                                                </select>
-                                            </div>
-                                            </div>
-                                            {hoveredAssignmentId === item.id && (
-                                                <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-white shadow-md rounded-md p-1 mr-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleEditAssignment(item);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
-                                                        title="Edit"
-                                                    >
-                                                        <AiOutlineEdit size={16} />
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteAssignment(item.id);
-                                                        }}
-                                                        className="p-1 hover:bg-gray-100 rounded-full text-red-500"
-                                                        title="Delete"
-                                                    >
-                                                        <AiOutlineDelete size={16} />
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        </div>
+                                            item={item}
+                                            onMouseEnter={setHoveredAssignmentId}
+                                            onMouseLeave={setHoveredAssignmentId}
+                                            isHovered={hoveredAssignmentId === item.id}
+                                            onEdit={handleEditAssignment}
+                                            onDelete={handleDeleteAssignment}
+                                            onStatusChange={updateAssignmentStatus}
+                                        />
                                     ))}
                                 </div>
                             </div>
@@ -1346,7 +1213,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             </div>
 
             {/* Mobile view modal */}
-            {selectedDate && window.innerWidth < 1024 && (
+            {selectedDate && (
                 <DayContentModal
                     date={selectedDate}
                     exams={exams.filter(item => item.date.startsWith(selectedDate))}
@@ -1379,8 +1246,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
             {/* Form Modal: Either for Exam or Assignment */}
             {modalType === "exam" && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-xl">
-                    <form className="bg-white p-4 rounded shadow-md w-96" onSubmit={handleSubmitExam}>
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-xl z-50">
+                    <form className="bg-white p-4 rounded shadow-md w-11/12 max-w-md overflow-y-auto max-h-[80vh]" onSubmit={handleSubmitExam}>
                         <h3 className="text-xl mb-4">{newExam.id ? "Edit Exam" : "Add Exam"}</h3>
                         <label className="block mb-2" htmlFor="Exam Title">
                             Exam Title:
@@ -1514,9 +1381,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             )}
 
             {modalType === "assignment" && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-                    <form className="bg-white p-4 rounded shadow-md w-96" onSubmit={handleSubmitAssignment}>
-                        <h3 className="text-xl mb-4">Add Assignment</h3>
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <form className="bg-white p-4 rounded shadow-md w-11/12 max-w-md overflow-y-auto max-h-[80vh]" onSubmit={handleSubmitAssignment}>
+                        <h3 className="text-xl mb-4">{newAssignment.id ? "Edit Assignment" : "Add Assignment"}</h3>
                         <label className="block mb-2">
                             Assignment Title:
                             <input
@@ -1568,7 +1435,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                         </label>
                         <div className="flex justify-between mt-4">
                             <button type="submit" className="px-4 py-2 border rounded" title="Add Assignment">
-                                Add Assignment
+                                {newAssignment.id ? "Update Assignment" : "Add Assignment"}
                             </button>
                             <button type="button" onClick={resetModals} className="px-4 py-2 border rounded" title="Cancel">
                                 Cancel
@@ -1603,6 +1470,88 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                     </div>
                 </div>
             )}
+
+            {/* Mobile calendar view for small screens */}
+            <div className="md:hidden mt-6 border border-gray-300 rounded-lg overflow-hidden">
+                <div className="bg-gray-100 px-4 py-3 border-b border-gray-300">
+                    <h3 className="font-bold">
+                        {currentDate.toLocaleString("default", { month: "long", year: "numeric" })}
+                    </h3>
+                </div>
+                <div className="p-4 space-y-3">
+                    {(() => {
+                        // Get all dates in the current month
+                        const dates = [];
+                        for (let day = 1; day <= daysInMonth; day++) {
+                            const dateObj = new Date(
+                                currentDate.getFullYear(),
+                                currentDate.getMonth(),
+                                day
+                            );
+                            const dateStr = formatDateToString(dateObj);
+                            const dayExams = exams.filter((item) => item.date.startsWith(dateStr));
+                            const dayAssignments = assignments.filter((item) => item.date.startsWith(dateStr));
+                            
+                            if (dayExams.length > 0 || dayAssignments.length > 0) {
+                                dates.push({
+                                    date: dateObj,
+                                    dateStr,
+                                    exams: dayExams,
+                                    assignments: dayAssignments
+                                });
+                            }
+                        }
+                        
+                        if (dates.length === 0) {
+                            return (
+                                <div className="text-center py-10 text-gray-500">
+                                    No events this month
+                                </div>
+                            );
+                        }
+                        
+                        return dates.map(({ date, dateStr, exams, assignments }) => (
+                            <div 
+                                key={dateStr}
+                                onClick={() => setSelectedDate(dateStr)}
+                                className="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-50"
+                            >
+                                <div className="font-medium mb-2">
+                                    {date.toLocaleDateString('default', { weekday: 'short', day: 'numeric' })}
+                                </div>
+                                <div className="space-y-1">
+                                    {exams.map(exam => (
+                                        <div key={`mobile-exam-${exam.id}`} className="flex items-center gap-2">
+                                            <PiExam className="text-blue-500 flex-shrink-0" />
+                                            <span className="text-sm truncate">{exam.title}</span>
+                                        </div>
+                                    ))}
+                                    {assignments.map(assignment => (
+                                        <div key={`mobile-assignment-${assignment.id}`} className="flex items-center gap-2">
+                                            <MdOutlineAssignment className="text-green-500 flex-shrink-0" />
+                                            <span className="text-sm truncate w-4/5">{assignment.title}</span>
+                                            <div className={`ml-auto w-3 h-3 rounded-full ${getStatusText(assignment.status).color}`} />
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ));
+                    })()}
+                </div>
+            </div>
+
+            {/* Add a floating action button for mobile */}
+            <div className="md:hidden fixed bottom-6 right-6 z-10">
+                <button
+                    onClick={() => {
+                        const today = new Date();
+                        handleAddClick(formatDateToString(today));
+                    }}
+                    className="w-14 h-14 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-lg"
+                >
+                    <IoMdAdd className="text-2xl" />
+                </button>
+            </div>
         </div>
     );
 };

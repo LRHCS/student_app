@@ -1151,7 +1151,7 @@ const Header = () => {
                 {showDropdown && (
                   <div 
                     ref={dropdownRef}
-                    className="absolute top-12 right-0 bg-white  shadow-lg rounded-lg p-2 w-64 z-50 border border-gray-200 "
+                    className="absolute backdrop-blur-md top-12 right-0 bg-white  shadow-lg rounded-lg p-2 w-64 z-50 border border-gray-200 "
                   >
                     {/* User Info Section */}
                     <div className="p-3 border-b border-gray-200 ">
@@ -1342,7 +1342,7 @@ const Header = () => {
                                       setSearchQuery('');
                                     }}
                                   >
-                                    <p className="font-medium">{topic.title}</p>
+                                    <p className="font-medium truncate overflow-hidden">{topic.title}</p>
                                     <p className="text-xs text-gray-500 mt-1">
                                       {new Date(topic.updated_at).toLocaleDateString()}
                                     </p>
@@ -1465,7 +1465,7 @@ const Header = () => {
                                   setSearchQuery('');
                                 }}
                               >
-                                <p className="font-medium">{topic.title}</p>
+                                <p className="font-medium truncate overflow-hidden">{topic.title}</p>
                                 <p className="text-xs text-gray-500 mt-1">
                                   {new Date(topic.updated_at).toLocaleDateString()}
                                 </p>

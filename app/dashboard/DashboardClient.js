@@ -23,6 +23,7 @@ import { FaTrophy } from 'react-icons/fa';
 import { MdEdit, MdClose } from 'react-icons/md';
 import { FiSun, FiMoon } from 'react-icons/fi';
 import StatsWidget from '../components/StatsWidget';
+import { toast } from 'react-hot-toast';
 
 const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -281,26 +282,142 @@ export default function DashboardClient({ initialData, calendarData }) {
         registerUserProfile();
     }, [user]);
 
-    if (error) {
-        return (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-md">
-                <p className="text-red-600">Error: {error.message}</p>
-            </div>
-        );
-    }
+    // Define the getUnfinishedCounts function first
+    const getUnfinishedCounts = useCallback((courseId, assignmentsData, lessonsData, examsData) => {
+        // Use provided data arrays or fall back to state data
+        const assignmentsList = assignmentsData || assignments || [];
+        const lessonsList = lessonsData || lessons || [];
+        const examsList = examsData || exams || [];
+        
+        const courseTopics = topics.filter(topic => topic.course_id === courseId);
+        const topicIds = courseTopics.map(topic => topic.id);
 
-    if (!initialData) {
-        return (
-            <div className="p-4">
-                <div className="flex flex-wrap gap-4">
-                    {[1, 2, 3].map((i) => (
-                        <LoadingCard key={i} />
-                    ))}
-                </div>
-            </div>
-        );
-    }
+        // Normalize today's date for comparison
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
 
+        const unfinishedAssignments = assignmentsList.filter(assignment => {
+            if (!topicIds.includes(assignment.topic_id)) return false;
+            // Parse assignment due date
+            const dueDate = new Date(assignment.date);
+            dueDate.setHours(0, 0, 0, 0);
+            return (assignment.status === 0 || assignment.status === 1) && dueDate >= todayMidnight;
+        }).length;
+
+        const unfinishedLessons = lessonsList.filter(lesson => 
+            topicIds.includes(lesson.topic_id) && (lesson.status === 0 || lesson.status === 1)
+        ).length;
+        
+        // Get exam IDs that are linked to the topics in this course
+        const linkedExamIds = examTopics
+            .filter(et => topicIds.includes(et.topic_id))
+            .map(et => et.exam_id);
+        
+        // Count upcoming exams related to this course
+        const upcomingExams = examsList.filter(exam => {
+            // First filter by date - only include future exams
+            if (!exam.date) return false;
+            const examDate = new Date(exam.date);
+            examDate.setHours(0, 0, 0, 0);
+            
+            if (examDate < todayMidnight) return false;
+            
+            // Check if exam is directly linked to a topic in this course
+            if (topicIds.includes(exam.topic_id)) {
+                return true;
+            }
+            
+            // Check if exam is linked via exam_topics junction table
+            return linkedExamIds.includes(exam.id);
+        }).length;
+
+        return { assignments: unfinishedAssignments, lessons: unfinishedLessons, exams: upcomingExams };
+    }, [topics, examTopics, assignments, lessons, exams]);
+
+    // Define refetchCourseCounts using useCallback
+    const refetchCourseCounts = useCallback(async () => {
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+            
+            // Get updated assignments
+            const { data: assignments } = await supabase
+                .from('assignments')
+                .select('*')
+                .eq('uid', user.id);
+                
+            // Get updated lessons
+            const { data: lessons } = await supabase
+                .from('lessons')
+                .select('*')
+                .eq('uid', user.id);
+                
+            // Get updated exams
+            const { data: exams } = await supabase
+                .from('exams')
+                .select('*')
+                .eq('uid', user.id);
+                
+            // Update the counts
+            setOrderedCourses(prevCourses => prevCourses.map(course => ({
+                ...course,
+                counts: getUnfinishedCounts(course.id, assignments, lessons, exams)
+            })));
+        } catch (error) {
+            console.error('Error refetching counts:', error);
+        }
+    }, [supabase, getUnfinishedCounts]);
+    
+    // Add realtime subscriptions
+    useEffect(() => {
+        // Only set up if user is available
+        if (!user?.id) return;
+        
+        // Create subscription for courses
+        const coursesSubscription = supabase
+            .channel('courses-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'courses',
+                filter: `uid=eq.${user.id}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    setOrderedCourses(prev => [...prev, newRecord]);
+                    toast.success('New course added!');
+                } else if (eventType === 'UPDATE') {
+                    setOrderedCourses(prev => prev.map(course => 
+                        course.id === newRecord.id ? newRecord : course
+                    ));
+                } else if (eventType === 'DELETE') {
+                    setOrderedCourses(prev => prev.filter(course => course.id !== oldRecord.id));
+                    toast.success('Course removed');
+                }
+            })
+            .subscribe();
+            
+        // Create subscription for topics to update counts
+        const topicsSubscription = supabase
+            .channel('topics-count-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'topics',
+                filter: `uid=eq.${user.id}`
+            }, () => {
+                refetchCourseCounts();
+            })
+            .subscribe();
+            
+        // Clean up subscriptions
+        return () => {
+            supabase.removeChannel(coursesSubscription);
+            supabase.removeChannel(topicsSubscription);
+        };
+    }, [user?.id, supabase, refetchCourseCounts]);
+    
     const handleSubmitCourse = async (e) => {
         e.preventDefault();
         
@@ -381,57 +498,6 @@ export default function DashboardClient({ initialData, calendarData }) {
             console.error(`Error deleting ${deleteType}:`, error);
             alert(`Failed to delete ${deleteType}`);
         }
-    };
-
-    const getUnfinishedCounts = (courseId) => {
-        const courseTopics = topics.filter(topic => topic.course_id === courseId);
-        const topicIds = courseTopics.map(topic => topic.id);
-
-        // Normalize today's date for comparison
-        const todayMidnight = new Date();
-        todayMidnight.setHours(0, 0, 0, 0);
-
-        const unfinishedAssignments = assignments.filter(assignment => {
-            if (!topicIds.includes(assignment.topic_id)) return false;
-            // Parse assignment due date
-            const dueDate = new Date(assignment.date);
-            dueDate.setHours(0, 0, 0, 0);
-            return (assignment.status === 0 || assignment.status === 1) && dueDate >= todayMidnight;
-        }).length;
-
-        const unfinishedLessons = lessons.filter(lesson => 
-            topicIds.includes(lesson.topic_id) && (lesson.status === 0 || lesson.status === 1)
-        ).length;
-        
-        // Get exam IDs that are linked to the topics in this course
-        const linkedExamIds = examTopics
-            .filter(et => topicIds.includes(et.topic_id))
-            .map(et => et.exam_id);
-        
-        // Count upcoming exams related to this course
-        const upcomingExams = exams.filter(exam => {
-            // First filter by date - only include future exams
-            if (!exam.date) return false;
-            const examDate = new Date(exam.date);
-            examDate.setHours(0, 0, 0, 0);
-            
-            if (examDate < todayMidnight) return false;
-            
-            // Check if exam is directly linked to a topic in this course
-            if (topicIds.includes(exam.topic_id)) {
-                return true;
-            }
-            
-            // Check if exam is linked via exam_topics junction table
-            return linkedExamIds.includes(exam.id);
-        }).length;
-
-        // For debugging
-        console.log(`Course ${courseId} has ${upcomingExams} upcoming exams`);
-        console.log('Course topics:', topicIds);
-        console.log('Linked exam IDs for this course:', linkedExamIds);
-
-        return { assignments: unfinishedAssignments, lessons: unfinishedLessons, exams: upcomingExams };
     };
 
     const handleInvitationResponse = async (invitationId, groupId, accept) => {

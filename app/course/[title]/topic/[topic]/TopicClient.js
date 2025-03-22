@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AiOutlinePlus } from "../../../../config/icons";
@@ -15,15 +15,214 @@ import toast from "react-hot-toast";
 import { FaFileAlt, FaChevronUp, FaChevronDown } from "react-icons/fa";
 import { PiRobot } from "react-icons/pi";
 import Header from "../../../../components/Header";
-import { MdEdit, MdClose } from "react-icons/md";
+import { MdEdit, MdClose, MdAutoAwesome, MdSchool, MdLightbulbOutline, MdCheck } from "react-icons/md";
+import StudyMaterialsSection from "../../../../exam/[id]/StudyMaterialsSection";
+import FlashcardList from "../../../../exam/[id]/FlashcardList";
+import useRealtimeSubscription from "../../../../hooks/useRealtimeSubscription";
+
 export default function TopicClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [relatedExams, setRelatedExams] = useState(initialData.relatedExams || []);
-    const [activeTab, setActiveTab] = useState('questions');
-    const [studyMaterialsExpanded, setStudyMaterialsExpanded] = useState(true);
     const router = useRouter();
+    const [firstExamId, setFirstExamId] = useState(null);
+    const [flashcardCount, setFlashcardCount] = useState(0);
 
+    // New state variables for lesson plan generation
+    const [showLessonPlanModal, setShowLessonPlanModal] = useState(false);
+    const [lessonPlanParams, setLessonPlanParams] = useState({
+        topic: initialData.topicTitle || '',
+        subject: initialData.courseTitle || '',
+        level: 'intermediate',
+        numberOfLessons: 5,
+        additionalInstructions: ''
+    });
+    const [generatedLessonPlan, setGeneratedLessonPlan] = useState(null);
+    const [isGeneratingLessonPlan, setIsGeneratingLessonPlan] = useState(false);
+    const [showLessonPlanResults, setShowLessonPlanResults] = useState(false);
+    const [selectedLessons, setSelectedLessons] = useState([]);
+    const [creatingLessons, setCreatingLessons] = useState(false);
+
+    // Effect to find the first exam ID for the flashcards
+    useEffect(() => {
+        const fetchRelatedExamIds = async () => {
+            try {
+                // Get exams related to this topic
+                const { data: examsTopics, error } = await supabase
+                    .from("exam_topics")
+                    .select("exam_id")
+                    .eq("topic_id", initialData.topic.id);
+                
+                if (error) {
+                    console.error("Error fetching related exams:", error);
+                    return;
+                }
+                
+                if (examsTopics && examsTopics.length > 0) {
+                    // Set the first exam ID for the flashcard component
+                    setFirstExamId(examsTopics[0].exam_id);
+                    
+                    // Count flashcards across all related exams
+                    const { data: exams } = await supabase
+                        .from("exams")
+                        .select("flashcards")
+                        .in("id", examsTopics.map(et => et.exam_id))
+                        .not("flashcards", "is", null);
+                    
+                    let count = 0;
+                    exams?.forEach(exam => {
+                        count += exam.flashcards?.questions?.length || 0;
+                    });
+                    
+                    setFlashcardCount(count);
+                }
+            } catch (err) {
+                console.error("Error in fetchRelatedExamIds:", err);
+            }
+        };
+        
+        fetchRelatedExamIds();
+    }, [initialData.topic.id]);
+    
+    // Setup realtime subscriptions
+    useEffect(() => {
+        // Only set up realtime subscriptions if topic ID is available
+        if (!initialData?.topic?.id) return;
+        
+        const topicId = initialData.topic.id;
+        
+        // Create subscription for lessons
+        const lessonsSubscription = supabase
+            .channel('lessons-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'lessons',
+                filter: `topic_id=eq.${topicId}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    setLessons(prev => [...prev, newRecord]);
+                    toast.success('New lesson added!');
+                } else if (eventType === 'UPDATE') {
+                    setLessons(prev => prev.map(lesson => 
+                        lesson.id === newRecord.id ? newRecord : lesson
+                    ));
+                } else if (eventType === 'DELETE') {
+                    setLessons(prev => prev.filter(lesson => lesson.id !== oldRecord.id));
+                    toast.success('Lesson removed');
+                }
+            })
+            .subscribe();
+        
+        // Create subscription for assignments
+        const assignmentsSubscription = supabase
+            .channel('assignments-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'assignments',
+                filter: `topic_id=eq.${topicId}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    const formattedAssignment = {
+                        ...newRecord,
+                        formattedDate: new Date(newRecord.date).toLocaleDateString(),
+                        dueDate: newRecord.date || null
+                    };
+                    setAssignments(prev => [...prev, formattedAssignment]);
+                    toast.success('New assignment added!');
+                } else if (eventType === 'UPDATE') {
+                    const formattedAssignment = {
+                        ...newRecord,
+                        formattedDate: new Date(newRecord.date).toLocaleDateString(),
+                        dueDate: newRecord.date || null
+                    };
+                    setAssignments(prev => prev.map(assignment => 
+                        assignment.id === newRecord.id ? formattedAssignment : assignment
+                    ));
+                } else if (eventType === 'DELETE') {
+                    setAssignments(prev => prev.filter(assignment => assignment.id !== oldRecord.id));
+                    toast.success('Assignment removed');
+                }
+            })
+            .subscribe();
+        
+        // Create subscription for exam_topics
+        const examTopicsSubscription = supabase
+            .channel('exam-topics-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'exam_topics',
+                filter: `topic_id=eq.${topicId}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    // Fetch the new exam and add it to the list
+                    supabase
+                        .from('exams')
+                        .select('*')
+                        .eq('id', newRecord.exam_id)
+                        .single()
+                        .then(({ data, error }) => {
+                            if (!error && data) {
+                                const formattedExam = {
+                                    ...data,
+                                    formattedDate: data.date ? new Date(data.date).toLocaleDateString() : null
+                                };
+                                setRelatedExams(prev => [...prev, formattedExam]);
+                                toast.success('New exam linked to this topic!');
+                            }
+                        });
+                } else if (eventType === 'DELETE') {
+                    setRelatedExams(prev => 
+                        prev.filter(exam => exam.id !== oldRecord.exam_id)
+                    );
+                    toast.success('Exam unlinked from this topic');
+                }
+            })
+            .subscribe();
+        
+        // Create subscription for exams
+        const examsSubscription = supabase
+            .channel('exams-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'exams'
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'UPDATE') {
+                    setRelatedExams(prev => prev.map(exam => {
+                        if (exam.id === newRecord.id) {
+                            return {
+                                ...newRecord,
+                                formattedDate: newRecord.date ? new Date(newRecord.date).toLocaleDateString() : null
+                            };
+                        }
+                        return exam;
+                    }));
+                } else if (eventType === 'DELETE') {
+                    setRelatedExams(prev => prev.filter(exam => exam.id !== oldRecord.id));
+                }
+            })
+            .subscribe();
+        
+        // Clean up subscriptions
+        return () => {
+            supabase.removeChannel(lessonsSubscription);
+            supabase.removeChannel(assignmentsSubscription);
+            supabase.removeChannel(examTopicsSubscription);
+            supabase.removeChannel(examsSubscription);
+        };
+    }, [initialData?.topic?.id, supabase]);
+    
     // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam"
     const [modalType, setModalType] = useState(null);
     const [selectedLesson, setSelectedLesson] = useState(null);
@@ -214,6 +413,176 @@ export default function TopicClient({ initialData }) {
         }
     };
 
+    // Function to generate lesson plan
+    const handleGenerateLessonPlan = async () => {
+        if (!lessonPlanParams.topic) {
+            toast.error('Topic is required');
+            return;
+        }
+
+        try {
+            // First, verify the user is logged in
+            const { data: authData, error: authError } = await supabase.auth.getUser();
+            
+            if (authError || !authData.user) {
+                console.error('Authentication error:', authError || 'No user found');
+                toast.error('Please make sure you are logged in');
+                return;
+            }
+            
+            setIsGeneratingLessonPlan(true);
+            
+            const response = await fetch('/api/ai/generate-lesson-plan', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                credentials: 'include',
+                body: JSON.stringify({
+                    ...lessonPlanParams,
+                    userId: authData.user.id // Include user ID explicitly
+                }),
+            });
+            
+            if (!response.ok) {
+                const errorData = await response.json();
+                if (response.status === 401) {
+                    toast.error('Authentication error: Please try logging out and back in');
+                    console.error('Authentication error:', errorData);
+                    return;
+                }
+                throw new Error(errorData.error || 'Failed to generate lesson plan');
+            }
+            
+            const data = await response.json();
+            
+            if (data.success && data.lessonPlan) {
+                setGeneratedLessonPlan(data.lessonPlan);
+                setShowLessonPlanModal(false);
+                setShowLessonPlanResults(true);
+                setSelectedLessons(data.lessonPlan.map((_, index) => index)); // Select all by default
+            } else {
+                throw new Error('No lesson plan was generated');
+            }
+            
+        } catch (error) {
+            console.error('Error generating lesson plan:', error);
+            toast.error(error.message || 'Failed to generate lesson plan');
+        } finally {
+            setIsGeneratingLessonPlan(false);
+        }
+    };
+
+    // Function to toggle lesson selection
+    const toggleLessonSelection = (index) => {
+        setSelectedLessons(prev => {
+            if (prev.includes(index)) {
+                return prev.filter(i => i !== index);
+            } else {
+                return [...prev, index];
+            }
+        });
+    };
+
+    // Function to create selected lessons
+    const createSelectedLessons = async () => {
+        if (selectedLessons.length === 0) {
+            toast.error('Please select at least one lesson to create');
+            return;
+        }
+
+        try {
+            setCreatingLessons(true);
+            
+            // Get the current user
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                throw new Error('User is not authenticated');
+            }
+
+            // Create each selected lesson
+            const createdLessons = [];
+            
+            for (const index of selectedLessons) {
+                const lesson = generatedLessonPlan[index];
+                
+                // Format the description with key points, activities, and resources
+                let formattedDescription = `${lesson.description}\n\n`;
+                
+                if (lesson.keyPoints && lesson.keyPoints.length > 0) {
+                    formattedDescription += "Key Points:\n";
+                    lesson.keyPoints.forEach((point, i) => {
+                        formattedDescription += `- ${point}\n`;
+                    });
+                    formattedDescription += "\n";
+                }
+                
+                if (lesson.activities && lesson.activities.length > 0) {
+                    formattedDescription += "Activities:\n";
+                    lesson.activities.forEach((activity, i) => {
+                        formattedDescription += `- ${activity}\n`;
+                    });
+                    formattedDescription += "\n";
+                }
+                
+                if (lesson.resources && lesson.resources.length > 0) {
+                    formattedDescription += "Resources:\n";
+                    lesson.resources.forEach((resource, i) => {
+                        formattedDescription += `- ${resource}\n`;
+                    });
+                }
+                
+                // Create the lesson in the database
+                const { data, error } = await supabase
+                    .from('lessons')
+                    .insert([{ 
+                        title: lesson.title, 
+                        topic_id: initialData.topic.id,
+                        uid: user.id,
+                        status: 0, // Default status "Not Started"
+                        // Create a basic content structure for the note
+                        content: JSON.stringify([
+                            {
+                                id: uuidv4(),
+                                type: 'heading',
+                                content: lesson.title,
+                                properties: { level: 'h1' }
+                            },
+                            {
+                                id: uuidv4(),
+                                type: 'text',
+                                content: lesson.description,
+                                properties: {}
+                            }
+                        ])
+                    }])
+                    .select();
+
+                if (error) {
+                    throw new Error(`Error creating lesson "${lesson.title}": ${error.message}`);
+                }
+                
+                createdLessons.push(data[0]);
+            }
+            
+            // Update the lessons state with the newly created lessons
+            setLessons([...lessons, ...createdLessons]);
+            
+            // Close the modal and show success message
+            setShowLessonPlanResults(false);
+            setGeneratedLessonPlan(null);
+            setSelectedLessons([]);
+            
+            toast.success(`Successfully created ${createdLessons.length} lessons!`);
+            
+        } catch (error) {
+            console.error('Error creating lessons:', error);
+            toast.error(error.message || 'Failed to create lessons');
+        } finally {
+            setCreatingLessons(false);
+        }
+    };
+
     return (
         <div className="mx-auto p-4 sm:p-6 relative">
             <Header />
@@ -229,69 +598,28 @@ export default function TopicClient({ initialData }) {
                 <span className="font-bold"> {initialData.topicTitle}</span>
             </div>
 
-            <div className="flex mb-6 items-center">
+            <div className="flex mb-6 items-center justify-between">
                 <h1 className="text-3xl font-bold w-fit sm:w-auto">
                     {initialData.topicTitle}
                 </h1>
 
+                {/* Add Generate Lesson Plan button */}
+                <button
+                    onClick={() => setShowLessonPlanModal(true)}
+                    className="inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap flex-shrink-0"
+                >
+                    <MdAutoAwesome className="mr-2" /> Generate Lesson Plan
+                </button>
             </div>
 
             {/* Study Tools Section */}
             <div className="mb-6">
-                    
-                    {/* Combined Practice Questions and Flashcards Panel */}
-                    <div className="bg-gray-50 rounded-lg p-4 sm:p-5 border border-gray-400">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                            <h3 className="text-xl font-semibold">Study Materials</h3>
-                            <div className="flex flex-wrap gap-2 items-center">
-                                {studyMaterialsExpanded && (
-                                    <div className="flex flex-wrap gap-2">
-                                        <button 
-                                            onClick={() => setActiveTab('questions')}
-                                            className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium transition-colors ${
-                                                activeTab === 'questions' 
-                                                ? 'bg-blue-500 text-white' 
-                                                : 'bg-white text-gray-700 hover:bg-gray-100'
-                                            }`}
-                                        >
-                                            Practice Questions
-                                        </button>
-                                        <button 
-                                            onClick={() => setActiveTab('flashcards')}
-                                            className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium transition-colors ${
-                                                activeTab === 'flashcards' 
-                                                ? 'bg-blue-500 text-white' 
-                                                : 'bg-white text-gray-700 hover:bg-gray-100'
-                                            }`}
-                                        >
-                                            Flashcards
-                                        </button>
-                                    </div>
-                                )}
-                                <button 
-                                    onClick={() => setStudyMaterialsExpanded(!studyMaterialsExpanded)}
-                                    className="p-1 rounded-full hover:bg-gray-200 transition-colors" 
-                                    aria-label={studyMaterialsExpanded ? "Collapse" : "Expand"}
-                                >
-                                    {studyMaterialsExpanded ? (
-                                        <FaChevronUp className="text-gray-600" />
-                                    ) : (
-                                        <FaChevronDown className="text-gray-600" />
-                                    )}
-                                </button>
-                            </div>
-                        </div>
-                        {studyMaterialsExpanded && (
-                            <div className="mt-4">
-                                {activeTab === 'questions' ? (
-                                    <PracticeQuestionsList examId={initialData.topic.id} alwaysExpanded={true} />
-                                ) : (
-                                    <FlashcardsList topicId={initialData.topic.id} alwaysExpanded={true} />
-                                )}
-                            </div>
-                        )}
-                    </div>
-                </div>
+                <StudyMaterialsSection 
+                    topicId={initialData.topic.id} 
+                    examId={firstExamId}
+                    flashcardCount={flashcardCount} 
+                />
+            </div>
 
             {/* Related Exams Section */}
             <div className="mb-8">
@@ -476,6 +804,291 @@ export default function TopicClient({ initialData }) {
                     <p className="text-gray-500">No assignments found.</p>
                 )}
             </div>
+
+            {/* Lesson Plan Generation Modal */}
+            {showLessonPlanModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-lg max-w-md w-full max-h-[90vh] flex flex-col shadow-xl">
+                        <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h2 className="text-xl font-semibold text-gray-800 flex items-center">
+                                <MdSchool className="text-purple-600 mr-2" /> Generate Lesson Plan
+                            </h2>
+                            <button 
+                                onClick={() => setShowLessonPlanModal(false)}
+                                className="text-gray-500 hover:text-gray-700"
+                                disabled={isGeneratingLessonPlan}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <div className="p-4 overflow-auto flex-grow">
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Topic <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={lessonPlanParams.topic}
+                                        onChange={(e) => setLessonPlanParams({
+                                            ...lessonPlanParams,
+                                            topic: e.target.value
+                                        })}
+                                        placeholder="e.g., Photosynthesis, French Revolution"
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingLessonPlan}
+                                        required
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Subject
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={lessonPlanParams.subject}
+                                        onChange={(e) => setLessonPlanParams({
+                                            ...lessonPlanParams,
+                                            subject: e.target.value
+                                        })}
+                                        placeholder="e.g., Biology, History"
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingLessonPlan}
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Level
+                                    </label>
+                                    <select
+                                        value={lessonPlanParams.level}
+                                        onChange={(e) => setLessonPlanParams({
+                                            ...lessonPlanParams,
+                                            level: e.target.value
+                                        })}
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingLessonPlan}
+                                    >
+                                        <option value="beginner">Beginner</option>
+                                        <option value="intermediate">Intermediate</option>
+                                        <option value="advanced">Advanced</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Number of Lessons
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="10"
+                                        value={lessonPlanParams.numberOfLessons}
+                                        onChange={(e) => setLessonPlanParams({
+                                            ...lessonPlanParams,
+                                            numberOfLessons: parseInt(e.target.value) || 5
+                                        })}
+                                        className="w-full p-2 border rounded"
+                                        disabled={isGeneratingLessonPlan}
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Additional Instructions (optional)
+                                    </label>
+                                    <textarea
+                                        value={lessonPlanParams.additionalInstructions}
+                                        onChange={(e) => setLessonPlanParams({
+                                            ...lessonPlanParams,
+                                            additionalInstructions: e.target.value
+                                        })}
+                                        placeholder="E.g., Focus on hands-on activities, include virtual experiments, etc."
+                                        className="w-full p-2 border rounded h-24"
+                                        disabled={isGeneratingLessonPlan}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="p-4 border-t border-gray-200 flex justify-end gap-2">
+                            <button
+                                onClick={() => setShowLessonPlanModal(false)}
+                                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+                                disabled={isGeneratingLessonPlan}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleGenerateLessonPlan}
+                                disabled={!lessonPlanParams.topic || isGeneratingLessonPlan}
+                                className={`px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 flex items-center gap-2 ${
+                                    !lessonPlanParams.topic || isGeneratingLessonPlan ? 'opacity-50 cursor-not-allowed' : ''
+                                }`}
+                            >
+                                {isGeneratingLessonPlan ? (
+                                    <>
+                                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        Generating...
+                                    </>
+                                ) : (
+                                    <>
+                                        <MdAutoAwesome />
+                                        Generate Plan
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Lesson Plan Results Modal */}
+            {showLessonPlanResults && generatedLessonPlan && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-lg w-full max-w-4xl max-h-[90vh] flex flex-col shadow-xl">
+                        <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h2 className="text-xl font-semibold text-gray-800 flex items-center">
+                                <MdSchool className="text-purple-600 mr-2" /> 
+                                Generated Lesson Plan: {lessonPlanParams.topic}
+                            </h2>
+                            <button 
+                                onClick={() => setShowLessonPlanResults(false)}
+                                className="text-gray-500 hover:text-gray-700"
+                                disabled={creatingLessons}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <div className="p-4 overflow-auto flex-grow">
+                            <p className="mb-4 text-gray-600">
+                                Select the lessons you want to create from the generated plan:
+                            </p>
+                            
+                            <div className="space-y-4">
+                                {generatedLessonPlan.map((lesson, index) => (
+                                    <div 
+                                        key={index}
+                                        className={`border rounded-lg p-4 transition-colors ${
+                                            selectedLessons.includes(index) 
+                                                ? 'border-purple-400 bg-purple-50' 
+                                                : 'border-gray-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="text-lg font-medium flex items-center">
+                                                <input
+                                                    type="checkbox"
+                                                    className="mr-3 h-5 w-5 text-purple-600 rounded" 
+                                                    checked={selectedLessons.includes(index)}
+                                                    onChange={() => toggleLessonSelection(index)}
+                                                    disabled={creatingLessons}
+                                                />
+                                                {lesson.title}
+                                            </h3>
+                                        </div>
+                                        
+                                        <p className="mt-2 text-gray-600">{lesson.description}</p>
+                                        
+                                        {lesson.keyPoints && lesson.keyPoints.length > 0 && (
+                                            <div className="mt-3">
+                                                <h4 className="font-medium text-sm text-gray-700">Key Points:</h4>
+                                                <ul className="list-disc pl-5 mt-1 text-sm text-gray-600">
+                                                    {lesson.keyPoints.map((point, i) => (
+                                                        <li key={i}>{point}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                        
+                                        {lesson.activities && lesson.activities.length > 0 && (
+                                            <div className="mt-3">
+                                                <h4 className="font-medium text-sm text-gray-700">Activities:</h4>
+                                                <ul className="list-disc pl-5 mt-1 text-sm text-gray-600">
+                                                    {lesson.activities.map((activity, i) => (
+                                                        <li key={i}>{activity}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                        
+                                        {lesson.resources && lesson.resources.length > 0 && (
+                                            <div className="mt-3">
+                                                <h4 className="font-medium text-sm text-gray-700">Resources:</h4>
+                                                <ul className="list-disc pl-5 mt-1 text-sm text-gray-600">
+                                                    {lesson.resources.map((resource, i) => (
+                                                        <li key={i}>{resource}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        
+                        <div className="p-4 border-t border-gray-200 flex justify-between">
+                            <div>
+                                <button
+                                    onClick={() => {
+                                        setSelectedLessons(generatedLessonPlan.map((_, i) => i));
+                                    }}
+                                    className="px-4 py-2 text-purple-600 border border-purple-300 rounded-md hover:bg-purple-50 mr-2"
+                                    disabled={creatingLessons}
+                                >
+                                    Select All
+                                </button>
+                                <button
+                                    onClick={() => setSelectedLessons([])}
+                                    className="px-4 py-2 text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50"
+                                    disabled={creatingLessons}
+                                >
+                                    Deselect All
+                                </button>
+                            </div>
+                            
+                            <div>
+                                <button
+                                    onClick={() => setShowLessonPlanResults(false)}
+                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 mr-2"
+                                    disabled={creatingLessons}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={createSelectedLessons}
+                                    disabled={selectedLessons.length === 0 || creatingLessons}
+                                    className={`px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 flex items-center gap-2 ${
+                                        selectedLessons.length === 0 || creatingLessons ? 'opacity-50 cursor-not-allowed' : ''
+                                    }`}
+                                >
+                                    {creatingLessons ? (
+                                        <>
+                                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                            Creating...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <MdCheck />
+                                            Create Selected Lessons
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Modal for Editing Lesson */}
             {modalType === "edit" && selectedLesson && (

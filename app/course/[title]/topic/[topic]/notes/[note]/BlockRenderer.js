@@ -247,7 +247,9 @@ const BlockRenderer = ({
                 '#': { type: 'heading' },
                 '##': { type: 'heading', properties: { level: 'h2' } },
                 '###': { type: 'heading', properties: { level: 'h3' } },
-                '---': { type: 'divider' }
+                '---': { type: 'divider' },
+                '```': { type: 'code' },
+                '$': { type: 'math' }
             };
 
             // Check for shortcuts at the start of the line

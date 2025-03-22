@@ -118,7 +118,7 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
                             {task.topic_name && (
                                 <>
                                     {task.course_name && <span> - </span>}
-                                    <span>{task.topic_name}</span>
+                                    <span className="truncate block max-w-[200px] overflow-hidden">{task.topic_name}</span>
                                 </>
                             )}
                         </div>

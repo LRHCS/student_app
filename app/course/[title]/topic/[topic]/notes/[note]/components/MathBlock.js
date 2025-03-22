@@ -1,7 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { BlockMath } from 'react-katex';
-import 'katex/dist/katex.min.css';
+import { MathJaxContext, MathJax } from 'better-react-mathjax';
 import { MdContentCopy, MdDone, MdClose } from 'react-icons/md';
+
+const mathJaxConfig = {
+  tex: {
+    inlineMath: [['$', '$']],
+    displayMath: [['$$', '$$']]
+  },
+  startup: {
+    typeset: false
+  }
+};
 
 const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
   const [copied, setCopied] = useState(false);
@@ -30,7 +39,11 @@ const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
   // Safety wrapper for rendering math expressions
   const safeRender = () => {
     try {
-      return <BlockMath math={expression || ''} errorColor="#cc0000" />;
+      return (
+        <MathJaxContext config={mathJaxConfig}>
+          <MathJax>{"$$" + (expression || '') + "$$"}</MathJax>
+        </MathJaxContext>
+      );
     } catch (err) {
       return <div className="text-red-500 text-sm">Error rendering LaTeX: {err.message}</div>;
     }
@@ -105,7 +118,9 @@ const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
             <div className="mb-2 text-sm font-medium text-gray-700">Preview</div>
             <div className="flex items-center justify-center min-h-[100px] rounded-md bg-white p-4 border border-gray-200">
               {localExpression ? (
-                <BlockMath math={localExpression} errorColor="#cc0000" />
+                <MathJaxContext config={mathJaxConfig}>
+                  <MathJax>{"$$" + localExpression + "$$"}</MathJax>
+                </MathJaxContext>
               ) : (
                 <div className="text-gray-400 italic">Preview will appear here</div>
               )}

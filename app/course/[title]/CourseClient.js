@@ -12,6 +12,7 @@ import { MdNoteAdd } from "react-icons/md";
 import toast from "react-hot-toast";
 import { ResponsiveCardGrid } from "../../UI";
 import { MdEdit, MdClose } from "react-icons/md";
+import useRealtimeSubscription from "../../hooks/useRealtimeSubscription";
 // Helper function for status text
 const getStatusText = (status) => {
     switch (status) {
@@ -770,6 +771,76 @@ export default function CourseClient({ initialData }) {
             toast.error(`Failed to delete ${deleteType}`);
         }
     };
+
+    // Add realtime subscriptions
+    useEffect(() => {
+        // Only set up realtime subscriptions if initialData and course are available
+        if (!initialData?.course?.id) return;
+        
+        const courseId = initialData.course.id;
+        
+        // Create subscription for topics
+        const topicsSubscription = supabase
+            .channel('topics-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'topics',
+                filter: `course_id=eq.${courseId}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    setTopics(prev => [...prev, newRecord]);
+                    toast.success('New topic added!');
+                } else if (eventType === 'UPDATE') {
+                    setTopics(prev => prev.map(topic => 
+                        topic.id === newRecord.id ? newRecord : topic
+                    ));
+                } else if (eventType === 'DELETE') {
+                    setTopics(prev => prev.filter(topic => topic.id !== oldRecord.id));
+                    toast.success('Topic removed');
+                }
+            })
+            .subscribe();
+            
+        // Create subscription for exams
+        const examsSubscription = supabase
+            .channel('exams-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'exams',
+                filter: `course_id=eq.${courseId}`
+            }, (payload) => {
+                const { eventType, new: newRecord, old: oldRecord } = payload;
+                
+                if (eventType === 'INSERT') {
+                    const formattedExam = {
+                        ...newRecord,
+                        formattedDate: newRecord.date ? new Date(newRecord.date).toLocaleDateString() : null
+                    };
+                    setExams(prev => [...prev, formattedExam]);
+                } else if (eventType === 'UPDATE') {
+                    const formattedExam = {
+                        ...newRecord,
+                        formattedDate: newRecord.date ? new Date(newRecord.date).toLocaleDateString() : null
+                    };
+                    setExams(prev => prev.map(exam => 
+                        exam.id === newRecord.id ? formattedExam : exam
+                    ));
+                } else if (eventType === 'DELETE') {
+                    setExams(prev => prev.filter(exam => exam.id !== oldRecord.id));
+                }
+            })
+            .subscribe();
+            
+        // Clean up subscriptions
+        return () => {
+            supabase.removeChannel(topicsSubscription);
+            supabase.removeChannel(examsSubscription);
+        };
+    }, [initialData?.course?.id, supabase]);
 
     // Add loading state to UI
     if (isLoading) {
