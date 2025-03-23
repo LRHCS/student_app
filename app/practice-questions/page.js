@@ -1,10 +1,22 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import PracticeQuestionLearning from "../components/PracticeQuestionLearning";
 
-export default function PracticeQuestionsPage() {
+// Loading fallback component
+function LoadingQuestions() {
+  return (
+    <div className="container mx-auto px-4 py-8 flex justify-center items-center">
+      <div className="text-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+        <p className="text-gray-600">Loading questions...</p>
+      </div>
+    </div>
+  );
+}
+
+function PracticeQuestionsContent() {
   const searchParams = useSearchParams();
   
   // Use useMemo to stabilize the props and prevent re-renders
@@ -34,5 +46,13 @@ export default function PracticeQuestionsPage() {
         mode={props.mode}
       />
     </div>
+  );
+}
+
+export default function PracticeQuestionsPage() {
+  return (
+    <Suspense fallback={<LoadingQuestions />}>
+      <PracticeQuestionsContent />
+    </Suspense>
   );
 } 
