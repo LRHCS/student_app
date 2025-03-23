@@ -20,7 +20,7 @@ export async function POST(request) {
     }
 
     // Parse request
-    const { query, history } = await request.json();
+    const { query, history, context, includeLinks } = await request.json();
     
     if (!query || typeof query !== 'string') {
       return NextResponse.json(
@@ -30,7 +30,7 @@ export async function POST(request) {
     }
 
     // Generate response from Anthropic API
-    const response = await fetchAnthropicResponse(query, history);
+    const response = await fetchAnthropicResponse(query, history, context, includeLinks);
     
     // Return the response
     return NextResponse.json({ response });
@@ -47,9 +47,11 @@ export async function POST(request) {
  * Fetch a response from Anthropic's Claude AI
  * @param {string} query - The user's query
  * @param {Array} history - Previous conversation history
+ * @param {string} context - Optional context from RAG search
+ * @param {boolean} includeLinks - Whether to include links in the response
  * @returns {Promise<string>} - The AI response
  */
-async function fetchAnthropicResponse(query, history = []) {
+async function fetchAnthropicResponse(query, history = [], context = '', includeLinks = false) {
   try {
     // Format conversation history for Anthropic API
     const messages = [
@@ -62,6 +64,24 @@ async function fetchAnthropicResponse(query, history = []) {
     
     // Only include the last 10 messages maximum
     const limitedMessages = messages.slice(-10);
+
+    // Create system message with RAG context if available
+    let systemMessage = `You are an AI study assistant that helps students with learning and education. 
+    You can help with managing courses, topics, lessons, assignments, and exams, and you can generate 
+    mind maps, study materials, practice questions, and summaries. Be helpful, clear, and concise in your responses.
+    Focus specifically on the educational context and avoid discussing unrelated topics.`;
+
+    if (context) {
+      systemMessage += `\n\nHere is relevant information from the user's notes and study materials. Use this information to provide a more personalized and accurate response:
+\n${context}\n
+Use the above information when it's relevant to the user's query. If the information doesn't directly address their query, you can answer based on your general knowledge, but prioritize information from their personal notes when applicable.`;
+
+      if (includeLinks) {
+        systemMessage += `\n\nIMPORTANT: When you reference specific lessons, exams, or other content from the user's materials, ALWAYS include direct links to that content. 
+Each piece of content has a URL field you can use. For example, if you're referencing a lesson, include a link like [Lesson Title](/lessons/lesson-id). 
+If you're answering based on content from multiple sources, include links to all relevant sources.`;
+      }
+    }
     
     // Call Anthropic API
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -75,10 +95,7 @@ async function fetchAnthropicResponse(query, history = []) {
         model: 'claude-3-5-haiku-20241022',
         max_tokens: 1000,
         messages: limitedMessages,
-        system: `You are an AI study assistant that helps students with learning and education. 
-        You can help with managing courses, topics, lessons, assignments, and exams, and you can generate 
-        mind maps, study materials, practice questions, and summaries. Be helpful, clear, and concise in your responses.
-        Focus specifically on the educational context and avoid discussing unrelated topics.`,
+        system: systemMessage,
         temperature: 0.7
       })
     });

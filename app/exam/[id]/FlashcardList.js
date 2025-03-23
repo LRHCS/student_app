@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdDelete, MdEdit, MdClose, MdCheck, MdLock } from "react-icons/md";
+import { AiFillStar, AiOutlineStar } from "react-icons/ai";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useUser } from "../../contexts/UserContext";
@@ -312,6 +313,15 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
             });
         }
         
+        if (sortBy === 'starred') {
+            return sorted.sort((a, b) => {
+                // Sort starred cards first
+                if (a.starred && !b.starred) return -1;
+                if (!a.starred && b.starred) return 1;
+                return 0;
+            });
+        }
+        
         return flashcards;
     };
 
@@ -336,7 +346,8 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                 rating: "New",
                 interval: 0,
                 lastRated: new Date().toISOString(),
-                nextReview: new Date().toISOString()
+                nextReview: new Date().toISOString(),
+                starred: cardData.starred || false
             };
 
             // Update with the new card
@@ -465,12 +476,67 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         }
     };
     
+    // Toggle star status for a flashcard
+    const toggleStarred = async (cardId) => {
+        try {
+            // Get current flashcards
+            const { data: examData, error: examError } = await supabase
+                .from("exams")
+                .select("flashcards")
+                .eq("id", examId)
+                .single();
+
+            if (examError) throw examError;
+
+            // Update the star status for the selected card
+            const currentFlashcards = examData?.flashcards?.questions || [];
+            const updatedFlashcards = currentFlashcards.map(card => 
+                card.id === cardId 
+                    ? { ...card, starred: card.starred ? false : true } 
+                    : card
+            );
+
+            // Generate current timestamp for updated_at field
+            const now = new Date().toISOString();
+
+            // Save to database with updated timestamp
+            const { error: updateError } = await supabase
+                .from("exams")
+                .update({
+                    flashcards: { questions: updatedFlashcards },
+                    updated_at: now
+                })
+                .eq("id", examId);
+
+            if (updateError) throw updateError;
+
+            // Update local state
+            setFlashcards(flashcards.map(card => 
+                card.id === cardId 
+                    ? { ...card, starred: card.starred ? false : true } 
+                    : card
+            ));
+            
+            // Show success toast
+            toast.success(updatedFlashcards.find(c => c.id === cardId)?.starred 
+                ? "Flashcard starred!" 
+                : "Flashcard unstarred", 
+                { duration: 1500 }
+            );
+            
+        } catch (err) {
+            console.error("Error toggling star status:", err);
+            toast.error("Failed to update star status. Please try again.");
+        }
+    };
+
     // Function to handle saving flashcard (both add and update)
     const handleSaveFlashcard = (data) => {
         if (data.id) {
             updateFlashcard(data);
         } else {
-            addFlashcard(data);
+            // Add starred property with default value false when creating new flashcard
+            addFlashcard({ ...data, starred: false });
         }
     };
     
@@ -502,7 +568,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         // Regular learning mode link for normal users
         return (
             <Link
-                href={`/flashcards?exam_id=${examId}&mode=flashcards`}
+                href={`/flashcards?exam_id=${examId}&mode=learning`}
                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                     hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
             >
@@ -625,6 +691,7 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                                             <option value="default">Default</option>
                                             <option value="reviewTime">Next review (ascending)</option>
                                             <option value="reviewTimeDesc">Next review (descending)</option>
+                                            <option value="starred">Starred first</option>
                                         </select>
                                     </div>
                                 </div>
@@ -648,7 +715,16 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
                                 getSortedFlashcards().map((card) => (
                                     <div key={card.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 group">
                                         <div className="flex justify-between mb-2">
-                                            <div className="font-medium text-sm sm:text-base">{card.question}</div>
+                                            <div className="font-medium text-sm sm:text-base flex items-center gap-2">
+                                                <button 
+                                                    className="text-yellow-400 hover:text-yellow-500 focus:outline-none"
+                                                    onClick={() => toggleStarred(card.id)}
+                                                    title={card.starred ? "Unstar this flashcard" : "Star this flashcard"}
+                                                >
+                                                    {card.starred ? <AiFillStar size={20} /> : <AiOutlineStar size={20} />}
+                                                </button>
+                                                {card.question}
+                                            </div>
                                             <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                                                 <button 
                                                     className="p-1 text-blue-600 hover:bg-blue-50 rounded"

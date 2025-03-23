@@ -14,7 +14,7 @@ export async function POST(request) {
     }
     
     // Get the API key from environment variables
-    const apiKey = process.env.ANTHROPIC_API_KEY || process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY;
+    const apiKey = process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY || process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY;
     
     if (!apiKey) {
       console.error('No Anthropic API key found in environment variables');

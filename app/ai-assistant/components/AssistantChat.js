@@ -6,6 +6,7 @@ import { MdOutlineClear } from 'react-icons/md';
 import { IoIosArrowDown } from 'react-icons/io';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { useUser } from '../../contexts/UserContext';
+import { FaSearch, FaBook, FaClipboardList, FaSpinner, FaPaperPlane } from 'react-icons/fa';
 
 const AssistantChat = () => {
   const [messages, setMessages] = useState([
@@ -18,10 +19,14 @@ const AssistantChat = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [showSearchResults, setShowSearchResults] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const supabase = createClientComponentClient();
   const { user } = useUser();
+  const [isGeneratingEmbedding, setIsGeneratingEmbedding] = useState(false);
+  const [adminNotice, setAdminNotice] = useState(null);
 
   // Update greeting message with user's name when it becomes available
   useEffect(() => {
@@ -46,6 +51,17 @@ const AssistantChat = () => {
     }
   }, [isChatOpen]);
 
+  // Effect to monitor embedding generation status
+  useEffect(() => {
+    if (isGeneratingEmbedding) {
+      const timer = setTimeout(() => {
+        setIsGeneratingEmbedding(false);
+      }, 5000); // Reset after 5 seconds to prevent stuck state
+      
+      return () => clearTimeout(timer);
+    }
+  }, [isGeneratingEmbedding]);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -54,7 +70,529 @@ const AssistantChat = () => {
     setInput(e.target.value);
   };
 
-  const handleSubmit = async (e) => {
+  /**
+   * Generates and downloads the SQL file for vector search functions
+   */
+  const downloadSQLFile = () => {
+    const sqlContent = `-- Create extension if not already created
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Function to search lessons using vector similarity
+CREATE OR REPLACE FUNCTION search_lessons(
+  query_embedding vector,
+  similarity_threshold float DEFAULT 0.5,
+  match_count int DEFAULT 5
+) 
+RETURNS TABLE (
+  id uuid,
+  title text,
+  content text,
+  summary text,
+  prestudy text,
+  type text,
+  content_similarity float,
+  summary_similarity float,
+  prestudy_similarity float
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT 
+    l.id,
+    l.title,
+    l.content,
+    l.summary,
+    l.prestudy,
+    'lesson' as type,
+    CASE WHEN l.content_embedding IS NOT NULL 
+      THEN 1 - (l.content_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS content_similarity,
+    CASE WHEN l.summary_embedding IS NOT NULL 
+      THEN 1 - (l.summary_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS summary_similarity,
+    CASE WHEN l.prestudy_embedding IS NOT NULL 
+      THEN 1 - (l.prestudy_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS prestudy_similarity
+  FROM 
+    lessons l
+  WHERE 
+    -- At least one embedding exists and exceeds threshold
+    (
+      (l.content_embedding IS NOT NULL AND (1 - (l.content_embedding <=> query_embedding)) > similarity_threshold) OR
+      (l.summary_embedding IS NOT NULL AND (1 - (l.summary_embedding <=> query_embedding)) > similarity_threshold) OR
+      (l.prestudy_embedding IS NOT NULL AND (1 - (l.prestudy_embedding <=> query_embedding)) > similarity_threshold)
+    )
+  ORDER BY 
+    GREATEST(
+      COALESCE(1 - (l.content_embedding <=> query_embedding), 0),
+      COALESCE(1 - (l.summary_embedding <=> query_embedding), 0),
+      COALESCE(1 - (l.prestudy_embedding <=> query_embedding), 0)
+    ) DESC
+  LIMIT match_count;
+END;
+$$;
+
+-- Function to search exams using vector similarity
+CREATE OR REPLACE FUNCTION search_exams(
+  query_embedding vector,
+  similarity_threshold float DEFAULT 0.5,
+  match_count int DEFAULT 3
+) 
+RETURNS TABLE (
+  id uuid,
+  title text,
+  flashcards jsonb,
+  type text,
+  similarity float
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT 
+    e.id,
+    e.title,
+    e.flashcards,
+    'exam' as type,
+    CASE WHEN e.flashcards_embedding IS NOT NULL 
+      THEN 1 - (e.flashcards_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS similarity
+  FROM 
+    exams e
+  WHERE 
+    e.flashcards_embedding IS NOT NULL AND
+    (1 - (e.flashcards_embedding <=> query_embedding)) > similarity_threshold
+  ORDER BY 
+    similarity DESC
+  LIMIT match_count;
+END;
+$$;`;
+
+    // Create a Blob from the SQL content
+    const blob = new Blob([sqlContent], { type: 'text/plain' });
+    
+    // Create a download link and trigger it
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'vector_search_functions.sql';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  /**
+   * Performs a semantic search using vector embeddings or falls back to a mock search if unavailable
+   * @param {string} query - The user's query
+   * @returns {Promise<Array>} - The search results
+   */
+  const performSemanticSearch = async (query) => {
+    try {
+      setIsGeneratingEmbedding(true);
+      console.log('Starting semantic search for query:', query);
+      
+      // Generate an embedding for the query
+      const embeddingResponse = await fetch('/api/generate-embedding', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: query }),
+      });
+      
+      if (!embeddingResponse.ok) {
+        console.error('Failed to generate embedding, status:', embeddingResponse.status);
+        setIsGeneratingEmbedding(false);
+        return performMockSearch(query); // Fallback to mock search
+      }
+      
+      const embeddingData = await embeddingResponse.json();
+      console.log('Generated embedding successfully');
+      
+      if (!embeddingData.embedding) {
+        console.error('No embedding returned from API');
+        setIsGeneratingEmbedding(false);
+        return performMockSearch(query); // Fallback to mock search
+      }
+      
+      let lessons = [];
+      let exams = [];
+      let hasSearchFunctionError = false;
+      
+      try {
+        // Search for similar lessons - try with both parameter names
+        let lessonsResponse = await supabase.rpc('search_lessons', {
+          query_embedding: embeddingData.embedding,
+          similarity_threshold: 0.5,
+          match_count: 5,
+        });
+        
+        if (lessonsResponse.error) {
+          console.error('Error using similarity_threshold, trying match_threshold:', lessonsResponse.error);
+          // Try alternative parameter name
+          lessonsResponse = await supabase.rpc('search_lessons', {
+            query_embedding: embeddingData.embedding,
+            match_threshold: 0.5,
+            match_count: 5,
+          });
+        }
+        
+        if (lessonsResponse.error) {
+          console.error('Error searching lessons with both parameter options:', lessonsResponse.error);
+          hasSearchFunctionError = true;
+        } else {
+          lessons = lessonsResponse.data || [];
+          console.log(`Found ${lessons.length} lesson results`);
+        }
+      } catch (error) {
+        console.error('Exception when searching lessons:', error);
+        hasSearchFunctionError = true;
+      }
+      
+      try {
+        // Search for similar exams - try with both parameter names
+        let examsResponse = await supabase.rpc('search_exams', {
+          query_embedding: embeddingData.embedding,
+          similarity_threshold: 0.5,
+          match_count: 3,
+        });
+        
+        if (examsResponse.error) {
+          console.error('Error using similarity_threshold, trying match_threshold:', examsResponse.error);
+          // Try alternative parameter name
+          examsResponse = await supabase.rpc('search_exams', {
+            query_embedding: embeddingData.embedding,
+            match_threshold: 0.5,
+            match_count: 3,
+          });
+        }
+        
+        if (examsResponse.error) {
+          console.error('Error searching exams with both parameter options:', examsResponse.error);
+          hasSearchFunctionError = true;
+        } else {
+          exams = examsResponse.data || [];
+          console.log(`Found ${exams.length} exam results`);
+        }
+      } catch (error) {
+        console.error('Exception when searching exams:', error);
+        hasSearchFunctionError = true;
+      }
+      
+      // If both searches failed due to missing functions, use mock search
+      if (hasSearchFunctionError && lessons.length === 0 && exams.length === 0) {
+        console.log('Vector search functions not available, using mock search');
+        setIsGeneratingEmbedding(false);
+        
+        // Set admin notice about missing vector functions
+        if (user?.account_type === 'admin') {
+          setAdminNotice({
+            message: 'Vector search functions are not set up in the database. Using basic keyword search as fallback.',
+            action: downloadSQLFile,
+            actionText: 'Download SQL file to add search functions',
+            type: 'warning'
+          });
+        }
+        
+        return performMockSearch(query);
+      }
+      
+      const combinedResults = [...lessons, ...exams];
+      
+      // Sort by highest similarity from any field
+      const sortedResults = combinedResults.sort((a, b) => {
+        const aMaxSim = Math.max(
+          a.content_similarity || 0,
+          a.summary_similarity || 0,
+          a.prestudy_similarity || 0,
+          a.similarity || 0
+        );
+        
+        const bMaxSim = Math.max(
+          b.content_similarity || 0,
+          b.summary_similarity || 0,
+          b.prestudy_similarity || 0,
+          b.similarity || 0
+        );
+        
+        return bMaxSim - aMaxSim;
+      });
+      
+      console.log(`Found ${sortedResults.length} related results:`, 
+        sortedResults.map(r => `${r.title} (${r.type})`).join(', '));
+      
+      setIsGeneratingEmbedding(false);
+      return sortedResults;
+    } catch (error) {
+      console.error('Error in semantic search:', error);
+      setIsGeneratingEmbedding(false);
+      return performMockSearch(query);
+    }
+  };
+
+  /**
+   * Performs a basic keyword search when vector search is unavailable
+   * @param {string} query - The user's query
+   * @returns {Promise<Array>} - Mock search results
+   */
+  const performMockSearch = async (query) => {
+    console.log('Performing mock keyword search for:', query);
+    
+    try {
+      // Normalize query for basic text search
+      const normalizedQuery = query.toLowerCase().trim();
+      const queryWords = normalizedQuery.split(/\s+/).filter(word => word.length > 3);
+      
+      if (queryWords.length === 0) {
+        return [];
+      }
+      
+      // Get some lessons to search through
+      const { data: lessons } = await supabase
+        .from('lessons')
+        .select('id, title, content, summary, prestudy')
+        .limit(20);
+        
+      // Get some exams to search through
+      const { data: exams } = await supabase
+        .from('exams')
+        .select('id, title, flashcards')
+        .limit(10);
+      
+      // Basic text matching function - calculates percentage of query words found in text
+      const calculateSimilarity = (text, queryWords) => {
+        if (!text) return 0;
+        const normalizedText = text.toLowerCase();
+        let matches = 0;
+        
+        for (const word of queryWords) {
+          if (normalizedText.includes(word)) {
+            matches++;
+          }
+        }
+        
+        return matches / queryWords.length; // 0-1 score
+      };
+      
+      // Convert lessons to search result format
+      const lessonResults = (lessons || []).map(lesson => {
+        const contentSimilarity = calculateSimilarity(lesson.content, queryWords);
+        const summarySimilarity = calculateSimilarity(lesson.summary, queryWords);
+        const prestudySimilarity = calculateSimilarity(lesson.prestudy, queryWords);
+        
+        return {
+          id: lesson.id,
+          title: lesson.title,
+          content: lesson.content,
+          summary: lesson.summary,
+          prestudy: lesson.prestudy,
+          type: 'lesson',
+          content_similarity: contentSimilarity,
+          summary_similarity: summarySimilarity,
+          prestudy_similarity: prestudySimilarity
+        };
+      }).filter(lesson => 
+        lesson.content_similarity > 0.2 || 
+        lesson.summary_similarity > 0.2 || 
+        lesson.prestudy_similarity > 0.2
+      );
+      
+      // Convert exams to search result format
+      const examResults = (exams || []).map(exam => {
+        let flashcardsText = '';
+        
+        // Extract text from flashcards if they exist
+        if (exam.flashcards && Array.isArray(exam.flashcards)) {
+          flashcardsText = exam.flashcards.map(card => 
+            `${card.question || card.front || ''} ${card.answer || card.back || ''}`
+          ).join(' ');
+        } else if (exam.flashcards) {
+          flashcardsText = JSON.stringify(exam.flashcards);
+        }
+        
+        const similarity = calculateSimilarity(flashcardsText, queryWords);
+        
+        return {
+          id: exam.id,
+          title: exam.title,
+          flashcards: exam.flashcards,
+          type: 'exam',
+          similarity: similarity
+        };
+      }).filter(exam => exam.similarity > 0.2);
+      
+      // Combine and sort by highest similarity
+      const combinedResults = [...lessonResults, ...examResults].sort((a, b) => {
+        const aMaxSim = Math.max(
+          a.content_similarity || 0,
+          a.summary_similarity || 0,
+          a.prestudy_similarity || 0,
+          a.similarity || 0
+        );
+        
+        const bMaxSim = Math.max(
+          b.content_similarity || 0,
+          b.summary_similarity || 0,
+          b.prestudy_similarity || 0,
+          b.similarity || 0
+        );
+        
+        return bMaxSim - aMaxSim;
+      });
+      
+      console.log(`Mock search found ${combinedResults.length} results`);
+      return combinedResults.slice(0, 3); // Limit to top 3 results
+    } catch (error) {
+      console.error('Error in mock search:', error);
+      return [];
+    }
+  };
+
+  /**
+   * Enhances an AI response with retrieved context
+   * @param {string} query - The user's query
+   * @param {Array} searchResults - The retrieved search results
+   * @returns {Promise<string>} - The enhanced AI response
+   */
+  const generateEnhancedResponse = async (query, searchResults) => {
+    try {
+      console.log(`Generating enhanced response with ${searchResults?.length || 0} search results`);
+      
+      if (!searchResults || searchResults.length === 0) {
+        console.log('No search results available, using direct AI response');
+        return await getDirectOrFallbackResponse(query);
+      }
+      
+      // Format the context from search results
+      const formattedContext = searchResults.map((result, index) => {
+        let contextStr = `SOURCE ${index + 1}: "${result.title || 'Untitled'}" (${result.type})\n`;
+        
+        // Include most similar content based on embedding match
+        if (result.content) {
+          contextStr += `CONTENT: ${result.content.substring(0, 800)}\n`;
+        }
+        
+        if (result.summary) {
+          contextStr += `SUMMARY: ${result.summary}\n`;
+        }
+        
+        if (result.prestudy) {
+          contextStr += `PRESTUDY: ${result.prestudy.substring(0, 400)}\n`;
+        }
+        
+        if (result.flashcards) {
+          contextStr += 'FLASHCARDS: ';
+          if (Array.isArray(result.flashcards)) {
+            const flashcardSample = result.flashcards.slice(0, 3);
+            flashcardSample.forEach(card => {
+              contextStr += `Q: ${card.question || card.front} A: ${card.answer || card.back}; `;
+            });
+          } else if (typeof result.flashcards === 'object') {
+            contextStr += JSON.stringify(result.flashcards).substring(0, 300);
+          }
+        }
+        
+        return contextStr;
+      }).join('\n---\n');
+      
+      console.log('Using the following context for AI response:', 
+        formattedContext.substring(0, 100) + '...');
+      
+      try {
+        // Get enhanced response from AI with the context
+        const response = await fetch('/api/ai/ai-direct', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ 
+            query,
+            context: formattedContext,
+            history: messages.slice(-5).map(m => ({ 
+              role: m.role, 
+              content: m.content 
+            })),
+            includeLinks: true
+          }),
+        });
+        
+        if (!response.ok) {
+          console.error(`Failed to get enhanced AI response: ${response.status}`);
+          // Fall back to direct response without context
+          return await getDirectOrFallbackResponse(query);
+        }
+        
+        const data = await response.json();
+        
+        if (!data.response) {
+          console.warn('No response received from AI endpoint');
+          return "I found some information in your notes, but I'm having trouble formulating an answer. Let me know if you'd like to see the sources directly.";
+        }
+        
+        return data.response;
+      } catch (error) {
+        console.error('Error making request to AI endpoint:', error);
+        // Even if the enhanced method fails, try the direct response
+        return await getDirectOrFallbackResponse(query);
+      }
+    } catch (error) {
+      console.error('Error generating enhanced response:', error);
+      return "I tried to search your notes but encountered an error. Let me answer based on my general knowledge instead.";
+    }
+  };
+
+  /**
+   * Determines if RAG (Retrieval Augmented Generation) should be used
+   * @param {string} query - The user's query
+   * @returns {boolean} - Whether to use RAG
+   */
+  const shouldUseRAG = (query) => {
+    if (!query) return false;
+    
+    // Enable RAG more often for testing
+    const lowerQuery = query.toLowerCase();
+    
+    // Explicit search intents
+    const searchIntents = [
+      'find', 'search', 'look up', 'what do my notes say about', 
+      'what did i learn about', 'tell me about', 'how does', 
+      'explain', 'what is', 'can you help me understand',
+      'according to', 'based on my', 'from my lessons'
+    ];
+    
+    // Check for explicit search intent
+    if (searchIntents.some(intent => lowerQuery.includes(intent))) {
+      console.log('RAG triggered by explicit search intent:', 
+        searchIntents.find(intent => lowerQuery.includes(intent)));
+      return true;
+    }
+    
+    // For testing - use RAG more often
+    if (lowerQuery.includes('?')) {
+      console.log('RAG triggered by question mark');
+      return true;
+    }
+    
+    // For longer queries, increase probability
+    if (query.length > 30) {
+      console.log('RAG triggered by longer query');
+      return true;
+    }
+    
+    // Random chance (20%) to use RAG for other queries to help with testing
+    if (Math.random() < 0.2) {
+      console.log('RAG triggered randomly');
+      return true;
+    }
+    
+    return false;
+  };
+
+  const handleSend = async (e) => {
     e.preventDefault();
     if (!input.trim()) return;
 
@@ -67,18 +605,60 @@ const AssistantChat = () => {
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
+    setSearchResults([]);
+    setShowSearchResults(false);
 
     try {
-      // First analyze intent using our new intent analyzer
+      // First analyze intent using our intent analyzer
       const intentResponse = await analyzeUserIntent(userMessage.content);
       console.log('Intent analysis result:', intentResponse);
+      
+      // Check if this query would benefit from RAG search
+      const useRAG = shouldUseRAG(userMessage.content);
       
       // Check if this is a complex query or if the intent analyzer couldn't confidently classify it
       const isComplex = isComplexQuery(userMessage.content) || intentResponse.confidence < 0.4;
       
-      if (isComplex) {
+      if (useRAG) {
+        try {
+          // Perform semantic search on lessons and exams
+          const lessonResults = await performSemanticSearch(userMessage.content);
+          
+          // Store search results for display
+          setSearchResults(lessonResults);
+          setShowSearchResults(lessonResults.length > 0);
+          
+          // Get enhanced response with the retrieved context
+          const ragResponse = await generateEnhancedResponse(userMessage.content, lessonResults);
+          
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: ragResponse,
+              hasSearchResults: lessonResults.length > 0,
+              success: true,
+              timestamp: new Date(),
+            },
+          ]);
+        } catch (error) {
+          console.error('Error in RAG flow:', error);
+          // Fall back to direct response if RAG fails
+          const fallbackResponse = await getDirectOrFallbackResponse(userMessage.content);
+          
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: fallbackResponse,
+              success: true,
+              timestamp: new Date(),
+            },
+          ]);
+        }
+      } else if (isComplex) {
         // Send directly to Anthropic API for complex queries
-        const directResponse = await fetchDirectAIResponse(userMessage.content);
+        const directResponse = await getDirectOrFallbackResponse(userMessage.content);
         
         setMessages((prev) => [
           ...prev,
@@ -91,35 +671,51 @@ const AssistantChat = () => {
         ]);
       } else {
         // For well-recognized intents, use the backend intent handler
-        const response = await fetch('/api/ai-assistant', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ 
-            userInput: userMessage.content,
-            intentAnalysis: intentResponse // Pass the pre-analyzed intent
-          }),
-        });
+        try {
+          const response = await fetch('/api/ai/ai-assistant', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ 
+              userInput: userMessage.content,
+              intentAnalysis: intentResponse // Pass the pre-analyzed intent
+            }),
+          });
 
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`);
+          if (!response.ok) {
+            throw new Error(`API error: ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: data.message || "Sorry, I couldn't process that request.",
+              data: data.data || null,
+              success: data.success,
+              lowConfidence: data.lowConfidence,
+              intent: intentResponse.intent,
+              timestamp: new Date(),
+            },
+          ]);
+        } catch (error) {
+          console.error('Error with intent-based handler:', error);
+          // Fall back to direct response
+          const fallbackResponse = await getDirectOrFallbackResponse(userMessage.content);
+          
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: fallbackResponse,
+              success: true,
+              timestamp: new Date(),
+            },
+          ]);
         }
-
-        const data = await response.json();
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: data.message || "Sorry, I couldn't process that request.",
-            data: data.data || null,
-            success: data.success,
-            lowConfidence: data.lowConfidence,
-            intent: intentResponse.intent,
-            timestamp: new Date(),
-          },
-        ]);
       }
     } catch (error) {
       console.error('Error sending message:', error);
@@ -127,13 +723,32 @@ const AssistantChat = () => {
         ...prev,
         {
           role: 'assistant',
-          content: 'Sorry, there was an error processing your request.',
+          content: 'Sorry, there was an error processing your request. Please try again in a moment.',
           success: false,
           timestamp: new Date(),
         },
       ]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  /**
+   * Gets a direct response from the AI or falls back to a generic response if the API fails
+   * @param {string} query - The user's query
+   * @returns {Promise<string>} - The AI response or fallback message
+   */
+  const getDirectOrFallbackResponse = async (query) => {
+    try {
+      return await fetchDirectAIResponse(query);
+    } catch (error) {
+      console.error('Failed to get direct AI response:', error);
+      return `I apologize, but I'm currently having trouble connecting to the AI service. 
+      
+Based on your question, I'd recommend:
+1. Check your study materials on this topic
+2. Try asking a more specific question 
+3. Try again in a few minutes when the service might be restored`;
     }
   };
 
@@ -207,7 +822,10 @@ const AssistantChat = () => {
    */
   const fetchDirectAIResponse = async (query) => {
     try {
-      const response = await fetch('/api/ai-direct', {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15-second timeout
+      
+      const response = await fetch('/api/ai/ai-direct', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -220,17 +838,34 @@ const AssistantChat = () => {
             content: m.content 
           }))
         }),
+        signal: controller.signal
       });
       
+      clearTimeout(timeoutId);
+      
       if (!response.ok) {
-        throw new Error('Failed to get direct AI response');
+        console.error(`Failed to get direct AI response: ${response.status}`);
+        throw new Error(`API error: ${response.status}`);
       }
       
       const data = await response.json();
-      return data.response || "I'm sorry, I couldn't generate a good response for that question.";
+      
+      if (!data || !data.response) {
+        console.warn('Empty or invalid response from AI endpoint');
+        throw new Error('Invalid response format');
+      }
+      
+      return data.response;
     } catch (error) {
       console.error('Error getting direct AI response:', error);
-      return "I'm sorry, I had trouble connecting to my AI brain. Could you try asking in a different way?";
+      
+      // Check if this was a timeout
+      if (error.name === 'AbortError') {
+        throw new Error('Request timed out');
+      }
+      
+      // Throw the error so the calling function can handle it
+      throw error;
     }
   };
 
@@ -246,10 +881,17 @@ const AssistantChat = () => {
         timestamp: new Date(),
       },
     ]);
+    setSearchResults([]);
+    setShowSearchResults(false);
+    setAdminNotice(null);
   };
 
   const toggleChat = () => {
     setIsChatOpen((prev) => !prev);
+    if (isChatOpen) {
+      // If closing the chat, clear admin notices
+      setAdminNotice(null);
+    }
   };
 
   const handleHelpClick = () => {
@@ -290,6 +932,12 @@ const AssistantChat = () => {
    - "Create a practice test for my Calculus final"
    - "Summarize my Renaissance lecture notes"
 
+4. Searching Your Notes:
+   - "Find my notes about mitochondria"
+   - "Search my lessons for information on World War II"
+   - "What do my notes say about Newton's laws?"
+   - "Find flashcards related to Spanish verbs"
+
 You can phrase your requests in many different ways - I'll figure out what you mean!`,
           success: true,
           timestamp: new Date(),
@@ -313,8 +961,67 @@ You can phrase your requests in many different ways - I'll figure out what you m
     );
   };
 
+  // Toggle search results visibility
+  const toggleSearchResults = () => {
+    setShowSearchResults(prev => !prev);
+  };
+
+  /**
+   * Handles keydown events in the input field
+   * @param {Event} e - The keydown event
+   */
+  const handleKeyDown = (e) => {
+    // Submit on Enter without Shift key
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend(e);
+    }
+  };
+
   return (
     <div className="fixed bottom-5 right-5 z-50">
+      {/* Admin Notice */}
+      {adminNotice && (
+        <div className={`fixed top-4 right-4 max-w-md p-3 rounded-lg shadow-lg z-50 border ${
+          adminNotice.type === 'warning' ? 'bg-yellow-50 border-yellow-300' : 
+          adminNotice.type === 'error' ? 'bg-red-50 border-red-300' : 
+          'bg-blue-50 border-blue-300'
+        }`}>
+          <div className="flex justify-between items-start">
+            <div className="flex-1 mr-4">
+              <p className="text-sm font-medium">
+                {adminNotice.message}
+              </p>
+              {adminNotice.link && (
+                <a 
+                  href={adminNotice.link} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-xs mt-1 text-violet-600 hover:underline"
+                >
+                  {adminNotice.linkText || 'Learn more'}
+                </a>
+              )}
+              {adminNotice.action && (
+                <button 
+                  onClick={adminNotice.action}
+                  className="text-xs mt-1 text-violet-600 hover:underline"
+                >
+                  {adminNotice.actionText || 'Take action'}
+                </button>
+              )}
+            </div>
+            <button 
+              onClick={() => setAdminNotice(null)} 
+              className="text-gray-400 hover:text-gray-600"
+            >
+              <span className="sr-only">Close</span>
+              <MdOutlineClear />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Chat toggle button */}
       <button
         onClick={toggleChat}
@@ -343,7 +1050,7 @@ You can phrase your requests in many different ways - I'll figure out what you m
                 <FiHelpCircle />
               </button>
               <button
-                onClick={toggleChat}
+                onClick={clearChat}
                 className="text-white hover:text-violet-200 transition-colors"
                 title="Clear chat"
               >
@@ -368,6 +1075,125 @@ You can phrase your requests in many different ways - I'll figure out what you m
                       : 'bg-white text-gray-700 border border-gray-200'
                   }`}
                 >
+                  {/* Show "View Sources" button if message has search results */}
+                  {message.role === 'assistant' && message.hasSearchResults && index === messages.length - 1 && (
+                    <>
+                      <button 
+                        onClick={toggleSearchResults}
+                        className="text-xs text-violet-600 mt-2 font-medium flex items-center"
+                      >
+                        {showSearchResults ? 'Hide Sources' : 'View Sources'}
+                        <IoIosArrowDown className={`ml-1 transition-transform ${showSearchResults ? 'rotate-180' : ''}`} />
+                      </button>
+                      
+                      {/* Search Results Display - moved outside button */}
+                      {showSearchResults && searchResults && searchResults.length > 0 && (
+                        <div className="mt-3 p-3 rounded-lg border border-violet-300 bg-violet-50 text-sm">
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center text-violet-800">
+                              <FaSearch className="mr-2" />
+                              <h3 className="font-medium">Found {searchResults.length} related resources</h3>
+                            </div>
+                            <button 
+                              onClick={toggleSearchResults}
+                              className="text-xs text-violet-600 hover:text-violet-800"
+                              title="Close"
+                            >
+                              <MdOutlineClear />
+                            </button>
+                          </div>
+                          <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1">
+                            {searchResults.map((result, index) => (
+                              <div key={`${result.id}-${index}`} 
+                                className="p-2 rounded bg-white border border-violet-200 hover:shadow-md transition-shadow">
+                                <div className="flex justify-between items-start">
+                                  <div className="font-medium text-violet-700">
+                                    {result.title || 'Untitled'} 
+                                    <span className="ml-1 px-1.5 py-0.5 text-xs bg-violet-100 rounded-full text-violet-700">
+                                      {result.type}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-gray-500">
+                                    #{index + 1}
+                                  </div>
+                                </div>
+
+                                {/* Similarity Scores 
+                                <div className="grid grid-cols-3 gap-2 my-1.5 text-xs">
+                                  {result.content_similarity !== undefined && (
+                                    <div className="flex flex-col">
+                                      <div className="flex justify-between mb-0.5">
+                                        <span>Content</span>
+                                        <span>{Math.round((result.content_similarity || 0) * 100)}%</span>
+                                      </div>
+                                      <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div 
+                                          className="bg-violet-500 h-1.5 rounded-full" 
+                                          style={{ width: `${Math.round((result.content_similarity || 0) * 100)}%` }} 
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                  
+                                  {result.summary_similarity !== undefined && (
+                                    <div className="flex flex-col">
+                                      <div className="flex justify-between mb-0.5">
+                                        <span>Summary</span>
+                                        <span>{Math.round((result.summary_similarity || 0) * 100)}%</span>
+                                      </div>
+                                      <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div 
+                                          className="bg-green-500 h-1.5 rounded-full" 
+                                          style={{ width: `${Math.round((result.summary_similarity || 0) * 100)}%` }} 
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                  
+                                  {result.prestudy_similarity !== undefined && (
+                                    <div className="flex flex-col">
+                                      <div className="flex justify-between mb-0.5">
+                                        <span>Prestudy</span>
+                                        <span>{Math.round((result.prestudy_similarity || 0) * 100)}%</span>
+                                      </div>
+                                      <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div 
+                                          className="bg-blue-500 h-1.5 rounded-full" 
+                                          style={{ width: `${Math.round((result.prestudy_similarity || 0) * 100)}%` }} 
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {result.similarity !== undefined && (
+                                    <div className="flex flex-col">
+                                      <div className="flex justify-between mb-0.5">
+                                        <span>Match</span>
+                                        <span>{Math.round((result.similarity || 0) * 100)}%</span>
+                                      </div>
+                                      <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div 
+                                          className="bg-amber-500 h-1.5 rounded-full" 
+                                          style={{ width: `${Math.round((result.similarity || 0) * 100)}%` }} 
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>*/}
+                                
+                                {/* Content Snippet */}
+                                {result.content && (
+                                  <div className="mt-1 text-xs text-gray-600 line-clamp-2">
+                                    {result.content.substring(0, 100)}...
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                   <div 
                     className={`text-sm whitespace-pre-wrap ${
                       !message.success && message.role === 'assistant' ? 'text-black' : ''
@@ -376,6 +1202,9 @@ You can phrase your requests in many different ways - I'll figure out what you m
                     {message.content}
                   </div>
                   {renderIntentInfo(message)}
+                  
+
+                  
                   <div
                     className={`text-xs mt-1 ${
                       message.role === 'user'
@@ -388,6 +1217,7 @@ You can phrase your requests in many different ways - I'll figure out what you m
                 </div>
               </div>
             ))}
+            
             <div ref={messagesEndRef} />
             {isLoading && (
               <div className="flex justify-start">
@@ -403,25 +1233,36 @@ You can phrase your requests in many different ways - I'll figure out what you m
           </div>
 
           {/* Chat input area */}
-          <form onSubmit={handleSubmit} className="border-t border-gray-200 p-3 bg-white">
-            <div className="flex items-center bg-gray-100 rounded-full px-4 py-2">
-              <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                onChange={handleInputChange}
-                placeholder="Ask me anything..."
-                className="flex-1 bg-transparent outline-none"
-                disabled={isLoading}
-              />
+          <form onSubmit={handleSend} className="border-t border-gray-200 p-3 bg-white">
+            <div className="flex items-end w-full mt-4 relative">
+              <div className="flex-grow">
+                <textarea
+                  ref={inputRef}
+                  className={`w-full border ${isGeneratingEmbedding ? 'border-violet-300 bg-violet-50' : 'border-gray-300'} 
+                    rounded-lg p-3 pr-12 resize-none focus:outline-none focus:ring-2 focus:ring-violet-500`}
+                  placeholder={"Ask something..."}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={Math.min(4, Math.max(1, input.split('\n').length))}
+                  disabled={isLoading || isGeneratingEmbedding}
+                />
+                {isGeneratingEmbedding && (
+                  <div className="absolute right-14 bottom-3 text-violet-500 animate-pulse">
+                    <FaSearch />
+                  </div>
+                )}
+              </div>
               <button
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                className={`ml-2 text-lg ${
-                  isLoading || !input.trim() ? 'text-gray-400' : 'text-violet-600'
-                }`}
+                className={`ml-2 p-3 rounded-lg ${
+                  isLoading || !input.trim() || isGeneratingEmbedding
+                    ? 'bg-gray-300 cursor-not-allowed'
+                    : 'bg-violet-600 hover:bg-violet-700'
+                } text-white transition-colors duration-200`}
+                onClick={handleSend}
+                disabled={isLoading || !input.trim() || isGeneratingEmbedding}
               >
-                <FiSend />
+                {isLoading ? <FaSpinner className="animate-spin" /> : <FaPaperPlane />}
               </button>
             </div>
           </form>

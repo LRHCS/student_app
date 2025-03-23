@@ -603,13 +603,7 @@ export default function TopicClient({ initialData }) {
                     {initialData.topicTitle}
                 </h1>
 
-                {/* Add Generate Lesson Plan button */}
-                <button
-                    onClick={() => setShowLessonPlanModal(true)}
-                    className="inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap flex-shrink-0"
-                >
-                    <MdAutoAwesome className="mr-2" /> Generate Lesson Plan
-                </button>
+
             </div>
 
             {/* Study Tools Section */}
@@ -630,9 +624,9 @@ export default function TopicClient({ initialData }) {
                     </h2>
                     <Link 
                             href={`/course/${encodeURIComponent(initialData.courseTitle)}/topic/${encodeURIComponent(initialData.topicTitle)}/practice-exam`}
-                            className="inline-flex items-center bg-violet-600 hover:bg-violet-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap flex-shrink-0"
+                            className="inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap"
                         >
-                            <PiRobot className="mr-2" /> Create Practice Exam
+                            <MdAutoAwesome className="mr-2" /> Create Practice Exam
                         </Link>
                     </div>
 
@@ -694,19 +688,29 @@ export default function TopicClient({ initialData }) {
 
             {/* Lessons Section */}
             <div>
-                <div className="flex items-center mb-4">
-                    <h2 className="text-2xl font-semibold">Lessons</h2>
+                <div className="flex items-center mb-4 gap-4 justify-between">
+                    
                     {/* Updated + button for adding a Lesson */}
+                    <div className="flex gap-2">
+                    <h2 className="text-2xl font-semibold">Lessons</h2>
+                        <button
+                            onClick={() => {
+                                setModalType("addLesson");
+                                setNewLessonTitle("");
+                            }}
+                            className="text-xl text-gray-500 hover:text-gray-700 ml-2"
+                        >
+                            <AiOutlinePlus className="text-2xl" />
+                        </button> 
+                    </div>
                     <button
-                        onClick={() => {
-                            setModalType("addLesson");
-                            setNewLessonTitle("");
-                        }}
-                        className="text-xl text-gray-500 hover:text-gray-700 ml-2"
-                    >
-                        <AiOutlinePlus className="text-2xl" />
-                    </button> 
+                    onClick={() => setShowLessonPlanModal(true)}
+                    className="justify-self-end inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap"
+                >
+                    <MdAutoAwesome className="mr-2" /> Generate Lesson Plan
+                </button>
                 </div>
+
 
                 <div className="flex gap-4 flex-wrap">
                     {lessons.map((lesson) => (

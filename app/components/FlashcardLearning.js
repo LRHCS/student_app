@@ -4,9 +4,9 @@ import { useState, useEffect, useRef } from "react";
 import { calculateNextReview, prepareLearningSession, calculateCardStats } from "../utils/spacedRepetition";
 import { supabase } from "../utils/supabase/client";
 import toast from "react-hot-toast";
-import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh, MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
+import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh, MdKeyboardArrowUp, MdKeyboardArrowDown, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
-
+import { useRouter } from "next/navigation";
 export default function FlashcardLearning({ 
   examId = null, 
   topicId = null, 
@@ -37,6 +37,7 @@ export default function FlashcardLearning({
     easy: 0,
     totalReviewed: 0
   });
+  const router = useRouter();
   const [showSessionStats, setShowSessionStats] = useState(false);
   const [userAnswer, setUserAnswer] = useState('');
   const [isCorrect, setIsCorrect] = useState(null);
@@ -102,6 +103,11 @@ export default function FlashcardLearning({
           } else if (!showAnswer) {
             setShowAnswer(true);
           }
+          break;
+        case 's':
+        case 'S':
+          // Add shuffle keyboard shortcut
+          shuffleCards();
           break;
       }
     };
@@ -471,6 +477,23 @@ export default function FlashcardLearning({
     setCardFlipped(false);
   };
 
+  // Add a shuffle function
+  const shuffleCards = () => {
+    const shuffled = [...cards].sort(() => Math.random() - 0.5);
+    setCards(shuffled);
+    setCurrentIndex(0);
+    setShowAnswer(false);
+    setUserAnswer('');
+    setIsCorrect(null);
+    setCardFlipped(false);
+    
+    toast.success("Cards shuffled!", { 
+      icon: '🔀',
+      duration: 2000, 
+      position: 'bottom-center' 
+    });
+  };
+
   if (loading) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-8">
@@ -720,6 +743,17 @@ export default function FlashcardLearning({
               Start New Session
             </button>
           )}
+          
+          <button 
+            onClick={() => {
+              shuffleCards();
+              setShowSessionStats(false);
+            }}
+            className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors flex items-center"
+          >
+            <MdOutlineShuffle className="mr-1" />
+            Shuffle & Continue
+          </button>
         </div>
       </div>
     );
@@ -754,7 +788,7 @@ export default function FlashcardLearning({
         ></div>
       </div>
       
-      {/* Navigation buttons */}
+      {/* Navigation buttons with added shuffle button */}
       <div className="flex justify-between items-center w-full mb-4">
         <button
           disabled={currentIndex === 0}
@@ -767,9 +801,22 @@ export default function FlashcardLearning({
           <MdChevronLeft size={28} />
         </button>
         
-        <div className="text-sm text-gray-500">
-          {mode === "flashcards" ? "Use ← → keys to navigate, ↑ ↓ keys or Space to flip" : 
-           "Use ← → keys to navigate between cards"}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={shuffleCards}
+            className="p-2 rounded-full text-blue-600 hover:bg-blue-50 flex items-center"
+            title="Shuffle cards"
+          >
+            <MdOutlineShuffle size={20} className="mr-1" />
+            <span className="text-sm">Shuffle</span>
+          </button>
+          
+          <div className="text-sm text-gray-500 hidden sm:block">
+            {mode === "flashcards" 
+              ? "Use ← → keys to navigate, ↑ ↓ keys or Space to flip, S to shuffle" 
+              : "Use ← → keys to navigate between cards, S to shuffle"
+            }
+          </div>
         </div>
         
         <button
@@ -909,7 +956,7 @@ export default function FlashcardLearning({
                     className="p-3 flex flex-col items-center justify-center bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors"
                   >
                     <span className="font-semibold mb-1">Again</span>
-                    <span className="text-xs">(&lt; 1m)</span>
+                    <span className="text-xs">(1m)</span>
                   </button>
                   
                   <button

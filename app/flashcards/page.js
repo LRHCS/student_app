@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import FlashcardLearning from "../components/FlashcardLearning";
 
-export default function FlashcardsPage() {
+// Client component that uses useSearchParams
+function FlashcardsContent() {
   const searchParams = useSearchParams();
   
   // Use useMemo to stabilize the props and prevent re-renders
@@ -30,13 +31,22 @@ export default function FlashcardsPage() {
   }, [searchParams]);
   
   return (
+    <FlashcardLearning 
+      examId={props.examId} 
+      topicId={props.topicId}
+      examIds={props.examIds}
+      mode={props.mode}
+    />
+  );
+}
+
+// Main page component with Suspense boundary
+export default function FlashcardsPage() {
+  return (
     <div className="container mx-auto px-4 py-8">
-      <FlashcardLearning 
-        examId={props.examId} 
-        topicId={props.topicId}
-        examIds={props.examIds}
-        mode={props.mode}
-      />
+      <Suspense fallback={<div className="flex justify-center items-center min-h-[50vh]"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div></div>}>
+        <FlashcardsContent />
+      </Suspense>
     </div>
   );
 } 

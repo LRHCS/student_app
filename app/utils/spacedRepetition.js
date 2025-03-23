@@ -29,7 +29,7 @@ export function calculateNextReview(card, rating) {
       currentCard.easeFactor = Math.max(1.3, currentCard.easeFactor - 0.2); // Reduce ease factor but not below 1.3
       currentCard.repetitions = 0; // Reset repetition count
       currentCard.lapses += 1; // Increment lapse count
-      currentCard.interval = 1; // 1 day interval for lapsed cards
+      currentCard.interval = 1/(24*60); // Set to 1 minute instead of 1 day (days as unit, so 1/1440)
       currentCard.state = 'Lapsed';
       break;
       
