@@ -218,13 +218,19 @@ const BlockRenderer = ({
             // Store the current scroll position
             const scrollPos = window.scrollY;
             
-            // Reset the height first to get the correct scrollHeight
+            // Reset the height first
             element.style.height = 'auto';
             
-            // Then set to the scrollHeight with a small buffer to prevent scrollbars
-            element.style.height = `${element.scrollHeight + 2}px`;
+            // Set a minimum height
+            const minHeight = 24; // Roughly one line of text
             
-            // Restore scroll position to prevent page jump
+            // Calculate the scroll height and add a small buffer
+            const newHeight = Math.max(element.scrollHeight, minHeight);
+            
+            // Set the new height
+            element.style.height = `${newHeight}px`;
+            
+            // Restore scroll position
             window.scrollTo(0, scrollPos);
         }
     };
@@ -619,7 +625,8 @@ const BlockRenderer = ({
             onKeyDown: handleKeyDown,
             onClick: handleContentClick,
             onPaste: handlePaste,
-            className: `w-full p-2 border-none focus:ring-0 resize-none h-fit ${!canEdit ? 'cursor-not-allowed bg-gray-50' : ''}`,
+            className: `w-full p-2 border-none focus:ring-0 resize-none min-h-[24px] whitespace-pre-wrap break-words ${!canEdit ? 'cursor-not-allowed bg-gray-50' : ''}`,
+            style: { overflow: 'hidden' },
             rows: 1,
             readOnly: !canEdit,
             disabled: !canEdit

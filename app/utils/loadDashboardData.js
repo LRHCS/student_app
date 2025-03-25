@@ -59,12 +59,12 @@ export async function loadDashboardData() {
             { data: topics },
             { data: exams },
             { data: assignments },
-            { data: lessons },
-            { data: examTopics }
+            { data: lessons }
         ] = await Promise.all([
             supabase
                 .from('topics')
-                .select('*'),
+                .select('*, courses!inner(id, title)')
+                .eq('uid', user.id),
             supabase
                 .from('exams')
                 .select('*')
@@ -75,9 +75,6 @@ export async function loadDashboardData() {
                 .eq('uid', user.id),
             supabase
                 .from('lessons')
-                .select('*'),
-            supabase
-                .from('exam_topics')
                 .select('*')
         ]);
 
@@ -87,7 +84,6 @@ export async function loadDashboardData() {
         })) || [];
 
         // Fetch pending invitations
-        // Fetch pending group invitations for the user
         const { data: invitations, error: invitationsError } = await supabase
             .from('group_invitations')
             .select(`
@@ -104,14 +100,14 @@ export async function loadDashboardData() {
                 )
             `)
             .eq('email', user.email)
-            .is('accepted', false);  // Only get pending invitations
+            .is('accepted', false);
+
         if (invitationsError) throw invitationsError;
 
         return {
             courses: courses || [],
             topics: topics || [],
             exams: exams || [],
-            examTopics: examTopics || [],
             user: user,
             assignments: assignments || [],
             lessons: lessons || [],

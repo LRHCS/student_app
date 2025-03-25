@@ -312,6 +312,7 @@ export default function ExamClient({ initialData }) {
     const [isSharing, setIsSharing] = useState(false);
     const [shareUserIds, setShareUserIds] = useState('');
     const [flashcardCount, setFlashcardCount] = useState(initialData.exam.flashcards?.questions?.length || 0);
+    const [error, setError] = useState("");
 
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
@@ -323,39 +324,49 @@ export default function ExamClient({ initialData }) {
         };
         
         const fetchTopicData = async () => {
-            // If exam has no topic or topic data is incomplete, fetch it
-            if (exam && exam.id && (!exam.topic || !topicId)) {
-                try {
-                    // Check if we need to get topic data from exam_topics junction table
-                    const { data: examTopics, error } = await supabase
-                        .from("exam_topics")
-                        .select("topic_id, topics(id, title, course_id, courses(id, title))")
-                        .eq("exam_id", exam.id)
-                        .single();
-                    
-                    if (examTopics?.topic_id && examTopics?.topics) {
-                        // Update the exam object with the topic data and its course
-                        const topicWithCourse = {
-                            ...examTopics.topics,
-                            course: examTopics.topics.courses
-                        };
-                        
-                        setExam(prev => ({
-                            ...prev, 
-                            topic: topicWithCourse,
-                            topic_id: examTopics.topic_id
-                        }));
-                        setTopicId(examTopics.topic_id);
-                    }
-                } catch (err) {
-                    console.error("Error fetching topic data:", err);
+            try {
+                // Get topics for this exam with properly joined course data
+                const { data: topics, error: topicsError } = await supabase
+                    .from('topics')
+                    .select(`
+                        *,
+                        course:courses!topics_course_id_fkey (
+                            id,
+                            title
+                        )
+                    `)
+                    .filter('exam_list', 'cs', `[{"id": "${initialData.exam.id}"}]`);
+
+                if (topicsError) throw topicsError;
+
+                // Update exam data with topics and properly map course data
+                setExam(prev => ({
+                    ...prev,
+                    topics: (topics || []).map(topic => ({
+                        ...topic,
+                        course: topic.course // This will now be properly populated
+                    }))
+                }));
+
+                // Get lessons for these topics
+                if (topics && topics.length > 0) {
+                    const { data: lessonsData, error: lessonsError } = await supabase
+                        .from('lessons')
+                        .select('*')
+                        .in('topic_id', topics.map(t => t.id));
+
+                    if (lessonsError) throw lessonsError;
+                    setLessons(lessonsData || []);
                 }
+            } catch (error) {
+                console.error('Error fetching topic data:', error);
+                setError('Failed to load topic data');
             }
         };
         
         getCurrentUser();
         fetchTopicData();
-    }, [exam.id, topicId]);
+    }, [initialData.exam.id]);
 
     // Add a useEffect specifically for loading and updating the flashcard count correctly
     useEffect(() => {

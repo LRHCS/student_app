@@ -186,7 +186,7 @@ Maintain the Student's Style: Keep the same tone, terminology, and language as u
 Use Analogies & Examples: If helpful, include a simple analogy or real-world example to clarify the concept.
 Be Concise & Engaging: Summarize the key idea in 2-3 sentences, making it easy to understand while staying accurate.
 If the student's preferred language is specified, consider that language preference when appropriate.
-Only return the summary, **no additional comments or explanations.**` 
+Only return the summary, no title or any other comments` 
         }
       ];
       
@@ -215,8 +215,8 @@ Only return the summary, **no additional comments or explanations.**`
 
       const msg = await anthropic.messages.create({
         model: "claude-3-5-haiku-20241022",
-        max_tokens: 250,
-        temperature: 0.7,
+        max_tokens: 400,
+        temperature: 0.6,
         messages: [{ role: "user", content: messageContent }]
       });
       

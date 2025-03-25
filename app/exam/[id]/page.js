@@ -2,6 +2,8 @@ import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ExamClient from './ExamClient';
+import { Suspense } from 'react';
+import LoadingCard from '../../components/LoadingCard';
 
 // Add this helper function at the top
 const formatDate = (dateString) => {
@@ -14,10 +16,10 @@ const formatDate = (dateString) => {
 };
 
 export default async function ExamPage({ params }) {
-    const { id } = await params;
+    const { id } = params;
     
     // Wait for cookies to be available
-    const cookieStore = await cookies();
+    const cookieStore = cookies();
     const supabase = createServerComponentClient({ cookies: () => cookieStore });
 
     // Check authentication
@@ -38,20 +40,11 @@ export default async function ExamPage({ params }) {
 
         if (examError) throw examError;
 
-        // Fetch exam topics
-        const { data: examTopicsData, error: examTopicsError } = await supabase
-            .from("exam_topics")
-            .select("topic_id")
-            .eq("exam_id", examData.id);
-
-        if (examTopicsError) throw examTopicsError;
-
-        // Fetch all related topics
-        const topicIds = examTopicsData.map(et => et.topic_id);
+        // Fetch topics that have this exam in their exam_list
         const { data: topicsData, error: topicsError } = await supabase
             .from("topics")
             .select("id, title, course_id")
-            .in("id", topicIds);
+            .filter('exam_list', 'cs', `[{"id": "${examData.id}"}]`);
 
         if (topicsError) throw topicsError;
 
@@ -68,7 +61,7 @@ export default async function ExamPage({ params }) {
         const { data: lessonsData, error: lessonsError } = await supabase
             .from("lessons")
             .select("id, title, content, status, topic_id, shared_list")
-            .in("topic_id", topicIds)
+            .in("topic_id", topicsData.map(t => t.id))
             .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}},exam_id.eq.${id}`);
 
         if (lessonsError) throw lessonsError;
@@ -77,7 +70,6 @@ export default async function ExamPage({ params }) {
         const initialData = {
             exam: {
                 ...examData,
-
                 topics: topicsData.map(topic => ({
                     ...topic,
                     course: coursesData.find(c => c.id === topic.course_id)
@@ -87,7 +79,11 @@ export default async function ExamPage({ params }) {
             lessons: lessonsData || []
         };
 
-        return <ExamClient initialData={initialData} />;
+        return (
+            <Suspense fallback={<LoadingCard />}>
+                <ExamClient initialData={initialData} />
+            </Suspense>
+        );
 
     } catch (error) {
         console.error('Error loading exam:', error);

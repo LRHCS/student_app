@@ -991,12 +991,765 @@ class AssistantService {
 
   // ---- Lesson handlers ----
   
-  // Add similarly structured handlers for lessons, assignments, exams, etc.
+  async handleCreateLesson(params) {
+    try {
+      if (!params.title || !params.topicId) {
+        return {
+          message: "Please provide a lesson title and topic ID",
+          success: false
+        };
+      }
+
+      const lesson = await lessonsAPI.create(this.supabase, this.userId, {
+        title: params.title,
+        topicId: params.topicId,
+        order: params.order
+      });
+
+      return {
+        message: `Created lesson "${lesson.title}" successfully`,
+        success: true,
+        data: lesson
+      };
+    } catch (error) {
+      return {
+        message: `Failed to create lesson: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleReadLesson(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      const lesson = await lessonsAPI.getById(this.supabase, params.lessonId);
+      
+      if (!lesson) {
+        return {
+          message: "Lesson not found",
+          success: false
+        };
+      }
+
+      return {
+        message: `Found lesson "${lesson.title}"`,
+        success: true,
+        data: lesson
+      };
+    } catch (error) {
+      return {
+        message: `Failed to read lesson: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleUpdateLesson(params) {
+    try {
+      if (!params.lessonId || !params.title) {
+        return {
+          message: "Please provide a lesson ID and updated title",
+          success: false
+        };
+      }
+
+      const lesson = await lessonsAPI.update(this.supabase, params.lessonId, {
+        title: params.title,
+        topicId: params.topicId,
+        order: params.order
+      });
+
+      return {
+        message: `Updated lesson "${lesson.title}" successfully`,
+        success: true,
+        data: lesson
+      };
+    } catch (error) {
+      return {
+        message: `Failed to update lesson: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleDeleteLesson(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      await this.supabase
+        .from('lessons')
+        .delete()
+        .eq('id', params.lessonId);
+
+      return {
+        message: "Lesson deleted successfully",
+        success: true
+      };
+    } catch (error) {
+      return {
+        message: `Failed to delete lesson: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleListLessons(params) {
+    try {
+      const lessons = await lessonsAPI.getAll(this.supabase, this.userId, params.topicId);
+      
+      return {
+        message: `Found ${lessons.length} lessons`,
+        success: true,
+        data: lessons
+      };
+    } catch (error) {
+      return {
+        message: `Failed to list lessons: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  // ---- Assignment handlers ----
   
-  // For brevity, we're only implementing a few handlers for demonstration
+  async handleCreateAssignment(params) {
+    try {
+      if (!params.title || !params.topicId || !params.dueDate) {
+        return {
+          message: "Please provide an assignment title, topic ID, and due date",
+          success: false
+        };
+      }
+
+      const { data: assignment, error } = await this.supabase
+        .from('assignments')
+        .insert({
+          title: params.title,
+          topic_id: params.topicId,
+          date: params.dueDate,
+          uid: this.userId
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      return {
+        message: `Created assignment "${assignment.title}" successfully`,
+        success: true,
+        data: assignment
+      };
+    } catch (error) {
+      return {
+        message: `Failed to create assignment: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleReadAssignment(params) {
+    try {
+      if (!params.assignmentId) {
+        return {
+          message: "Please provide an assignment ID",
+          success: false
+        };
+      }
+
+      const { data: assignment, error } = await this.supabase
+        .from('assignments')
+        .select('*')
+        .eq('id', params.assignmentId)
+        .single();
+
+      if (error) throw error;
+      
+      if (!assignment) {
+        return {
+          message: "Assignment not found",
+          success: false
+        };
+      }
+
+      return {
+        message: `Found assignment "${assignment.title}"`,
+        success: true,
+        data: assignment
+      };
+    } catch (error) {
+      return {
+        message: `Failed to read assignment: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleUpdateAssignment(params) {
+    try {
+      if (!params.assignmentId) {
+        return {
+          message: "Please provide an assignment ID",
+          success: false
+        };
+      }
+
+      const updateData = {};
+      if (params.title) updateData.title = params.title;
+      if (params.dueDate) updateData.date = params.dueDate;
+      if (params.topicId) updateData.topic_id = params.topicId;
+
+      const { data: assignment, error } = await this.supabase
+        .from('assignments')
+        .update(updateData)
+        .eq('id', params.assignmentId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      return {
+        message: `Updated assignment "${assignment.title}" successfully`,
+        success: true,
+        data: assignment
+      };
+    } catch (error) {
+      return {
+        message: `Failed to update assignment: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleDeleteAssignment(params) {
+    try {
+      if (!params.assignmentId) {
+        return {
+          message: "Please provide an assignment ID",
+          success: false
+        };
+      }
+
+      const { error } = await this.supabase
+        .from('assignments')
+        .delete()
+        .eq('id', params.assignmentId);
+
+      if (error) throw error;
+
+      return {
+        message: "Assignment deleted successfully",
+        success: true
+      };
+    } catch (error) {
+      return {
+        message: `Failed to delete assignment: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleListAssignments(params) {
+    try {
+      const query = this.supabase
+        .from('assignments')
+        .select('*')
+        .eq('uid', this.userId);
+
+      if (params.topicId) {
+        query.eq('topic_id', params.topicId);
+      }
+
+      const { data: assignments, error } = await query;
+
+      if (error) throw error;
+
+      return {
+        message: `Found ${assignments.length} assignments`,
+        success: true,
+        data: assignments
+      };
+    } catch (error) {
+      return {
+        message: `Failed to list assignments: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  // ---- Exam handlers ----
   
-  // ---- General handlers ----
+  async handleCreateExam(params) {
+    try {
+      if (!params.title || !params.date || !params.topicIds || params.topicIds.length === 0) {
+        return {
+          message: "Please provide an exam title, date, and at least one topic ID",
+          success: false
+        };
+      }
+
+      // Create the exam
+      const { data: exam, error: examError } = await this.supabase
+        .from('exams')
+        .insert({
+          title: params.title,
+          date: params.date,
+          uid: this.userId
+        })
+        .select()
+        .single();
+
+      if (examError) throw examError;
+
+      // Add exam to topics' exam_list
+      const examData = {
+        id: exam.id,
+        title: exam.title,
+        description: exam.description,
+        created_at: exam.created_at
+      };
+
+      const { error: topicsError } = await this.supabase
+        .from('topics')
+        .update({
+          exam_list: this.supabase.raw(`coalesce(exam_list, '[]'::jsonb) || '${JSON.stringify([examData])}'::jsonb`)
+        })
+        .in('id', params.topicIds);
+
+      if (topicsError) throw topicsError;
+
+      return {
+        message: `Created exam "${exam.title}" successfully`,
+        success: true,
+        data: exam
+      };
+    } catch (error) {
+      return {
+        message: `Failed to create exam: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleReadExam(params) {
+    try {
+      const { examId } = params;
+      
+      // Get exam details
+      const { data: exam, error: examError } = await this.supabase
+        .from('exams')
+        .select('*')
+        .eq('id', examId)
+        .single();
+        
+      if (examError) throw examError;
+
+      // Get topics that contain this exam
+      const { data: topics, error: topicsError } = await this.supabase
+        .from('topics')
+        .select('*, courses(title)')
+        .contains('exam_list', [{ id: examId }]);
+
+      if (topicsError) throw topicsError;
+
+      // Format response
+      const formattedTopics = topics.map(topic => ({
+        id: topic.id,
+        title: topic.title,
+        courseName: topic.courses?.title || 'Unknown Course'
+      }));
+
+      return {
+        success: true,
+        data: {
+          exam,
+          topics: formattedTopics
+        }
+      };
+    } catch (error) {
+      console.error('Error in handleReadExam:', error);
+      return {
+        success: false,
+        error: 'Failed to read exam details'
+      };
+    }
+  }
+
+  async handleUpdateExam(params) {
+    try {
+      const { examId, title, date, topics: newTopicIds } = params;
+      
+      // First update the exam itself
+      const { error: examError } = await this.supabase
+        .from('exams')
+        .update({ title, date })
+        .eq('id', examId);
+        
+      if (examError) throw examError;
+
+      if (newTopicIds && newTopicIds.length > 0) {
+        // Get current topics that have this exam
+        const { data: currentTopics } = await this.supabase
+          .from('topics')
+          .select('id, exam_list')
+          .contains('exam_list', [{ id: examId }]);
+
+        // Remove exam from topics that are no longer associated
+        const topicsToRemoveFrom = currentTopics
+          .filter(topic => !newTopicIds.includes(topic.id))
+          .map(topic => topic.id);
+
+        if (topicsToRemoveFrom.length > 0) {
+          const { error: removeError } = await this.supabase
+            .from('topics')
+            .update({
+              exam_list: this.supabase.raw(`exam_list - '${examId}'::jsonb`)
+            })
+            .in('id', topicsToRemoveFrom);
+
+          if (removeError) throw removeError;
+        }
+
+        // Add exam to new topics
+        const { data: examData } = await this.supabase
+          .from('exams')
+          .select('id, title, description, created_at')
+          .eq('id', examId)
+          .single();
+
+        const { error: addError } = await this.supabase
+          .from('topics')
+          .update({
+            exam_list: this.supabase.raw(`coalesce(exam_list, '[]'::jsonb) || '${JSON.stringify([examData])}'::jsonb`)
+          })
+          .in('id', newTopicIds)
+          .not('exam_list', '@>', `[{"id": "${examId}"}]`);
+
+        if (addError) throw addError;
+      }
+
+      return {
+        success: true,
+        message: 'Exam updated successfully'
+      };
+    } catch (error) {
+      console.error('Error in handleUpdateExam:', error);
+      return {
+        success: false,
+        error: 'Failed to update exam'
+      };
+    }
+  }
+
+  async handleDeleteExam(params) {
+    try {
+      const { examId } = params;
+
+      // First remove exam from all topics' exam_list
+      const { error: topicsError } = await this.supabase
+        .from('topics')
+        .update({
+          exam_list: this.supabase.raw(`exam_list - '${examId}'::jsonb`)
+        })
+        .contains('exam_list', [{ id: examId }]);
+
+      if (topicsError) throw topicsError;
+
+      // Then delete the exam itself
+      const { error: examError } = await this.supabase
+        .from('exams')
+        .delete()
+        .eq('id', examId);
+
+      if (examError) throw examError;
+
+      return {
+        success: true,
+        message: 'Exam deleted successfully'
+      };
+    } catch (error) {
+      console.error('Error in handleDeleteExam:', error);
+      return {
+        success: false,
+        error: 'Failed to delete exam'
+      };
+    }
+  }
+
+  async handleListExams() {
+    try {
+      // Get all exams for the user
+      const { data: exams, error: examsError } = await this.supabase
+        .from('exams')
+        .select('*')
+        .eq('uid', this.userId);
+
+      if (examsError) throw examsError;
+
+      // For each exam, get the topics that contain it in their exam_list
+      const examPromises = exams.map(async exam => {
+        const { data: topics, error: topicsError } = await this.supabase
+          .from('topics')
+          .select('id, title')
+          .contains('exam_list', [{ id: exam.id }]);
+
+        if (topicsError) throw topicsError;
+
+        return {
+          ...exam,
+          topics: topics || []
+        };
+      });
+
+      const examsWithTopics = await Promise.all(examPromises);
+
+      return {
+        message: `Found ${exams.length} exams`,
+        success: true,
+        data: examsWithTopics
+      };
+    } catch (error) {
+      return {
+        message: `Failed to list exams: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  // ---- AI Generation handlers ----
   
+  async handleGenerateMindMap(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      const data = await generateMindMap(params.lessonId);
+
+      return {
+        message: "Mind map generated successfully",
+        success: true,
+        data: data
+      };
+    } catch (error) {
+      return {
+        message: `Failed to generate mind map: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleGeneratePrestudy(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      const response = await fetch('/api/generatePrestudy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          lessonId: params.lessonId,
+          title: params.title,
+          topicTitle: params.topicTitle,
+          courseTitle: params.courseTitle
+        }),
+      });
+
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || 'Error generating prestudy');
+      }
+
+      return {
+        message: "Prestudy material generated successfully",
+        success: true,
+        data: data
+      };
+    } catch (error) {
+      return {
+        message: `Failed to generate prestudy material: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleGenerateQuestions(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      const response = await fetch('/api/generateQuestions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          lessonId: params.lessonId,
+          count: params.count || 5
+        }),
+      });
+
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || 'Error generating questions');
+      }
+
+      return {
+        message: "Practice questions generated successfully",
+        success: true,
+        data: data
+      };
+    } catch (error) {
+      return {
+        message: `Failed to generate practice questions: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleGeneratePracticeExam(params) {
+    try {
+      if (!params.examId) {
+        return {
+          message: "Please provide an exam ID",
+          success: false
+        };
+      }
+
+      // Get exam with related topics and their lessons
+      const { data: exam, error } = await this.supabase
+        .from('exams')
+        .select(`
+          id,
+          title,
+          topics!inner (
+            id,
+            title,
+            lessons (
+              id,
+              title,
+              practice_question
+            )
+          )
+        `)
+        .eq('id', params.examId)
+        .single();
+
+      if (error) throw error;
+
+      // Extract all lessons from the topics
+      const lessons = exam.topics.flatMap(t => 
+        t.lessons.filter(l => l.practice_question?.questions)
+      );
+
+      if (!lessons.length) {
+        return {
+          message: "No practice questions found for this exam",
+          success: false
+        };
+      }
+
+      // Extract all questions from lessons
+      const allQuestions = lessons.flatMap(lesson => 
+        lesson.practice_question.questions.map(q => ({
+          ...q,
+          lessonTitle: lesson.title
+        }))
+      );
+
+      // Randomly select questions
+      const selectedQuestions = [];
+      const numQuestions = Math.min(allQuestions.length, 10); // Select up to 10 questions
+
+      while (selectedQuestions.length < numQuestions) {
+        const randomIndex = Math.floor(Math.random() * allQuestions.length);
+        const question = allQuestions[randomIndex];
+        
+        // Only add if not already selected
+        if (!selectedQuestions.some(q => q.id === question.id)) {
+          selectedQuestions.push(question);
+        }
+      }
+
+      return {
+        message: "Practice exam generated successfully",
+        success: true,
+        data: {
+          title: exam.title,
+          questions: selectedQuestions
+        }
+      };
+    } catch (error) {
+      return {
+        message: `Failed to generate practice exam: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
+  async handleGenerateSummary(params) {
+    try {
+      if (!params.lessonId) {
+        return {
+          message: "Please provide a lesson ID",
+          success: false
+        };
+      }
+
+      const response = await fetch('/api/generateSummary', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          lessonId: params.lessonId
+        }),
+      });
+
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || 'Error generating summary');
+      }
+
+      return {
+        message: "Summary generated successfully",
+        success: true,
+        data: data
+      };
+    } catch (error) {
+      return {
+        message: `Failed to generate summary: ${error.message}`,
+        success: false
+      };
+    }
+  }
+
   handleGreeting() {
     const greetings = [
       "Hello! How can I help you with your studies today?",

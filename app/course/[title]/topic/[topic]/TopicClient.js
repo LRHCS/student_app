@@ -47,26 +47,22 @@ export default function TopicClient({ initialData }) {
     useEffect(() => {
         const fetchRelatedExamIds = async () => {
             try {
-                // Get exams related to this topic
-                const { data: examsTopics, error } = await supabase
-                    .from("exam_topics")
-                    .select("exam_id")
-                    .eq("topic_id", initialData.topic.id);
+                // Get exams from the topic's exam_list
+                const examsList = initialData.topic.exam_list || [];
                 
-                if (error) {
-                    console.error("Error fetching related exams:", error);
-                    return;
-                }
-                
-                if (examsTopics && examsTopics.length > 0) {
+                if (examsList.length > 0) {
                     // Set the first exam ID for the flashcard component
-                    setFirstExamId(examsTopics[0].exam_id);
+                    setFirstExamId(examsList[0].id);
+                    setRelatedExams(examsList.map(exam => ({
+                        ...exam,
+                        formattedDate: exam.created_at ? new Date(exam.created_at).toLocaleDateString() : null
+                    })));
                     
                     // Count flashcards across all related exams
                     const { data: exams } = await supabase
                         .from("exams")
                         .select("flashcards")
-                        .in("id", examsTopics.map(et => et.exam_id))
+                        .in("id", examsList.map(exam => exam.id))
                         .not("flashcards", "is", null);
                     
                     let count = 0;
@@ -82,7 +78,7 @@ export default function TopicClient({ initialData }) {
         };
         
         fetchRelatedExamIds();
-    }, [initialData.topic.id]);
+    }, [initialData.topic.id, initialData.topic.exam_list]);
     
     // Setup realtime subscriptions
     useEffect(() => {
@@ -151,77 +147,32 @@ export default function TopicClient({ initialData }) {
             })
             .subscribe();
         
-        // Create subscription for exam_topics
-        const examTopicsSubscription = supabase
-            .channel('exam-topics-changes')
+        // Create subscription for topics to watch exam_list changes
+        const topicsSubscription = supabase
+            .channel('topics-changes')
             .on('postgres_changes', {
-                event: '*',
+                event: 'UPDATE',
                 schema: 'public',
-                table: 'exam_topics',
-                filter: `topic_id=eq.${topicId}`
+                table: 'topics',
+                filter: `id=eq.${topicId}`
             }, (payload) => {
-                const { eventType, new: newRecord, old: oldRecord } = payload;
-                
-                if (eventType === 'INSERT') {
-                    // Fetch the new exam and add it to the list
-                    supabase
-                        .from('exams')
-                        .select('*')
-                        .eq('id', newRecord.exam_id)
-                        .single()
-                        .then(({ data, error }) => {
-                            if (!error && data) {
-                                const formattedExam = {
-                                    ...data,
-                                    formattedDate: data.date ? new Date(data.date).toLocaleDateString() : null
-                                };
-                                setRelatedExams(prev => [...prev, formattedExam]);
-                                toast.success('New exam linked to this topic!');
-                            }
-                        });
-                } else if (eventType === 'DELETE') {
-                    setRelatedExams(prev => 
-                        prev.filter(exam => exam.id !== oldRecord.exam_id)
-                    );
-                    toast.success('Exam unlinked from this topic');
-                }
-            })
-            .subscribe();
-        
-        // Create subscription for exams
-        const examsSubscription = supabase
-            .channel('exams-changes')
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'public',
-                table: 'exams'
-            }, (payload) => {
-                const { eventType, new: newRecord, old: oldRecord } = payload;
-                
-                if (eventType === 'UPDATE') {
-                    setRelatedExams(prev => prev.map(exam => {
-                        if (exam.id === newRecord.id) {
-                            return {
-                                ...newRecord,
-                                formattedDate: newRecord.date ? new Date(newRecord.date).toLocaleDateString() : null
-                            };
-                        }
-                        return exam;
+                const { new: newRecord } = payload;
+                if (newRecord.exam_list) {
+                    const formattedExams = newRecord.exam_list.map(exam => ({
+                        ...exam,
+                        formattedDate: exam.created_at ? new Date(exam.created_at).toLocaleDateString() : null
                     }));
-                } else if (eventType === 'DELETE') {
-                    setRelatedExams(prev => prev.filter(exam => exam.id !== oldRecord.id));
+                    setRelatedExams(formattedExams);
                 }
             })
             .subscribe();
-        
-        // Clean up subscriptions
+
         return () => {
             supabase.removeChannel(lessonsSubscription);
             supabase.removeChannel(assignmentsSubscription);
-            supabase.removeChannel(examTopicsSubscription);
-            supabase.removeChannel(examsSubscription);
+            supabase.removeChannel(topicsSubscription);
         };
-    }, [initialData?.topic?.id, supabase]);
+    }, [initialData?.topic?.id]);
     
     // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam"
     const [modalType, setModalType] = useState(null);

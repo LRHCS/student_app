@@ -63,16 +63,14 @@ export default function CourseClient({ initialData }) {
     const {user: currentUser} = useUser();
     const [isLoading, setIsLoading] = useState(true);
     const [isAddingNote, setIsAddingNote] = useState(false);
-    const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
     const [newNoteData, setNewNoteData] = useState({ title: '', topic_id: ''});
     const [expandedTopics, setExpandedTopics] = useState({});
     const [currentExam, setCurrentExam] = useState(null);
     const [selectedTopicForExam, setSelectedTopicForExam] = useState("");
     const [editExamTitle, setEditExamTitle] = useState("");
-    // Add state for delete confirmation modal
     const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
     const [itemToDelete, setItemToDelete] = useState(null);
-    const [deleteType, setDeleteType] = useState(null); // 'exam', 'assignment', or 'lesson'
+    const [deleteType, setDeleteType] = useState(null);
 
     // Add a useEffect to check user authentication
     useEffect(() => {
@@ -93,10 +91,9 @@ export default function CourseClient({ initialData }) {
         try {
             if (!currentUser?.id) return;
             
-            // Fetch exams, exam_topics, and lessons
+            // Fetch exams and lessons
             const [
-                { data: examData, error: examError }, 
-                { data: examTopicsData, error: examTopicsError },
+                { data: examData, error: examError },
                 { data: lessonsData, error: lessonsError }
             ] = await Promise.all([
                 supabase
@@ -104,36 +101,31 @@ export default function CourseClient({ initialData }) {
                     .select("*")
                     .eq("uid", currentUser.id),
                 supabase
-                    .from("exam_topics")
-                    .select("*"),
-                supabase
                     .from("lessons")
                     .select("*")
                     .eq("uid", currentUser.id)
             ]);
 
             if (examError) throw examError;
-            if (examTopicsError) throw examTopicsError;
             if (lessonsError) throw lessonsError;
 
-            // Filter exams to only those with topics in the current course
+            // Filter exams to only those in topics' exam_list
             const validTopicIds = topics.map(topic => topic.id);
-            const filteredExamData = examData.filter(exam => {
-                const examTopicIds = examTopicsData
-                    .filter(et => et.exam_id === exam.id)
-                    .map(et => et.topic_id);
-                return examTopicIds.some(topicId => validTopicIds.includes(topicId));
-            });
+            const filteredExamData = examData.filter(exam => 
+                topics.some(topic => 
+                    (topic.exam_list || []).some(e => e.id === exam.id)
+                )
+            );
 
-            // Group lessons by exam using exam_topics
+            // Group lessons by exam using topics' exam_list
             const groupedLessons = {};
             filteredExamData.forEach(exam => {
-                const examTopicIds = examTopicsData
-                    .filter(et => et.exam_id === exam.id)
-                    .map(et => et.topic_id);
+                const examTopics = topics.filter(topic => 
+                    (topic.exam_list || []).some(e => e.id === exam.id)
+                );
                 
                 const examLessons = lessonsData.filter(lesson => 
-                    examTopicIds.includes(lesson.topic_id)
+                    examTopics.some(topic => topic.id === lesson.topic_id)
                 );
                 
                 if (examLessons.length > 0) {
@@ -142,7 +134,6 @@ export default function CourseClient({ initialData }) {
             });
 
             setExams(filteredExamData);
-            setExamTopics(examTopicsData);
             setExamLessons(groupedLessons);
 
             // Fetch assignments
@@ -153,7 +144,9 @@ export default function CourseClient({ initialData }) {
 
             if (assignmentError) throw assignmentError;
             // Filter assignments to only those with topic_id in the current course topics
-            const filteredAssignmentData = assignmentData.filter(assignment => validTopicIds.includes(assignment.topic_id));
+            const filteredAssignmentData = assignmentData.filter(assignment => 
+                validTopicIds.includes(assignment.topic_id)
+            );
             setAssignments(filteredAssignmentData);
 
         } catch (error) {
@@ -197,12 +190,11 @@ export default function CourseClient({ initialData }) {
             return new Date(a.date) - new Date(b.date);
         });
 
-    // Add a helper function to get topics for an exam
+    // Helper function to get topics for an exam
     const getExamTopics = (examId) => {
-        const topicIds = examTopics
-            .filter(et => et.exam_id === examId)
-            .map(et => et.topic_id);
-        return topics.filter(topic => topicIds.includes(topic.id));
+        return topics.filter(topic => 
+            (topic.exam_list || []).some(exam => exam.id === examId)
+        );
     };
 
     const openModal = (mode, topic = null) => {
@@ -363,12 +355,16 @@ export default function CourseClient({ initialData }) {
                 // Create exam-topic relationships
                 const examTopicsPromises = newExamData.topic_ids.map(topic_id => 
                     supabase
-                        .from("exam_topics")
-                        .insert([{
-                            exam_id: examData[0].id,
-                            topic_id: topic_id,
-                            created_at: new Date().toISOString()
-                        }])
+                        .from("topics")
+                        .update({
+                            exam_list: (topics.find(t => t.id === topic_id)?.exam_list || []).concat({
+                                id: examData[0].id,
+                                title: examData[0].title,
+                                description: examData[0].description,
+                                created_at: examData[0].created_at
+                            })
+                        })
+                        .eq("id", topic_id)
                 );
 
                 await Promise.all(examTopicsPromises);
@@ -547,9 +543,9 @@ export default function CourseClient({ initialData }) {
             if (error) throw error;
 
             // Find all exams that have this topic
-            const relevantExamIds = examTopics
-                .filter(et => et.topic_id === newNoteData.topic_id)
-                .map(et => et.exam_id);
+            const relevantExamIds = exams
+                .filter(exam => (exam.exam_list || []).some(e => e.id === newNoteData.topic_id))
+                .map(exam => exam.id);
 
             // Update examLessons state for each relevant exam
             setExamLessons(prevLessons => {
@@ -584,67 +580,71 @@ export default function CourseClient({ initialData }) {
         }, {});
     };
 
-    // Add function to add a topic to an exam
+    // Add topic to exam
     const addTopicToExam = async (examId, topicId) => {
         try {
-            // Check if the association already exists
-            const existingAssociation = examTopics.find(
-                et => et.exam_id === examId && et.topic_id === topicId
-            );
+            const topic = topics.find(t => t.id === topicId);
+            if (!topic) return;
 
-            if (existingAssociation) {
-                console.log("Topic is already associated with this exam");
-                return;
-            }
+            const examToAdd = exams.find(e => e.id === examId);
+            if (!examToAdd) return;
 
-            const { data, error } = await supabase
-                .from("exam_topics")
-                .insert([{
-                    exam_id: examId,
-                    topic_id: topicId
-                }])
-                .select();
+            const newExamList = [...(topic.exam_list || []), {
+                id: examId,
+                title: examToAdd.title,
+                description: examToAdd.description,
+                created_at: examToAdd.created_at
+            }];
 
-            if (error) {
-                console.error("Error adding topic to exam:", error);
-                return;
-            }
+            const { error } = await supabase
+                .from('topics')
+                .update({ exam_list: newExamList })
+                .eq('id', topicId);
 
-            // Update local state
-            setExamTopics([...examTopics, data[0]]);
+            if (error) throw error;
             
-            // Refresh data to ensure everything is updated consistently
+            // Update local state
+            setTopics(prevTopics => prevTopics.map(t => 
+                t.id === topicId 
+                    ? { ...t, exam_list: newExamList }
+                    : t
+            ));
+
+            toast.success('Topic added to exam successfully');
             await fetchUpdatedData();
         } catch (error) {
-            console.error("Error adding topic to exam:", error);
+            console.error('Error adding topic to exam:', error);
+            toast.error('Failed to add topic to exam');
         }
     };
 
-    // Add function to remove a topic from an exam
+    // Remove topic from exam
     const removeTopicFromExam = async (examId, topicId) => {
         try {
+            const topic = topics.find(t => t.id === topicId);
+            if (!topic) return;
+
+            const newExamList = (topic.exam_list || []).filter(exam => exam.id !== examId);
+
             const { error } = await supabase
-                .from("exam_topics")
-                .delete()
-                .match({
-                    exam_id: examId,
-                    topic_id: topicId
-                });
+                .from('topics')
+                .update({ exam_list: newExamList })
+                .eq('id', topicId);
 
-            if (error) {
-                console.error("Error removing topic from exam:", error);
-                return;
-            }
-
-            // Update local state
-            setExamTopics(examTopics.filter(
-                et => !(et.exam_id === examId && et.topic_id === topicId)
-            ));
+            if (error) throw error;
             
-            // Refresh data to ensure everything is updated consistently
+            // Update local state
+            setTopics(prevTopics => prevTopics.map(t => 
+                t.id === topicId 
+                    ? { ...t, exam_list: newExamList }
+                    : t
+            ));
+
+            toast.success('Topic removed from exam successfully');
             await fetchUpdatedData();
         } catch (error) {
-            console.error("Error removing topic from exam:", error);
+            console.error('Error removing topic from exam:', error);
+            toast.error('Failed to remove topic from exam');
         }
     };
 
@@ -677,9 +677,11 @@ export default function CourseClient({ initialData }) {
             if (deleteType === 'exam' && itemToDelete) {
                 // First delete all related exam_topics entries
                 const { error: examTopicsError } = await supabase
-                    .from("exam_topics")
-                    .delete()
-                    .eq("exam_id", itemToDelete);
+                    .from("topics")
+                    .update({
+                        exam_list: (topics.find(t => t.id === itemToDelete)?.exam_list || []).filter(e => e.id !== itemToDelete)
+                    })
+                    .eq("id", itemToDelete);
                 
                 if (examTopicsError) {
                     console.error("Error deleting related exam topics:", examTopicsError);

@@ -107,16 +107,16 @@ export default function PracticeQuestionLearning({
       
       // Fetch questions from an exam's lessons
       else if (examId) {
-        // First, get topics associated with this exam
-        const { data: examTopics, error: examTopicsError } = await supabase
-          .from("exam_topics")
-          .select("topic_id")
-          .eq("exam_id", examId);
+        // First, get topics that contain this exam
+        const { data: topics, error: topicsError } = await supabase
+          .from("topics")
+          .select("id")
+          .contains('exam_list', [{ id: examId }]);
           
-        if (examTopicsError) throw examTopicsError;
+        if (topicsError) throw topicsError;
         
-        if (examTopics?.length > 0) {
-          const topicIds = examTopics.map(et => et.topic_id);
+        if (topics?.length > 0) {
+          const topicIds = topics.map(t => t.id);
           
           // Fetch lessons from these topics
           const { data: lessons, error: lessonsError } = await supabase

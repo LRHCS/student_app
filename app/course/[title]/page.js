@@ -65,7 +65,7 @@ export default async function CoursePage(props) {
         const { data: topics, error: topicsError } = await supabase
                 .from("topics")
                 .select("*")
-            .eq("course_id", course.id)
+                .eq("course_id", course.id);
 
         if (topicsError) throw topicsError;
 
@@ -74,7 +74,6 @@ export default async function CoursePage(props) {
         
         const [
             { data: exams, error: examsError },
-            { data: examTopics, error: examTopicsError },
             { data: assignments, error: assignmentsError },
             { data: lessons, error: lessonsError }
         ] = await Promise.all([
@@ -82,9 +81,6 @@ export default async function CoursePage(props) {
                 .from("exams")
                 .select("*")
                 .eq("uid", user.id),
-            supabase
-                .from("exam_topics")
-                .select("*"),
             supabase
                 .from("assignments")
                 .select("*")
@@ -96,24 +92,22 @@ export default async function CoursePage(props) {
         ]);
 
         if (examsError) throw examsError;
-        if (examTopicsError) throw examTopicsError;
         if (assignmentsError) throw assignmentsError;
         if (lessonsError) throw lessonsError;
 
         // Filter exams that are associated with the course's topics
-        const courseExams = exams.filter(exam => {
-            const examTopicIds = examTopics
-                .filter(et => et.exam_id === exam.id)
-                .map(et => et.topic_id);
-            return examTopicIds.some(topicId => topicIds.includes(topicId));
-        });
+        const courseExams = exams.filter(exam => 
+            topics.some(topic => 
+                (topic.exam_list || []).some(e => e.id === exam.id)
+            )
+        );
 
         // Process assignments to get only upcoming ones
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
         const upcomingAssignments = assignments.filter(assignment => {
-                    const assignmentDate = new Date(assignment.date);
-                    assignmentDate.setHours(0, 0, 0, 0);
+            const assignmentDate = new Date(assignment.date);
+            assignmentDate.setHours(0, 0, 0, 0);
             return assignmentDate >= today;
         });
 
@@ -133,7 +127,6 @@ export default async function CoursePage(props) {
             title,
             topics,
             exams: formattedExams,
-            examTopics,
             assignments: formattedAssignments,
             examLessons: lessons.reduce((acc, lesson) => {
                 if (lesson.exam_id) {

@@ -80,31 +80,13 @@ export default async function TopicPage({ params }) {
 
         if (assignmentsError) throw assignmentsError;
 
-        // Fetch exams that contain this topic
-        const { data: relatedExams, error: relatedExamsError } = await supabase
-            .from('exam_topics')
-            .select(`
-                exam_id,
-                exams (
-                    id, 
-                    title, 
-                    date, 
-                    status
-                )
-            `)
-            .eq('topic_id', topic.id);
+        // Format the exams data from exam_list
+        const formattedExams = (topic.exam_list || []).map(exam => ({
+            ...exam,
+            formattedDate: exam.date ? new Date(exam.date).toLocaleDateString() : '',
+        }));
 
-        if (relatedExamsError) throw relatedExamsError;
-
-        // Format the exams data for easier use in the client component
-        const formattedExams = relatedExams
-            .filter(item => item.exams) // Filter out any null exam references
-            .map(item => ({
-                ...item.exams,
-                formattedDate: item.exams.date ? new Date(item.exams.date).toLocaleDateString() : '',
-            }));
-
-        // Format dates for assignments, adding raw dueDate and formattedDate fields
+        // Format dates for assignments
         const formattedAssignments = assignments.map(assignment => ({
             ...assignment,
             formattedDate: assignment.date ? new Date(assignment.date).toLocaleDateString() : '',

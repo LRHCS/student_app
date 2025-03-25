@@ -131,62 +131,43 @@ const ClientLearningSession = ({ initialData }) => {
                         id, 
                         title,
                         flashcards,
-                        exam_topics (
-                            topics (
-                                title,
-                                courses (
-                                    title
-                                )
+                        topics!inner (
+                            title,
+                            courses (
+                                title
                             )
                         )
                     `)
-                    .not('flashcards', 'is', null);
-                
+                    .contains('topics.exam_list', [{ id: examId }]);
+
                 if (error) throw error;
-                
-                // Filter exams that actually have flashcards
-                const examsWithFlashcards = examsData.filter(
-                    exam => exam.flashcards?.questions?.length > 0
-                ).map(exam => {
-                    // Get unique courses from exam topics
-                    const courses = [...new Set(
-                        exam.exam_topics
-                            ?.map(et => et.topics?.courses?.title)
-                            .filter(Boolean) || []
-                    )];
+
+                if (examsData) {
+                    const examsWithFlashcards = examsData.filter(exam => exam.flashcards?.questions?.length > 0);
                     
-                    return {
-                        id: exam.id,
-                        title: exam.title,
-                        course_names: courses,
-                        questionCount: exam.flashcards?.questions?.length || 0
-                    };
-                });
-                
-                setFlashcardLessons(examsWithFlashcards);
-                
-                // Group exams by course
-                const grouped = {};
-                examsWithFlashcards.forEach(exam => {
-                    exam.course_names.forEach(courseName => {
-                        if (!grouped[courseName]) {
-                            grouped[courseName] = [];
-                        }
-                        grouped[courseName].push(exam);
-                    });
-                });
-                
-                setGroupedFlashcardLessons(grouped);
-                
-                // Initialize expanded state for all courses
-                const initialExpandedState = {};
-                Object.keys(grouped).forEach(course => {
-                    initialExpandedState[course] = true;
-                });
-                setExpandedCourses(initialExpandedState);
-                
+                    // Group exams by course
+                    const examsByGroup = examsWithFlashcards.reduce((acc, exam) => {
+                        const courses = [...new Set(
+                            exam.topics
+                                ?.map(t => t.courses?.title)
+                                .filter(Boolean) || []
+                        )];
+                        
+                        courses.forEach(course => {
+                            if (!acc[course]) {
+                                acc[course] = [];
+                            }
+                            acc[course].push(exam);
+                        });
+                        
+                        return acc;
+                    }, {});
+                    
+                    setFlashcardLessons(examsByGroup);
+                }
             } catch (error) {
-                console.error("Error fetching flashcard exams:", error);
+                console.error('Error fetching flashcard lessons:', error);
+                toast.error('Failed to load flashcard lessons');
             }
         };
 
@@ -260,11 +241,7 @@ const ClientLearningSession = ({ initialData }) => {
     // Fetch practice exams
     useEffect(() => {
         const fetchPracticeExams = async () => {
-            setExamsLoading(true);
             try {
-                // Get current date in YYYY-MM-DD format
-                const today = new Date().toISOString().split('T')[0];
-                
                 const { data: examsData, error } = await supabase
                     .from("exams")
                     .select(`
@@ -272,56 +249,49 @@ const ClientLearningSession = ({ initialData }) => {
                         title,
                         date,
                         status,
-                        exam_topics (
-                            topic_id,
-                            topics (
+                        topics!inner (
+                            id,
+                            title,
+                            courses (
                                 id,
-                                title,
-                                courses (
-                                    id,
-                                    title
-                                )
+                                title
                             )
                         )
                     `)
-                    .gte('date', today) // Get exams with date from today onwards
-                    .order('date', { ascending: true });
-                
+                    .contains('topics.exam_list', [{ id: examId }]);
+
                 if (error) throw error;
-                
-                // Add course information and format dates
-                const formattedExams = examsData.map(exam => {
-                    // Get unique courses from exam topics
-                    const courses = [...new Set(
-                        exam.exam_topics
-                            ?.map(et => et.topics?.courses?.title)
-                            .filter(Boolean) || []
-                    )];
+
+                if (examsData) {
+                    // Group exams by course
+                    const examsByGroup = examsData.reduce((acc, exam) => {
+                        const courses = [...new Set(
+                            exam.topics
+                                ?.map(t => t.courses?.title)
+                                .filter(Boolean) || []
+                        )];
+                        
+                        courses.forEach(course => {
+                            if (!acc[course]) {
+                                acc[course] = [];
+                            }
+                            acc[course].push({
+                                ...exam,
+                                topics: exam.topics.map(t => ({
+                                    id: t.id,
+                                    title: t.title
+                                }))
+                            });
+                        });
+                        
+                        return acc;
+                    }, {});
                     
-                    // Format date for display
-                    const formattedDate = new Date(exam.date).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric'
-                    });
-                    
-                    // Calculate days until exam
-                    const daysUntil = Math.ceil((new Date(exam.date) - new Date()) / (1000 * 60 * 60 * 24));
-                    
-                    return {
-                        ...exam,
-                        courses,
-                        formattedDate,
-                        daysUntil,
-                        courseNames: courses.join(", ")
-                    };
-                });
-                
-                setPracticeExams(formattedExams);
+                    setPracticeExams(examsByGroup);
+                }
             } catch (error) {
-                console.error("Error fetching practice exams:", error);
-            } finally {
-                setExamsLoading(false);
+                console.error('Error fetching practice exams:', error);
+                toast.error('Failed to load practice exams');
             }
         };
 
@@ -400,9 +370,9 @@ const ClientLearningSession = ({ initialData }) => {
         setLoadingExamId(exam.id);
         
         // Extract topics from the exam
-        const topics = exam.exam_topics.map(et => ({
-            id: et.topics.id,
-            title: et.topics.title
+        const topics = exam.topics.map(t => ({
+            id: t.id,
+            title: t.title
         }));
         
         if (topics.length === 0) {
@@ -419,7 +389,7 @@ const ClientLearningSession = ({ initialData }) => {
             
             
             // Redirect to the practice exam page
-            router.push(`/course/${encodeURIComponent(exam.exam_topics[0].topics.courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`);
+            router.push(`/course/${encodeURIComponent(exam.topics[0].courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`);
             
         } catch (error) {
             toast.error(error.message || "Failed to generate practice exam");
@@ -1486,7 +1456,7 @@ const ClientLearningSession = ({ initialData }) => {
                                                 <div>
                                                     <h3 className="font-semibold text-base sm:text-lg">{exam.title}</h3>
                                                     <div className="text-xs sm:text-sm text-gray-600 mt-1">
-                                                        <div>Courses: {exam.courseNames}</div>
+                                                        <div>Courses: {exam.courses.map(c => c.title).join(", ")}</div>
                                                         <div className="flex flex-wrap items-center mt-1 gap-2">
                                                             <span 
                                                                 className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-0.5 rounded-full text-xs font-medium ${

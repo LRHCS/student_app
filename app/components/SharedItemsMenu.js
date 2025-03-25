@@ -23,14 +23,12 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
           .from('exams')
           .select(`
             *,
-            exam_topics (
-              topics (
+            topics!inner (
+              id,
+              title,
+              courses (
                 id,
-                title,
-                courses (
-                  id,
-                  title
-                )
+                title
               )
             )
           `)
@@ -219,7 +217,7 @@ export default function SharedItemsMenu({ users, currentUserId, onClose }) {
                       {sharedItems.exams.length > 0 ? (
                         <div className="space-y-2 bg-white bg-opacity-50">
                           {sharedItems.exams.map(exam => {
-                            const topic = exam.exam_topics?.[0]?.topics;
+                            const topic = exam.topics?.[0];
                             const course = topic?.courses;
                             
                             return (

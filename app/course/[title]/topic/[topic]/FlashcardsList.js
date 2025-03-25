@@ -37,24 +37,25 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
         setError(null);
         
         try {
-            // First, get all examIds associated with this topicId
-            const { data: examsTopics, error: examsTopicsError } = await supabase
-                .from("exam_topics")
-                .select("exam_id")
-                .eq("topic_id", topicId);
+            // Get the topic with its exam_list
+            const { data: topic, error: topicError } = await supabase
+                .from("topics")
+                .select("exam_list")
+                .eq("id", topicId)
+                .single();
                 
-            if (examsTopicsError) {
-                throw examsTopicsError;
+            if (topicError) {
+                throw topicError;
             }
             
-            if (!examsTopics || examsTopics.length === 0) {
+            if (!topic?.exam_list || topic.exam_list.length === 0) {
                 // No exams found for this topic
                 setFlashcards([]);
                 return;
             }
             
-            // Extract examIds
-            const examIds = examsTopics.map(et => et.exam_id);
+            // Extract examIds from exam_list
+            const examIds = topic.exam_list.map(exam => exam.id);
             
             // Fetch flashcards from all related exams
             const { data: relatedExams, error: relatedExamsError } = await supabase

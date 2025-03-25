@@ -83,7 +83,6 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [orderedCourses, setOrderedCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);
     const [exams, setExams] = useState(initialData.exams);
-    const [examTopics, setExamTopics] = useState(initialData.examTopics || []);
     const [assignments, setAssignments] = useState(initialData.assignments);
     const [lessons, setLessons] = useState(initialData.lessons);
     const [studygroups, setStudygroups] = useState(initialData.studygroups);
@@ -125,48 +124,65 @@ export default function DashboardClient({ initialData, calendarData }) {
     // Add effect to fetch shared exams for the calendar
     useEffect(() => {
         const fetchSharedExamsForCalendar = async () => {
-            if (!user?.id) return;
-
             try {
-                // Fetch shared exams for calendar
-                const { data: sharedExamsData, error: examsError } = await supabase
+                // Get shared exams
+                const { data: sharedExams, error: examsError } = await supabase
                     .from('exams')
                     .select(`
-                        *,
-                        exam_topics (
-                            topics (
-                                id,
-                                title,
-                                courses (
-                                    id,
-                                    title
-                                )
-                            )
-                        )
+                        id,
+                        title,
+                        date,
+                        uid
                     `)
                     .neq('uid', user.id)
                     .contains('shared_list', [user.id]);
 
                 if (examsError) throw examsError;
-                setSharedExams(sharedExamsData || []);
 
-                // Load hidden exams from localStorage
-                const hiddenExamsString = localStorage.getItem('hiddenCalendarExams');
-                if (hiddenExamsString) {
-                    try {
-                        const hiddenExams = JSON.parse(hiddenExamsString);
-                        setHiddenCalendarExams(new Set(hiddenExams));
-                    } catch (e) {
-                        console.error('Error parsing hidden exams:', e);
+                // Get topics for these exams
+                const { data: topics, error: topicsError } = await supabase
+                    .from('topics')
+                    .select(`
+                        id,
+                        title,
+                        exam_list,
+                        courses (
+                            id,
+                            title
+                        )
+                    `);
+
+                if (topicsError) throw topicsError;
+
+                // Get hidden exams from localStorage
+                let hiddenExams = [];
+                try {
+                    const hiddenExamsString = localStorage.getItem('hiddenCalendarExams');
+                    if (hiddenExamsString) {
+                        hiddenExams = JSON.parse(hiddenExamsString);
                     }
+                } catch (e) {
+                    console.error('Error parsing hidden exams:', e);
                 }
+
+                // Filter out hidden exams and add topic/course info
+                const visibleExams = sharedExams?.map(exam => {
+                    const topic = topics.find(t => t.exam_list?.some(e => e.id === exam.id));
+                    return {
+                        ...exam,
+                        topics: topic ? [topic] : []
+                    };
+                }).filter(exam => !hiddenExams.includes(exam.id)) || [];
+
+                setSharedExams(visibleExams);
+
             } catch (error) {
-                console.error('Error fetching shared exams for calendar:', error);
+                console.error('Error fetching shared exams:', error);
             }
         };
 
         fetchSharedExamsForCalendar();
-    }, [user?.id, supabase]);
+    }, [user?.id]);
 
     // Add effect to initialize course order if not present
     useEffect(() => {
@@ -309,9 +325,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         ).length;
         
         // Get exam IDs that are linked to the topics in this course
-        const linkedExamIds = examTopics
-            .filter(et => topicIds.includes(et.topic_id))
-            .map(et => et.exam_id);
+        const linkedExamIds = examsList.filter(exam => topicIds.includes(exam.topic_id)).map(exam => exam.id);
         
         // Count upcoming exams related to this course
         const upcomingExams = examsList.filter(exam => {
@@ -332,7 +346,7 @@ export default function DashboardClient({ initialData, calendarData }) {
         }).length;
 
         return { assignments: unfinishedAssignments, lessons: unfinishedLessons, exams: upcomingExams };
-    }, [topics, examTopics, assignments, lessons, exams]);
+    }, [topics, exams, assignments, lessons]);
 
     // Define refetchCourseCounts using useCallback
     const refetchCourseCounts = useCallback(async () => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, memo } from 'react';
 import { MathJaxContext, MathJax } from 'better-react-mathjax';
 import { MdContentCopy, MdDone, MdClose } from 'react-icons/md';
 
@@ -12,7 +12,18 @@ const mathJaxConfig = {
   }
 };
 
-const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
+// Create a memoized MathJax wrapper component
+const MathJaxWrapper = memo(({ expression }) => {
+  return (
+    <MathJaxContext config={mathJaxConfig}>
+      <MathJax>{"$$" + expression + "$$"}</MathJax>
+    </MathJaxContext>
+  );
+});
+
+MathJaxWrapper.displayName = 'MathJaxWrapper';
+
+const MathBlock = memo(({ expression, onChange, onClose, canEdit = false }) => {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
   const [localExpression, setLocalExpression] = useState(expression || '');
@@ -39,11 +50,7 @@ const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
   // Safety wrapper for rendering math expressions
   const safeRender = () => {
     try {
-      return (
-        <MathJaxContext config={mathJaxConfig}>
-          <MathJax>{"$$" + (expression || '') + "$$"}</MathJax>
-        </MathJaxContext>
-      );
+      return <MathJaxWrapper expression={expression || ''} />;
     } catch (err) {
       return <div className="text-red-500 text-sm">Error rendering LaTeX: {err.message}</div>;
     }
@@ -118,9 +125,7 @@ const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
             <div className="mb-2 text-sm font-medium text-gray-700">Preview</div>
             <div className="flex items-center justify-center min-h-[100px] rounded-md bg-white p-4 border border-gray-200">
               {localExpression ? (
-                <MathJaxContext config={mathJaxConfig}>
-                  <MathJax>{"$$" + localExpression + "$$"}</MathJax>
-                </MathJaxContext>
+                <MathJaxWrapper expression={localExpression} />
               ) : (
                 <div className="text-gray-400 italic">Preview will appear here</div>
               )}
@@ -158,6 +163,8 @@ const MathBlock = ({ expression, onChange, onClose, canEdit = false }) => {
       )}
     </div>
   );
-};
+});
+
+MathBlock.displayName = 'MathBlock';
 
 export default MathBlock; 

@@ -171,6 +171,78 @@ BEGIN
     similarity DESC
   LIMIT match_count;
 END;
+$$;
+
+-- Function to search courses using vector similarity
+CREATE OR REPLACE FUNCTION search_courses(
+  query_embedding vector,
+  similarity_threshold float DEFAULT 0.5,
+  match_count int DEFAULT 3
+) 
+RETURNS TABLE (
+  id uuid,
+  title text,
+  type text,
+  similarity float
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT 
+    c.id,
+    c.title,
+    'course' as type,
+    CASE WHEN c.title_embedding IS NOT NULL 
+      THEN 1 - (c.title_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS similarity
+  FROM 
+    courses c
+  WHERE 
+    c.title_embedding IS NOT NULL AND
+    (1 - (c.title_embedding <=> query_embedding)) > similarity_threshold
+  ORDER BY 
+    similarity DESC
+  LIMIT match_count;
+END;
+$$;
+
+-- Function to search topics using vector similarity
+CREATE OR REPLACE FUNCTION search_topics(
+  query_embedding vector,
+  similarity_threshold float DEFAULT 0.5,
+  match_count int DEFAULT 3
+) 
+RETURNS TABLE (
+  id uuid,
+  title text,
+  course_id uuid,
+  type text,
+  similarity float
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT 
+    t.id,
+    t.title,
+    t.course_id,
+    'topic' as type,
+    CASE WHEN t.title_embedding IS NOT NULL 
+      THEN 1 - (t.title_embedding <=> query_embedding) 
+      ELSE 0 
+    END AS similarity
+  FROM 
+    topics t
+  WHERE 
+    t.title_embedding IS NOT NULL AND
+    (1 - (t.title_embedding <=> query_embedding)) > similarity_threshold
+  ORDER BY 
+    similarity DESC
+  LIMIT match_count;
+END;
 $$;`;
 
     // Create a Blob from the SQL content
@@ -207,7 +279,7 @@ $$;`;
       if (!embeddingResponse.ok) {
         console.error('Failed to generate embedding, status:', embeddingResponse.status);
         setIsGeneratingEmbedding(false);
-        return performMockSearch(query); // Fallback to mock search
+        return performMockSearch(query);
       }
       
       const embeddingData = await embeddingResponse.json();
@@ -216,79 +288,86 @@ $$;`;
       if (!embeddingData.embedding) {
         console.error('No embedding returned from API');
         setIsGeneratingEmbedding(false);
-        return performMockSearch(query); // Fallback to mock search
+        return performMockSearch(query);
       }
       
       let lessons = [];
       let exams = [];
+      let courses = [];
+      let topics = [];
       let hasSearchFunctionError = false;
       
       try {
-        // Search for similar lessons - try with both parameter names
-        let lessonsResponse = await supabase.rpc('search_lessons', {
+        // Search for similar lessons
+        const lessonsResponse = await supabase.rpc('search_lessons', {
           query_embedding: embeddingData.embedding,
           similarity_threshold: 0.5,
           match_count: 5,
         });
         
         if (lessonsResponse.error) {
-          console.error('Error using similarity_threshold, trying match_threshold:', lessonsResponse.error);
-          // Try alternative parameter name
-          lessonsResponse = await supabase.rpc('search_lessons', {
-            query_embedding: embeddingData.embedding,
-            match_threshold: 0.5,
-            match_count: 5,
-          });
-        }
-        
-        if (lessonsResponse.error) {
-          console.error('Error searching lessons with both parameter options:', lessonsResponse.error);
+          console.error('Error searching lessons:', lessonsResponse.error);
           hasSearchFunctionError = true;
         } else {
           lessons = lessonsResponse.data || [];
           console.log(`Found ${lessons.length} lesson results`);
         }
-      } catch (error) {
-        console.error('Exception when searching lessons:', error);
-        hasSearchFunctionError = true;
-      }
-      
-      try {
-        // Search for similar exams - try with both parameter names
-        let examsResponse = await supabase.rpc('search_exams', {
+
+        // Search for similar exams
+        const examsResponse = await supabase.rpc('search_exams', {
           query_embedding: embeddingData.embedding,
           similarity_threshold: 0.5,
           match_count: 3,
         });
         
         if (examsResponse.error) {
-          console.error('Error using similarity_threshold, trying match_threshold:', examsResponse.error);
-          // Try alternative parameter name
-          examsResponse = await supabase.rpc('search_exams', {
-            query_embedding: embeddingData.embedding,
-            match_threshold: 0.5,
-            match_count: 3,
-          });
-        }
-        
-        if (examsResponse.error) {
-          console.error('Error searching exams with both parameter options:', examsResponse.error);
+          console.error('Error searching exams:', examsResponse.error);
           hasSearchFunctionError = true;
         } else {
           exams = examsResponse.data || [];
           console.log(`Found ${exams.length} exam results`);
         }
+
+        // Search for similar courses
+        const coursesResponse = await supabase.rpc('search_courses', {
+          query_embedding: embeddingData.embedding,
+          similarity_threshold: 0.5,
+          match_count: 3,
+        });
+        
+        if (coursesResponse.error) {
+          console.error('Error searching courses:', coursesResponse.error);
+          hasSearchFunctionError = true;
+        } else {
+          courses = coursesResponse.data || [];
+          console.log(`Found ${courses.length} course results`);
+        }
+
+        // Search for similar topics
+        const topicsResponse = await supabase.rpc('search_topics', {
+          query_embedding: embeddingData.embedding,
+          similarity_threshold: 0.5,
+          match_count: 3,
+        });
+        
+        if (topicsResponse.error) {
+          console.error('Error searching topics:', topicsResponse.error);
+          hasSearchFunctionError = true;
+        } else {
+          topics = topicsResponse.data || [];
+          console.log(`Found ${topics.length} topic results`);
+        }
       } catch (error) {
-        console.error('Exception when searching exams:', error);
+        console.error('Exception when searching:', error);
         hasSearchFunctionError = true;
       }
       
-      // If both searches failed due to missing functions, use mock search
-      if (hasSearchFunctionError && lessons.length === 0 && exams.length === 0) {
+      // If all searches failed, use mock search
+      if (hasSearchFunctionError && lessons.length === 0 && exams.length === 0 && 
+          courses.length === 0 && topics.length === 0) {
         console.log('Vector search functions not available, using mock search');
         setIsGeneratingEmbedding(false);
         
-        // Set admin notice about missing vector functions
         if (user?.account_type === 'admin') {
           setAdminNotice({
             message: 'Vector search functions are not set up in the database. Using basic keyword search as fallback.',
@@ -301,9 +380,22 @@ $$;`;
         return performMockSearch(query);
       }
       
-      const combinedResults = [...lessons, ...exams];
+      const combinedResults = [
+        ...lessons,
+        ...exams,
+        ...courses.map(course => ({
+          ...course,
+          content: `Course: ${course.title}`,
+          type: 'course'
+        })),
+        ...topics.map(topic => ({
+          ...topic,
+          content: `Topic: ${topic.title}`,
+          type: 'topic'
+        }))
+      ];
       
-      // Sort by highest similarity from any field
+      // Sort by similarity
       const sortedResults = combinedResults.sort((a, b) => {
         const aMaxSim = Math.max(
           a.content_similarity || 0,
@@ -322,8 +414,7 @@ $$;`;
         return bMaxSim - aMaxSim;
       });
       
-      console.log(`Found ${sortedResults.length} related results:`, 
-        sortedResults.map(r => `${r.title} (${r.type})`).join(', '));
+      console.log(`Found ${sortedResults.length} total related results`);
       
       setIsGeneratingEmbedding(false);
       return sortedResults;
@@ -361,6 +452,18 @@ $$;`;
       const { data: exams } = await supabase
         .from('exams')
         .select('id, title, flashcards')
+        .limit(10);
+
+      // Get some courses to search through
+      const { data: courses } = await supabase
+        .from('courses')
+        .select('id, title')
+        .limit(10);
+
+      // Get some topics to search through
+      const { data: topics } = await supabase
+        .from('topics')
+        .select('id, title, course_id')
         .limit(10);
       
       // Basic text matching function - calculates percentage of query words found in text
@@ -424,9 +527,41 @@ $$;`;
           similarity: similarity
         };
       }).filter(exam => exam.similarity > 0.2);
+
+      // Convert courses to search result format
+      const courseResults = (courses || []).map(course => {
+        const similarity = calculateSimilarity(course.title, queryWords);
+        
+        return {
+          id: course.id,
+          title: course.title,
+          content: `Course: ${course.title}`,
+          type: 'course',
+          similarity: similarity
+        };
+      }).filter(course => course.similarity > 0.2);
+
+      // Convert topics to search result format
+      const topicResults = (topics || []).map(topic => {
+        const similarity = calculateSimilarity(topic.title, queryWords);
+        
+        return {
+          id: topic.id,
+          title: topic.title,
+          content: `Topic: ${topic.title}`,
+          course_id: topic.course_id,
+          type: 'topic',
+          similarity: similarity
+        };
+      }).filter(topic => topic.similarity > 0.2);
       
       // Combine and sort by highest similarity
-      const combinedResults = [...lessonResults, ...examResults].sort((a, b) => {
+      const combinedResults = [
+        ...lessonResults,
+        ...examResults,
+        ...courseResults,
+        ...topicResults
+      ].sort((a, b) => {
         const aMaxSim = Math.max(
           a.content_similarity || 0,
           a.summary_similarity || 0,
@@ -445,7 +580,7 @@ $$;`;
       });
       
       console.log(`Mock search found ${combinedResults.length} results`);
-      return combinedResults.slice(0, 3); // Limit to top 3 results
+      return combinedResults.slice(0, 5); // Limit to top 5 results
     } catch (error) {
       console.error('Error in mock search:', error);
       return [];

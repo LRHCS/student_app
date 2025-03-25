@@ -43,17 +43,17 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
 
             // If no lessons found with topic_id, try using exam_id
             if ((!lessonsData || lessonsData.length === 0) && !lessonsError) {
-                const { data: examsTopics } = await supabase
-                    .from("exam_topics")
-                    .select("exam_id")
-                    .eq("topic_id", examId)
-                    .single();
+                // Get topics that have this exam in their exam_list
+                const { data: topics } = await supabase
+                    .from("topics")
+                    .select("id")
+                    .contains('exam_list', [{ id: examId }]);
                 
-                if (examsTopics?.exam_id) {
+                if (topics?.length > 0) {
                     const { data: examLessons } = await supabase
                         .from("lessons")
                         .select("id, title, practice_question")
-                        .eq("exam_id", examsTopics.exam_id);
+                        .in("topic_id", topics.map(t => t.id));
                     
                     lessonsData = examLessons || [];
                 }

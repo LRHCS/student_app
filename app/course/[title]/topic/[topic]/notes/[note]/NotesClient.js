@@ -1781,7 +1781,7 @@ export default function NotesClient({ initialData }) {
         try {
             setIsGeneratingNotes(true);
             
-            const response = await fetch('/api/ai/generate-notes', {
+            const response = await fetch('/api/generate-notes', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

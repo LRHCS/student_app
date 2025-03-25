@@ -142,16 +142,17 @@ export default function FlashcardLearning({
       
       // Fetch cards based on topicId
       else if (topicId) {
-        // First, get all examIds associated with this topicId
-        const { data: examsTopics, error: examsTopicsError } = await supabase
-          .from("exam_topics")
-          .select("exam_id")
-          .eq("topic_id", topicId);
+        // Get all exams from this topic's exam_list
+        const { data: topic, error: topicError } = await supabase
+          .from("topics")
+          .select("exam_list")
+          .eq("id", topicId)
+          .single();
           
-        if (examsTopicsError) throw examsTopicsError;
+        if (topicError) throw topicError;
         
-        if (examsTopics?.length > 0) {
-          const examIds = examsTopics.map(et => et.exam_id);
+        if (topic?.exam_list?.length > 0) {
+          const examIds = topic.exam_list.map(e => e.id);
           
           // Fetch flashcards from all related exams
           const { data: relatedExams, error: relatedExamsError } = await supabase
@@ -844,184 +845,4 @@ export default function FlashcardLearning({
                 flex flex-col items-center justify-center
                 ${showAnswer && mode !== "flashcards" ? 'hidden' : ''}
                 ${cardFlipped ? 'hidden' : ''}
-            `} style={{ zIndex: showAnswer ? 0 : 10 }}>
-              <div className="text-gray-500 text-sm mb-4 self-start">
-                {mode === "learning" && currentCard.state && (
-                  <span className={`inline-block px-2 py-0.5 rounded-full text-xs mr-2 ${
-                    currentCard.state === 'New' ? 'bg-blue-100 text-blue-800' :
-                    currentCard.state === 'Learning' ? 'bg-green-100 text-green-800' :
-                    currentCard.state === 'Lapsed' ? 'bg-orange-100 text-orange-800' :
-                    'bg-purple-100 text-purple-800'
-                  }`}>
-                    {currentCard.state}
-                  </span>
-                )}
-                Question
-              </div>
-              
-              <div className="text-xl mb-4 flex-grow flex items-center justify-center text-center w-full">
-                {currentCard.question}
-              </div>
-              
-              {mode !== "flashcards" && (
-                <div className="self-center mt-4">
-                  {mode === "test" ? (
-                    <div className="w-full">
-                      <input
-                        type="text"
-                        value={userAnswer}
-                        onChange={(e) => setUserAnswer(e.target.value)}
-                        placeholder="Type your answer here..."
-                        className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && userAnswer.trim()) {
-                            e.preventDefault();
-                            checkAnswer();
-                          }
-                        }}
-                      />
-                      <button
-                        onClick={() => {
-                          if (userAnswer.trim()) {
-                            checkAnswer();
-                          }
-                        }}
-                        className="mt-2 w-full py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-                      >
-                        Check Answer
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setShowAnswer(true)}
-                      className="py-2 px-6 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors"
-                    >
-                      Show Answer
-                    </button>
-                  )}
-                </div>
-              )}
-              
-              {mode === "flashcards" && (
-                <div className="text-sm text-gray-400 flex items-center mt-4">
-                  <MdKeyboardArrowDown className="mr-1" />
-                  <span>Tap or press Space to flip</span>
-                </div>
-              )}
-            </div>
-            
-            {/* Back face */}
-            <div className={`absolute w-full h-full backface-hidden bg-white border border-gray-200 rounded-xl p-6 
-                flex flex-col ${mode === "flashcards" ? "rotate-y-180" : ""} 
-                ${mode === "flashcards" && !cardFlipped ? 'hidden' : ''}
-                ${mode !== "flashcards" && !showAnswer ? 'hidden' : ''}
-            `} style={{ zIndex: showAnswer ? 10 : 0 }}>
-              <div className="text-gray-500 text-sm mb-4 self-start">
-                Answer
-              </div>
-              
-              <div className="text-xl mb-4 flex-grow flex items-center justify-center text-center whitespace-pre-wrap w-full">
-                {currentCard.answer}
-              </div>
-              
-              {/* Show correct/incorrect for test mode */}
-              {mode === "test" && isCorrect !== null && (
-                <div className={`mb-4 p-3 rounded-md ${
-                  isCorrect === "correct" ? "bg-green-100 text-green-800" : 
-                  isCorrect === "close" ? "bg-yellow-100 text-yellow-800" : 
-                  "bg-red-100 text-red-800"
-                }`}>
-                  <div className="flex items-center justify-center">
-                    {isCorrect === "correct" ? (
-                      <MdCheck className="mr-2" />
-                    ) : isCorrect === "close" ? (
-                      <MdCheck className="mr-2 text-yellow-500" />
-                    ) : (
-                      <MdClose className="mr-2" />
-                    )}
-                    <span>
-                      {isCorrect === "correct" ? "Correct!" : 
-                       isCorrect === "close" ? "Close enough! The exact answer is shown below." : 
-                       "Incorrect"}
-                    </span>
-                  </div>
-                </div>
-              )}
-              
-              {/* Rating buttons - only for learning mode */}
-              {mode === "learning" && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <button
-                    onClick={() => handleAnswer('Again')}
-                    className="p-3 flex flex-col items-center justify-center bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors"
-                  >
-                    <span className="font-semibold mb-1">Again</span>
-                    <span className="text-xs">(1m)</span>
-                  </button>
-                  
-                  <button
-                    onClick={() => handleAnswer('Hard')}
-                    className="p-3 flex flex-col items-center justify-center bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors"
-                  >
-                    <span className="font-semibold mb-1">Hard</span>
-                    <span className="text-xs">
-                      {currentCard.repetitions > 0 ? 
-                        `(${Math.round(currentCard.interval * 1.2)}d)` : 
-                        "(1d)"}
-                    </span>
-                  </button>
-                  
-                  <button
-                    onClick={() => handleAnswer('Good')}
-                    className="p-3 flex flex-col items-center justify-center bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition-colors"
-                  >
-                    <span className="font-semibold mb-1">Good</span>
-                    <span className="text-xs">
-                      {currentCard.repetitions > 1 ? 
-                        `(${Math.round(currentCard.interval * (currentCard.easeFactor || 2.5))}d)` : 
-                        currentCard.repetitions === 1 ? 
-                        "(3d)" : 
-                        "(1d)"}
-                    </span>
-                  </button>
-                  
-                  <button
-                    onClick={() => handleAnswer('Easy')}
-                    className="p-3 flex flex-col items-center justify-center bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors"
-                  >
-                    <span className="font-semibold mb-1">Easy</span>
-                    <span className="text-xs">
-                      {currentCard.repetitions > 1 ? 
-                        `(${Math.round(currentCard.interval * (currentCard.easeFactor || 2.5) * 1.3)}d)` : 
-                        currentCard.repetitions === 1 ? 
-                        "(7d)" : 
-                        "(3d)"}
-                    </span>
-                  </button>
-                </div>
-              )}
-              
-              {/* Test mode next button */}
-              {mode === "test" && (
-                <button
-                  onClick={nextCard}
-                  className="w-full py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors mt-4"
-                >
-                  {currentIndex < cards.length - 1 ? "Next Question" : "Finish"}
-                </button>
-              )}
-              
-              {/* Flashcards mode - show hint to flip back */}
-              {mode === "flashcards" && (
-                <div className="text-sm text-gray-400 flex items-center justify-center mt-4">
-                  <MdKeyboardArrowUp className="mr-1" />
-                  <span>Tap or press Space to flip back</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-} 
+            `
