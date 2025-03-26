@@ -1,68 +1,67 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { MdKeyboardArrowDown, MdKeyboardArrowUp } from "react-icons/md";
 import { supabase } from "../../utils/supabase/client";
-import { MdKeyboardArrowUp, MdKeyboardArrowDown } from "react-icons/md";
-import Link from "next/link";
 
 export default function PracticeQuestionsList({ examId, alwaysExpanded = false, onCountUpdate = null }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [questions, setQuestions] = useState([]);
-    const [expandedAnswers, setExpandedAnswers] = useState({});
     const [loading, setLoading] = useState(true);
-    const [dueCardsCount, setDueCardsCount] = useState(0);
     const [error, setError] = useState(null);
+    const [expandedAnswers, setExpandedAnswers] = useState({});
+    const [dueCardsCount, setDueCardsCount] = useState(0);
 
     useEffect(() => {
         if (examId) {
             fetchQuestions();
-        } else {
-            setLoading(false);
-            setQuestions([]);
-            setDueCardsCount(0);
         }
     }, [examId]);
-    
-    // Report count to parent component if needed
+
     useEffect(() => {
-        if (onCountUpdate && !loading) {
+        if (onCountUpdate) {
             onCountUpdate(questions.length);
         }
-    }, [questions.length, loading, onCountUpdate]);
+    }, [questions, onCountUpdate]);
 
     const fetchQuestions = async () => {
         setLoading(true);
         setError(null);
         
         try {
-            // First approach: Try to get questions from lessons related to this topic
-            let { data: lessonsData, error: lessonsError } = await supabase
-                .from("lessons")
-                .select("id, title, practice_question, topic_id")
-                .eq("topic_id", examId);
+            console.log("Fetching questions for exam:", examId);
+            
+            // Get topics that contain this exam
+            const { data: topics, error: topicsError } = await supabase
+                .from("topics")
+                .select("id")
+                .contains('exam_list', [{id: examId}]);
 
-            // If no lessons found with topic_id, try using exam_id
-            if ((!lessonsData || lessonsData.length === 0) && !lessonsError) {
-                // Get topics that have this exam in their exam_list
-                const { data: topics } = await supabase
-                    .from("topics")
-                    .select("id")
-                    .contains('exam_list', [{ id: examId }]);
-                
-                if (topics?.length > 0) {
-                    const { data: examLessons } = await supabase
-                        .from("lessons")
-                        .select("id, title, practice_question")
-                        .in("topic_id", topics.map(t => t.id));
-                    
-                    lessonsData = examLessons || [];
-                }
+            console.log("Found topics:", topics);
+
+            if (topicsError) throw topicsError;
+
+            if (!topics || topics.length === 0) {
+                console.log("No topics found for this exam");
+                setQuestions([]);
+                setLoading(false);
+                return;
             }
+
+            // Get lessons for these topics
+            const { data: lessonsData, error: lessonsError } = await supabase
+                .from("lessons")
+                .select("id, title, practice_question")
+                .in("topic_id", topics.map(t => t.id));
+
+            console.log("Found lessons:", lessonsData);
+
+            if (lessonsError) throw lessonsError;
 
             if (lessonsData) {
                 const now = new Date();
                 const allQuestions = lessonsData.reduce((acc, lesson) => {
-                    if (lesson.practice_question?.questions) {
+                    if (lesson.practice_question?.questions && Array.isArray(lesson.practice_question.questions)) {
                         return [...acc, ...lesson.practice_question.questions.map(q => ({
                             ...q,
                             lessonTitle: lesson.title,
@@ -71,6 +70,8 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                     }
                     return acc;
                 }, []);
+
+                console.log("Processed questions:", allQuestions);
 
                 // Calculate due cards
                 const dueCards = allQuestions.filter(card => {
@@ -106,69 +107,11 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                             `${questions.length} question${questions.length !== 1 ? 's' : ''}`}
                         </span>
                     </div>
-                    {examId && (
-                        <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
-                            <Link
-                                href={`/flashcards?topic_id=${examId}&mode=normal`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                            >
-                                Flashcards
-                            </Link>
-                            <Link
-                                href={`/practice-questions?exam_id=${examId}&mode=learning`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
-                            >
-                                Learning Mode
-                                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                    {dueCardsCount}
-                                </span>
-                            </Link>
-                            <Link
-                                href={`/practice-questions?exam_id=${examId}&mode=test`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                            >
-                                Test Mode
-                            </Link>
-                        </div>
-                    )}
                 </div>
             )}
 
             {(isExpanded || alwaysExpanded) && (
-                <div className="p-3 sm:p-4 space-y-4 max-h-[70vh] sm:max-h-[60vh] md:max-h-[40vh] overflow-y-auto">
-                    {/* Add links for study modes when in alwaysExpanded mode */}
-                    {alwaysExpanded && examId && (
-                        <div className="flex flex-wrap gap-2 mb-4">
-                            <Link
-                                href={`/flashcards?topic_id=${examId}&mode=normal`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                            >
-                                Flashcards
-                            </Link>
-                            <Link
-                                href={`/practice-questions?exam_id=${examId}&mode=learning`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 relative flex-grow sm:flex-grow-0"
-                            >
-                                Learning Mode
-                                <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                    {dueCardsCount}
-                                </span>
-                            </Link>
-                            <Link
-                                href={`/practice-questions?exam_id=${examId}&mode=test`}
-                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                            >
-                                Test Mode
-                            </Link>
-                        </div>
-                    )}
-
+                <div className="p-4">
                     {loading ? (
                         <div className="text-gray-500 text-center py-4">
                             Loading questions...
@@ -179,7 +122,7 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
                         </div>
                     ) : questions.length > 0 ? (
                         questions.map((q) => (
-                            <div key={q.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
+                            <div key={q.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 mb-4">
                                 <div className="text-xs sm:text-sm text-gray-500 mb-2">
                                     From: {q.lessonTitle}
                                 </div>
@@ -219,4 +162,4 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
             )}
         </div>
     );
-};
+}

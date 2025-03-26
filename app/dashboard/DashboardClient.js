@@ -124,6 +124,12 @@ export default function DashboardClient({ initialData, calendarData }) {
     // Add effect to fetch shared exams for the calendar
     useEffect(() => {
         const fetchSharedExamsForCalendar = async () => {
+            // Check if user exists before proceeding
+            if (!user) {
+                console.log('User not initialized yet, skipping shared exams fetch');
+                return;
+            }
+
             try {
                 // Get shared exams
                 const { data: sharedExams, error: examsError } = await supabase

@@ -933,9 +933,14 @@ export default function CourseClient({ initialData }) {
                                                 {getExamTopics(exam.id).map(topic => (
                                                     <span 
                                                         key={topic.id}
-                                                        className="px-2 py-1  border border-gray-200 text-xs font-medium rounded-full flex items-center  group"
+                                                        className="px-2 py-1 border border-gray-200 text-xs font-medium rounded-full flex items-center group"
                                                     >
-                                                        {topic.title}
+                                                        <Link 
+                                                            href={`/course/${encodeURIComponent(initialData.title)}/topic/${encodeURIComponent(topic.title)}`}
+                                                            className="hover:text-blue-600 transition-colors duration-200"
+                                                        >
+                                                            {topic.title}
+                                                        </Link>
                                                         <button 
                                                             onClick={(e) => {
                                                                 e.preventDefault();

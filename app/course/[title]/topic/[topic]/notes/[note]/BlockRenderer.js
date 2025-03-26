@@ -112,6 +112,9 @@ const BlockRenderer = ({
     const [filePreviewContent, setFilePreviewContent] = useState(null);
     const [isPreviewLoading, setIsPreviewLoading] = useState(false);
     const [showCommandPalette, setShowCommandPalette] = useState(false);
+    const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+    const [imageSize, setImageSize] = useState({ width: '80%', height: 'auto' });
+    const imageModalRef = useRef(null);
     const inputRef = useRef(null);
     const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
     const paletteRef = useRef(null);
@@ -745,7 +748,7 @@ const BlockRenderer = ({
                                                 <div className="absolute inset-0 bg-opacity-0 hover:bg-opacity-10 transition-all">
                                                     <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100">
                                                         <span className="text-white bg-black bg-opacity-50 px-3 py-1 rounded">
-                                                            Click to edit
+                                                            Click to enlarge
                                                         </span>
                                                     </div>
                                                 </div>
@@ -774,6 +777,54 @@ const BlockRenderer = ({
                         >
                             ×
                         </button>
+                        {isImageModalOpen && (
+                            <div 
+                                className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+                                onClick={() => setIsImageModalOpen(false)}
+                            >
+                                <div 
+                                    ref={imageModalRef}
+                                    className="relative bg-white p-4 rounded-lg"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{
+                                        width: imageSize.width,
+                                        height: imageSize.height,
+                                        resize: 'both',
+                                        overflow: 'hidden'
+                                    }}
+                                >
+                                    <img
+                                        src={block.content}
+                                        alt="Enlarged image"
+                                        className="w-full h-full object-contain"
+                                    />
+                                    <button
+                                        onClick={() => setIsImageModalOpen(false)}
+                                        className="absolute top-2 right-2 text-white bg-black bg-opacity-50 rounded-full w-8 h-8 flex items-center justify-center hover:bg-opacity-70"
+                                    >
+                                        ×
+                                    </button>
+                                    <div 
+                                        className="absolute bottom-2 right-2 w-4 h-4 cursor-se-resize"
+                                        onMouseDown={(e) => {
+                                            const handleMouseMove = (moveEvent) => {
+                                                handleImageResize(moveEvent);
+                                            };
+                                            
+                                            const handleMouseUp = () => {
+                                                document.removeEventListener('mousemove', handleMouseMove);
+                                                document.removeEventListener('mouseup', handleMouseUp);
+                                            };
+                                            
+                                            document.addEventListener('mousemove', handleMouseMove);
+                                            document.addEventListener('mouseup', handleMouseUp);
+                                        }}
+                                    >
+                                        <div className="w-0 h-0 border-t-8 border-r-8 border-transparent border-r-gray-400" />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 );
             case 'link':
@@ -2026,6 +2077,25 @@ const BlockRenderer = ({
         
         // Keep the course title encoded as it is in the URL
         return `/course/${encodedCourseTitle}/topic/${encodeURIComponent(properties.topicId)}/lesson/${encodeURIComponent(properties.lessonId)}`;
+    };
+
+    const handleImageClick = (e) => {
+        e.stopPropagation();
+        setIsImageModalOpen(true);
+        setImageSize({ width: '80%', height: 'auto' });
+    };
+
+    const handleImageResize = (e) => {
+        if (!imageModalRef.current) return;
+        
+        const rect = imageModalRef.current.getBoundingClientRect();
+        const newWidth = Math.max(200, Math.min(window.innerWidth * 0.95, e.clientX - rect.left));
+        const newHeight = Math.max(200, Math.min(window.innerHeight * 0.95, e.clientY - rect.top));
+        
+        setImageSize({
+            width: `${newWidth}px`,
+            height: `${newHeight}px`
+        });
     };
 
     return (

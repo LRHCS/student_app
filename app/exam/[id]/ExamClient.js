@@ -707,6 +707,40 @@ export default function ExamClient({ initialData }) {
         }
     };
 
+    const handleRemoveTopic = async (topicId) => {
+        try {
+            // Get the current topic data
+            const { data: topicData, error: fetchError } = await supabase
+                .from('topics')
+                .select('exam_list')
+                .eq('id', topicId)
+                .single();
+
+            if (fetchError) throw fetchError;
+
+            // Remove this exam from the exam_list array
+            const updatedExamList = (topicData.exam_list || []).filter(e => e.id !== exam.id);
+
+            // Update the topic with the new exam_list
+            const { error: updateError } = await supabase
+                .from('topics')
+                .update({ exam_list: updatedExamList })
+                .eq('id', topicId);
+
+            if (updateError) throw updateError;
+
+            // Update local state
+            setExam(prev => ({
+                ...prev,
+                topics: prev.topics.filter(t => t.id !== topicId)
+            }));
+
+        } catch (error) {
+            console.error('Error removing topic:', error);
+            throw new Error(error.message || 'Failed to remove topic');
+        }
+    };
+
     return (
         <DndProvider backend={HTML5Backend}>
             <div className="p-4 md:p-6 mx-auto">
@@ -830,7 +864,7 @@ export default function ExamClient({ initialData }) {
                             {exam.topics && exam.topics.length > 0 ? (
                                 <div className="inline">
                                     {exam.topics.map((topic, index) => (
-                                        <p key={topic.id}>
+                                        <div key={topic.id} className="inline-flex items-center group">
                                             <span className="mx-1">•</span>
                                             <Link 
                                                 href={`/course/${encodeURIComponent(topic.course?.title || '')}/topic/${encodeURIComponent(topic.title || '')}`}
@@ -838,7 +872,22 @@ export default function ExamClient({ initialData }) {
                                             >
                                                 {topic.title}
                                             </Link>
-                                        </p>
+                                            <button
+                                                onClick={async () => {
+                                                    if (window.confirm(`Are you sure you want to remove "${topic.title}" from this exam?`)) {
+                                                        try {
+                                                            await handleRemoveTopic(topic.id);
+                                                        } catch (error) {
+                                                            alert('Failed to remove topic: ' + error.message);
+                                                        }
+                                                    }
+                                                }}
+                                                className="ml-1 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                title="Remove topic"
+                                            >
+                                                <MdDelete size={16} />
+                                            </button>
+                                        </div>
                                     ))}
                                 </div>
                             ) : (

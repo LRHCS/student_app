@@ -111,17 +111,11 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                             </div>
                         ) : (
                             <div className="questions-container">
-                                {topicId ? (
-                                    <PracticeQuestionsList 
-                                        examId={topicId}
-                                        alwaysExpanded={true}
-                                        onCountUpdate={updateQuestionsCount}
-                                    />
-                                ) : (
-                                    <div className="text-gray-500 text-center py-8">
-                                        No topic associated with this exam. Please add a topic to access practice questions.
-                                    </div>
-                                )}
+                                <PracticeQuestionsList 
+                                    examId={examId}
+                                    alwaysExpanded={true}
+                                    onCountUpdate={updateQuestionsCount}
+                                />
                             </div>
                         )}
                     </div>
