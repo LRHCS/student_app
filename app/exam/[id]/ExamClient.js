@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { MdDelete, MdEdit, MdCheck, MdClose, MdShare } from "react-icons/md";
+import { MdDelete, MdEdit, MdCheck, MdClose, MdShare, MdAdd } from "react-icons/md";
 import { AiOutlinePlus } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import ProfileLink from "../../components/Header";
@@ -17,8 +17,7 @@ import StudyMaterialsSection from "./StudyMaterialsSection";
 const STATUS_LABELS = {
     0: "Not Started",
     1: "In Progress",
-    2: "Good",
-    3: "Completed",
+    2: "Completed",
 };
 
 // Helper function to calculate days until a date
@@ -301,6 +300,75 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
     );
 };
 
+// Add this new component before the ExamClient component
+const TopicDialog = ({ isOpen, onClose, onAdd, exam }) => {
+    const [title, setTitle] = useState("");
+    const [error, setError] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError("");
+        setIsSubmitting(true);
+
+        try {
+            await onAdd(title);
+            setTitle("");
+            onClose();
+        } catch (err) {
+            setError(err.message || "Failed to add topic");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg p-6 w-full max-w-md">
+                <h2 className="text-xl font-bold mb-4">Add New Topic</h2>
+                <form onSubmit={handleSubmit}>
+                    <div className="mb-4">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Topic Title
+                        </label>
+                        <input
+                            type="text"
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                            className="w-full p-2 border rounded"
+                            placeholder="Enter topic title..."
+                            required
+                        />
+                    </div>
+                    {error && (
+                        <div className="text-red-500 text-sm mb-4">
+                            {error}
+                        </div>
+                    )}
+                    <div className="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isSubmitting || !title.trim()}
+                            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                        >
+                            {isSubmitting ? "Adding..." : "Add Topic"}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+
 export default function ExamClient({ initialData }) {
     const [exam, setExam] = useState(initialData.exam);
     const [lessons, setLessons] = useState(initialData.lessons);
@@ -313,6 +381,7 @@ export default function ExamClient({ initialData }) {
     const [shareUserIds, setShareUserIds] = useState('');
     const [flashcardCount, setFlashcardCount] = useState(initialData.exam.flashcards?.questions?.length || 0);
     const [error, setError] = useState("");
+    const [showTopicDialog, setShowTopicDialog] = useState(false);
 
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
@@ -589,6 +658,55 @@ export default function ExamClient({ initialData }) {
         }
     };
 
+    const handleAddTopic = async (title) => {
+        try {
+            // First get the course_id from the first existing topic (if any)
+            let courseId = null;
+            if (exam.topics && exam.topics.length > 0) {
+                courseId = exam.topics[0].course_id;
+            }
+
+            // If no existing topics, we need to get the course_id from the exam's topic
+            if (!courseId && exam.topic) {
+                courseId = exam.topic.course_id;
+            }
+
+            if (!courseId) {
+                throw new Error('No course found for this exam');
+            }
+
+            // Insert the new topic with the course_id
+            const { data: newTopic, error: topicError } = await supabase
+                .from('topics')
+                .insert({
+                    title: title,
+                    exam_list: [{ id: exam.id }],
+                    course_id: courseId,
+                    uid: currentUser?.id
+                })
+                .select(`
+                    *,
+                    course:courses!topics_course_id_fkey (
+                        id,
+                        title
+                    )
+                `)
+                .single();
+
+            if (topicError) throw topicError;
+
+            // Update the exam state with the new topic
+            setExam(prev => ({
+                ...prev,
+                topics: [...(prev.topics || []), newTopic]
+            }));
+
+        } catch (error) {
+            console.error('Error adding topic:', error);
+            throw new Error(error.message || 'Failed to add topic');
+        }
+    };
+
     return (
         <DndProvider backend={HTML5Backend}>
             <div className="p-4 md:p-6 mx-auto">
@@ -602,7 +720,43 @@ export default function ExamClient({ initialData }) {
                 <ProfileLink />
                 <div className="mb-6">
                     <div className="flex items-center justify-between">
-                        <h1 className="text-2xl font-bold">{exam.title}</h1>
+                        <div className="flex items-center gap-4">
+                            <h1 className="text-2xl font-bold">{exam.title}</h1>
+                            <select
+                                value={exam.status || 0}
+                                onChange={async (e) => {
+                                    const newStatus = parseInt(e.target.value);
+                                    try {
+                                        const { error } = await supabase
+                                            .from("exams")
+                                            .update({ status: newStatus })
+                                            .eq("id", exam.id);
+                                        
+                                        if (error) throw error;
+                                        
+                                        setExam(prev => ({
+                                            ...prev,
+                                            status: newStatus
+                                        }));
+                                    } catch (error) {
+                                        console.error("Error updating exam status:", error);
+                                    }
+                                }}
+                                className="px-3 py-1 text-sm border rounded-md bg-white"
+                                style={{
+                                    backgroundColor: exam.status === 0 ? "#f3f4f6" : 
+                                                  exam.status === 1 ? "#dbeafe" : 
+                                                  "#dcfce7",
+                                    color: exam.status === 0 ? "#1f2937" : 
+                                           exam.status === 1 ? "#1e40af" : 
+                                           "#166534"
+                                }}
+                            >
+                                <option value={0}>Not Started</option>
+                                <option value={1}>In Progress</option>
+                                <option value={2}>Completed</option>
+                            </select>
+                        </div>
                         <button
                             onClick={handleShareClick}
                             className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
@@ -663,7 +817,16 @@ export default function ExamClient({ initialData }) {
                     </div>
                     {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
                         <div className="text-gray-700">
-                            <p>Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
+                            <div className="flex items-center gap-2">
+                                <p>Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
+                                <button
+                                    onClick={() => setShowTopicDialog(true)}
+                                    className="text-gray-500 hover:text-gray-700"
+                                    title="Add new topic"
+                                >
+                                    <MdAdd size={20} />
+                                </button>
+                            </div>
                             {exam.topics && exam.topics.length > 0 ? (
                                 <div className="inline">
                                     {exam.topics.map((topic, index) => (
@@ -675,8 +838,7 @@ export default function ExamClient({ initialData }) {
                                             >
                                                 {topic.title}
                                             </Link>
-
-                                        </ p>
+                                        </p>
                                     ))}
                                 </div>
                             ) : (
@@ -717,6 +879,13 @@ export default function ExamClient({ initialData }) {
                     examId={exam.id}
                     isOpen={showShareDialog}
                     onClose={() => setShowShareDialog(false)}
+                />
+
+                <TopicDialog
+                    isOpen={showTopicDialog}
+                    onClose={() => setShowTopicDialog(false)}
+                    onAdd={handleAddTopic}
+                    exam={exam}
                 />
             </div>
         </DndProvider>

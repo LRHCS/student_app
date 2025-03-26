@@ -125,41 +125,39 @@ const ClientLearningSession = ({ initialData }) => {
     useEffect(() => {
         const fetchFlashcardLessons = async () => {
             try {
-                const { data: examsData, error } = await supabase
-                    .from("exams")
+                const { data: topicsData, error } = await supabase
+                    .from("topics")
                     .select(`
-                        id, 
+                        id,
                         title,
-                        flashcards,
-                        topics!inner (
-                            title,
-                            courses (
-                                title
-                            )
+                        exam_list,
+                        courses (
+                            title
                         )
                     `)
-                    .contains('topics.exam_list', [{ id: examId }]);
+                    .not('exam_list', 'is', null);
 
                 if (error) throw error;
 
-                if (examsData) {
-                    const examsWithFlashcards = examsData.filter(exam => exam.flashcards?.questions?.length > 0);
+                if (topicsData) {
+                    // Process topics to extract exams with flashcards
+                    const examsWithFlashcards = topicsData.flatMap(topic => {
+                        if (!topic.exam_list) return [];
+                        
+                        return topic.exam_list.map(exam => ({
+                            ...exam,
+                            topic_name: topic.title,
+                            course_name: topic.courses?.title || "Unknown Course"
+                        }));
+                    }).filter(exam => exam.flashcards?.questions?.length > 0);
                     
                     // Group exams by course
                     const examsByGroup = examsWithFlashcards.reduce((acc, exam) => {
-                        const courses = [...new Set(
-                            exam.topics
-                                ?.map(t => t.courses?.title)
-                                .filter(Boolean) || []
-                        )];
-                        
-                        courses.forEach(course => {
-                            if (!acc[course]) {
-                                acc[course] = [];
-                            }
-                            acc[course].push(exam);
-                        });
-                        
+                        const courseName = exam.course_name;
+                        if (!acc[courseName]) {
+                            acc[courseName] = [];
+                        }
+                        acc[courseName].push(exam);
                         return acc;
                     }, {});
                     
@@ -242,48 +240,39 @@ const ClientLearningSession = ({ initialData }) => {
     useEffect(() => {
         const fetchPracticeExams = async () => {
             try {
-                const { data: examsData, error } = await supabase
-                    .from("exams")
+                const { data: topicsData, error } = await supabase
+                    .from("topics")
                     .select(`
-                        id, 
+                        id,
                         title,
-                        date,
-                        status,
-                        topics!inner (
-                            id,
-                            title,
-                            courses (
-                                id,
-                                title
-                            )
+                        exam_list,
+                        courses (
+                            title
                         )
                     `)
-                    .contains('topics.exam_list', [{ id: examId }]);
+                    .not('exam_list', 'is', null);
 
                 if (error) throw error;
 
-                if (examsData) {
+                if (topicsData) {
+                    // Process topics to extract exams
+                    const exams = topicsData.flatMap(topic => {
+                        if (!topic.exam_list) return [];
+                        
+                        return topic.exam_list.map(exam => ({
+                            ...exam,
+                            topic_name: topic.title,
+                            course_name: topic.courses?.title || "Unknown Course"
+                        }));
+                    });
+                    
                     // Group exams by course
-                    const examsByGroup = examsData.reduce((acc, exam) => {
-                        const courses = [...new Set(
-                            exam.topics
-                                ?.map(t => t.courses?.title)
-                                .filter(Boolean) || []
-                        )];
-                        
-                        courses.forEach(course => {
-                            if (!acc[course]) {
-                                acc[course] = [];
-                            }
-                            acc[course].push({
-                                ...exam,
-                                topics: exam.topics.map(t => ({
-                                    id: t.id,
-                                    title: t.title
-                                }))
-                            });
-                        });
-                        
+                    const examsByGroup = exams.reduce((acc, exam) => {
+                        const courseName = exam.course_name;
+                        if (!acc[courseName]) {
+                            acc[courseName] = [];
+                        }
+                        acc[courseName].push(exam);
                         return acc;
                     }, {});
                     

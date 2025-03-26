@@ -53,10 +53,22 @@ export default function TopicClient({ initialData }) {
                 if (examsList.length > 0) {
                     // Set the first exam ID for the flashcard component
                     setFirstExamId(examsList[0].id);
-                    setRelatedExams(examsList.map(exam => ({
+                    
+                    // Fetch complete exam data for each exam in the list
+                    const { data: examsData, error: examsError } = await supabase
+                        .from("exams")
+                        .select("*")
+                        .in("id", examsList.map(exam => exam.id));
+
+                    if (examsError) throw examsError;
+
+                    // Format the exams data with dates and set it to state
+                    const formattedExams = examsData.map(exam => ({
                         ...exam,
                         formattedDate: exam.created_at ? new Date(exam.created_at).toLocaleDateString() : null
-                    })));
+                    }));
+                    
+                    setRelatedExams(formattedExams);
                     
                     // Count flashcards across all related exams
                     const { data: exams } = await supabase
