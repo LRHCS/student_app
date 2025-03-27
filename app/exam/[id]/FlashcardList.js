@@ -142,7 +142,7 @@ const FlashcardModal = ({ isOpen, onClose, onSave, initialData = { question: "",
     );
 };
 
-export default function FlashcardList({ examId, alwaysExpanded = false, onCountsUpdate = null }) {
+export default function FlashcardList({ examId, topicId, alwaysExpanded = false, onCountsUpdate = null }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [flashcards, setFlashcards] = useState([]);
     const [expandedAnswers, setExpandedAnswers] = useState({});
@@ -156,14 +156,14 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
     const isSharedUser = user?.is_shared_user || false;
     
     useEffect(() => {
-        if (examId) {
+        if (examId || topicId) {
             fetchFlashcards();
         } else {
             setLoading(false);
             setFlashcards([]);
             setDueCardsCount(0);
         }
-    }, [examId]);
+    }, [examId, topicId]);
     
     // Report counts to parent component if needed
     useEffect(() => {
@@ -191,33 +191,80 @@ export default function FlashcardList({ examId, alwaysExpanded = false, onCounts
         setLoading(true);
         
         try {
-            const { data: examData, error: examError } = await supabase
-                .from("exams")
-                .select("flashcards")
-                .eq("id", examId)
-                .single();
-
-            if (examError) throw examError;
-
-            if (examData && examData.flashcards && examData.flashcards.questions) {
-                const now = new Date();
-                const cards = examData.flashcards.questions.map(card => ({
-                    ...card,
-                    nextReview: card.nextReview ? new Date(card.nextReview) : now
-                }));
-
-                // Calculate due cards
-                const dueCards = cards.filter(card => {
-                    const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
-                    return reviewDate && reviewDate <= now;
-                });
-
-                setDueCardsCount(dueCards.length);
-                setFlashcards(cards);
-            } else {
-                setFlashcards([]);
-                setDueCardsCount(0);
+            let cards = [];
+            
+            // First try to fetch from examId if available
+            if (examId) {
+                const { data: examData, error: examError } = await supabase
+                    .from("exams")
+                    .select("flashcards")
+                    .eq("id", examId)
+                    .single();
+    
+                if (examError) {
+                    if (examError.code !== 'PGRST116') { // Not found error
+                        throw examError;
+                    }
+                } else if (examData && examData.flashcards && examData.flashcards.questions) {
+                    const now = new Date();
+                    cards = examData.flashcards.questions.map(card => ({
+                        ...card,
+                        nextReview: card.nextReview ? new Date(card.nextReview) : now
+                    }));
+                }
             }
+            
+            // If there's a topicId, also fetch from related exams
+            if (topicId && (!examId || cards.length === 0)) {
+                // First get the topic's exam_list
+                const { data: topicData, error: topicError } = await supabase
+                    .from("topics")
+                    .select("exam_list")
+                    .eq("id", topicId)
+                    .single();
+                
+                if (topicError) {
+                    if (topicError.code !== 'PGRST116') { // Not found error
+                        throw topicError;
+                    }
+                } else if (topicData && topicData.exam_list && topicData.exam_list.length > 0) {
+                    // Get all exam IDs from the topic
+                    const examIds = topicData.exam_list.map(exam => exam.id);
+                    
+                    // Fetch flashcards from all these exams
+                    if (examIds.length > 0) {
+                        const { data: examsData, error: examsError } = await supabase
+                            .from("exams")
+                            .select("id, flashcards")
+                            .in("id", examIds);
+                            
+                        if (examsError) throw examsError;
+                        
+                        const now = new Date();
+                        // Combine flashcards from all exams
+                        examsData.forEach(exam => {
+                            if (exam.flashcards && exam.flashcards.questions) {
+                                const examCards = exam.flashcards.questions.map(card => ({
+                                    ...card,
+                                    examId: exam.id, // Track which exam this card belongs to
+                                    nextReview: card.nextReview ? new Date(card.nextReview) : now
+                                }));
+                                cards = [...cards, ...examCards];
+                            }
+                        });
+                    }
+                }
+            }
+            
+            // Calculate due cards
+            const now = new Date();
+            const dueCards = cards.filter(card => {
+                const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+                return reviewDate && reviewDate <= now;
+            });
+
+            setDueCardsCount(dueCards.length);
+            setFlashcards(cards);
         } catch (err) {
             console.error("Error fetching flashcards:", err);
             toast.error("Failed to load flashcards. Please try again.");

@@ -5,8 +5,8 @@ import { MdKeyboardArrowDown, MdKeyboardArrowUp, MdSchool, MdQuiz, MdOutlineFlas
 import { supabase } from "../../utils/supabase/client";
 import { useRouter } from "next/navigation";
 
-export default function PracticeQuestionsList({ examId, alwaysExpanded = false, onCountUpdate = null }) {
-    console.log('examId:', examId);
+export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded = false, onCountUpdate = null }) {
+    console.log('examId:', examId, 'topicId:', topicId);
     const [isExpanded, setIsExpanded] = useState(false);
     const [questions, setQuestions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -20,10 +20,10 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
     // const [flashcards, setFlashcards] = useState([]);
 
     useEffect(() => {
-        if (examId) {
+        if (examId || topicId) {
             fetchQuestions();
         }
-    }, [examId]);
+    }, [examId, topicId]);
 
     useEffect(() => {
         if (onCountUpdate) {
@@ -35,66 +35,117 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
         try {
             setLoading(true);
             
-            // Fetch topics where the exam_list jsonb array contains the examId
-            console.log('Searching for examId:', examId);
-            
-            const { data: topicsData, error: topicsError } = await supabase
-                .from('topics')
-                .select('id, title, exam_list')
-                .filter('exam_list', 'cs', JSON.stringify([{id: examId}]))
-            
-            if (topicsError) {
-                throw topicsError;
-            }
-            
-            console.log('topics data:', topicsData);
-            
-            if (!topicsData || topicsData.length === 0) {
-                setQuestions([]);
+            // If topicId is directly provided, use it directly
+            if (topicId) {
+                // Fetch lessons with practice questions for this topic
+                const { data: lessonsData, error: lessonsError } = await supabase
+                    .from('lessons')
+                    .select('id, title, topic_id, practice_question')
+                    .eq('topic_id', topicId)
+                    .not('practice_question', 'is', null);
+                    
+                if (lessonsError) {
+                    throw lessonsError;
+                }
+                
+                console.log('Lessons data from topic:', lessonsData);
+                
+                // Get the topic title
+                const { data: topicData } = await supabase
+                    .from('topics')
+                    .select('title')
+                    .eq('id', topicId)
+                    .single();
+                
+                const topicTitle = topicData?.title || 'Unknown Topic';
+                
+                // Process practice questions from each lesson
+                let allQuestions = [];
+                
+                lessonsData.forEach(lesson => {
+                    // Check if practice_question contains questions array
+                    if (lesson.practice_question && lesson.practice_question.questions) {
+                        // Map each question to the expected format
+                        const lessonQuestions = lesson.practice_question.questions.map(q => ({
+                            id: q.id || `${lesson.id}-${Math.random().toString(36).substr(2, 9)}`,
+                            lessonTitle: `${lesson.title} (${topicTitle})`,
+                            question: q.question,
+                            answer: q.answer
+                        }));
+                        
+                        allQuestions = [...allQuestions, ...lessonQuestions];
+                    }
+                });
+                
+                console.log('Processed questions from topic:', allQuestions);
+                setQuestions(allQuestions);
+                setLoading(false);
                 return;
             }
             
-            // Get all topic IDs
-            const topicIds = topicsData.map(topic => topic.id);
-            console.log('Topic IDs:', topicIds);
-            
-            // Fetch lessons with practice questions for these topics
-            const { data: lessonsData, error: lessonsError } = await supabase
-                .from('lessons')
-                .select('id, title, topic_id, practice_question')
-                .in('topic_id', topicIds)
-                .not('practice_question', 'is', null);
+            // If we're using examId, use the existing implementation
+            if (examId) {
+                // Fetch topics where the exam_list jsonb array contains the examId
+                console.log('Searching for examId:', examId);
                 
-            if (lessonsError) {
-                throw lessonsError;
-            }
-            
-            console.log('Lessons data:', lessonsData);
-            
-            // Process practice questions from each lesson
-            let allQuestions = [];
-            
-            lessonsData.forEach(lesson => {
-                // Find the parent topic for this lesson
-                const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
-                const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
+                const { data: topicsData, error: topicsError } = await supabase
+                    .from('topics')
+                    .select('id, title, exam_list')
+                    .filter('exam_list', 'cs', JSON.stringify([{id: examId}]))
                 
-                // Check if practice_question contains questions array
-                if (lesson.practice_question && lesson.practice_question.questions) {
-                    // Map each question to the expected format
-                    const lessonQuestions = lesson.practice_question.questions.map(q => ({
-                        id: q.id || `${lesson.id}-${Math.random().toString(36).substr(2, 9)}`,
-                        lessonTitle: `${lesson.title} (${topicTitle})`,
-                        question: q.question,
-                        answer: q.answer
-                    }));
-                    
-                    allQuestions = [...allQuestions, ...lessonQuestions];
+                if (topicsError) {
+                    throw topicsError;
                 }
-            });
-            
-            console.log('Processed questions:', allQuestions);
-            setQuestions(allQuestions);
+                
+                console.log('topics data:', topicsData);
+                
+                if (!topicsData || topicsData.length === 0) {
+                    setQuestions([]);
+                    return;
+                }
+                
+                // Get all topic IDs
+                const topicIds = topicsData.map(topic => topic.id);
+                console.log('Topic IDs:', topicIds);
+                
+                // Fetch lessons with practice questions for these topics
+                const { data: lessonsData, error: lessonsError } = await supabase
+                    .from('lessons')
+                    .select('id, title, topic_id, practice_question')
+                    .in('topic_id', topicIds)
+                    .not('practice_question', 'is', null);
+                    
+                if (lessonsError) {
+                    throw lessonsError;
+                }
+                
+                console.log('Lessons data:', lessonsData);
+                
+                // Process practice questions from each lesson
+                let allQuestions = [];
+                
+                lessonsData.forEach(lesson => {
+                    // Find the parent topic for this lesson
+                    const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
+                    const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
+                    
+                    // Check if practice_question contains questions array
+                    if (lesson.practice_question && lesson.practice_question.questions) {
+                        // Map each question to the expected format
+                        const lessonQuestions = lesson.practice_question.questions.map(q => ({
+                            id: q.id || `${lesson.id}-${Math.random().toString(36).substr(2, 9)}`,
+                            lessonTitle: `${lesson.title} (${topicTitle})`,
+                            question: q.question,
+                            answer: q.answer
+                        }));
+                        
+                        allQuestions = [...allQuestions, ...lessonQuestions];
+                    }
+                });
+                
+                console.log('Processed questions:', allQuestions);
+                setQuestions(allQuestions);
+            }
         } catch (error) {
             console.error('Error fetching questions:', error);
             setError('Failed to load questions. Please try again later.');
@@ -108,11 +159,16 @@ export default function PracticeQuestionsList({ examId, alwaysExpanded = false, 
         // Store questions data in localStorage to retrieve on the flashcards page
         try {
             localStorage.setItem('practice_questions', JSON.stringify(questions));
-            router.push(`/flashcards?mode=${mode}&exam_id=${examId}&source=practice`);
+            // Update to include topicId in the URL if it's available
+            const queryParams = topicId 
+                ? `mode=${mode}&topic_id=${topicId}&source=practice`
+                : `mode=${mode}&exam_id=${examId}&source=practice`;
+            router.push(`/flashcards?${queryParams}`);
         } catch (err) {
             console.error("Error storing practice questions:", err);
             // Fallback: Pass limited data through URL parameters
-            router.push(`/flashcards?mode=${mode}&exam_id=${examId}`);
+            const idParam = topicId ? `topic_id=${topicId}` : `exam_id=${examId}`;
+            router.push(`/flashcards?mode=${mode}&${idParam}`);
         }
     };
 

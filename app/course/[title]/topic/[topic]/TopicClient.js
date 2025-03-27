@@ -573,7 +573,6 @@ export default function TopicClient({ initialData }) {
             <div className="mb-6">
                 <StudyMaterialsSection 
                     topicId={initialData.topic.id} 
-                    examId={firstExamId}
                     flashcardCount={flashcardCount} 
                 />
             </div>

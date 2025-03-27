@@ -41,6 +41,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
             <div className="hidden">
                 <FlashcardList 
                     examId={examId}
+                    topicId={topicId}
                     alwaysExpanded={true}
                     onCountsUpdate={updateFlashcardCounts}
                     key={`hidden-flashcards-initial`}
@@ -104,6 +105,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                             <div className="flashcards-container">
                                 <FlashcardList 
                                     examId={examId}
+                                    topicId={topicId}
                                     alwaysExpanded={true}
                                     onCountsUpdate={updateFlashcardCounts}
                                     key={`flashcards-${forceRefresh}`}
@@ -113,6 +115,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                             <div className="questions-container">
                                 <PracticeQuestionsList 
                                     examId={examId}
+                                    topicId={topicId}
                                     alwaysExpanded={true}
                                     onCountUpdate={updateQuestionsCount}
                                 />
