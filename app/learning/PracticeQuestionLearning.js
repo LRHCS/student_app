@@ -26,8 +26,18 @@ const fetchQuestions = async () => {
     if (lessons) {
       const now = new Date();
       const allQuestions = lessons.reduce((acc, lesson) => {
-        if (lesson.practice_question?.questions) {
-          return [...acc, ...lesson.practice_question.questions.map(q => ({
+        if (lesson.practice_question) {
+          // Handle both old and new data structures
+          let questions = [];
+          if (Array.isArray(lesson.practice_question)) {
+            // Old structure: practice_question is directly an array
+            questions = lesson.practice_question;
+          } else if (lesson.practice_question.questions) {
+            // New structure: practice_question is an object with questions array
+            questions = lesson.practice_question.questions;
+          }
+          
+          return [...acc, ...questions.map(q => ({
             ...q,
             lessonTitle: lesson.title,
             nextReview: q.nextReview ? new Date(q.nextReview) : now

@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh, MdKeyboardArrowUp, MdKeyboardArrowDown, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
 export default function FlashcardLearning({ 
   examId = null, 
   topicId = null, 
@@ -763,6 +764,7 @@ export default function FlashcardLearning({
   const currentCard = getCurrentCard();
 
   return (
+    <div>
     <div className="w-full max-w-6xl mx-auto p-4 flex flex-col items-center min-h-screen">
       <div className="w-full flex justify-between items-center mb-6">
         <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
@@ -841,8 +843,164 @@ export default function FlashcardLearning({
             transform-style-3d transition-transform duration-700 ${cardFlipped ? 'rotate-y-180' : ''}
           `}>
             {/* Front face */}
-            <div className={`absolute w-full h-full backface-hidden bg-white border border-gray-200 rounded-xl p-6 
+            <div className={`absolute w-full h-full  bg-white border border-gray-200 rounded-xl p-6 
                 flex flex-col items-center justify-center
                 ${showAnswer && mode !== "flashcards" ? 'hidden' : ''}
                 ${cardFlipped ? 'hidden' : ''}
             `
+            }>
+              {/* Front face content */}
+              <div className="text-center">
+                <h2 className="text-2xl font-semibold mb-4">{currentCard.question}</h2>
+                
+                {mode === "test" && (
+                  <div className="mt-4 w-full">
+                    <input
+                      type="text"
+                      className={`w-full p-3 border ${
+                        isCorrect === "correct" ? "border-green-500" :
+                        isCorrect === "close" ? "border-yellow-500" :
+                        isCorrect === "incorrect" ? "border-red-500" :
+                        "border-gray-300"
+                      } rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                      placeholder="Type your answer..."
+                      value={userAnswer}
+                      onChange={(e) => setUserAnswer(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && checkAnswer()}
+                      disabled={showAnswer}
+                    />
+                    
+                    {!showAnswer && (
+                      <button 
+                        onClick={checkAnswer}
+                        className="mt-3 w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                      >
+                        Check Answer
+                      </button>
+                    )}
+                    
+                    {isCorrect !== null && (
+                      <div className={`mt-3 p-3 rounded-md ${
+                        isCorrect === "correct" ? "bg-green-100 text-green-800" :
+                        isCorrect === "close" ? "bg-yellow-100 text-yellow-800" :
+                        "bg-red-100 text-red-800"
+                      }`}>
+                        {isCorrect === "correct" 
+                          ? "Correct! Well done." 
+                          : isCorrect === "close" 
+                            ? "Close! Your answer was partially correct." 
+                            : "Incorrect. Review the correct answer."}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Back face */}
+            <div className={`absolute w-full h-full  bg-white border border-gray-200 rounded-xl p-6 
+                flex flex-col items-center justify-center 
+                ${!showAnswer && mode !== "flashcards" ? 'hidden' : ''}
+                ${!cardFlipped && mode === "flashcards" ? 'hidden' : ''}
+            `}>
+              {/* Back face content */}
+              <div className="text-center">
+                <h2 className="text-xl text-gray-500 mb-4">Answer</h2>
+                <p className="text-2xl font-semibold mb-6">{currentCard?.answer || "No answer provided"}</p>
+                
+                {currentCard?.explanation && (
+                  <div className="mt-4 p-3 bg-blue-50 text-blue-800 rounded-md">
+                    <h3 className="font-medium mb-1">Explanation:</h3>
+                    <p>{currentCard.explanation}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          
+          {/* Flip instruction - only visible in flashcards mode */}
+          {mode === "flashcards" && (
+            <div className="absolute bottom-3 left-0 right-0 text-center text-sm text-gray-400">
+              Click to flip card
+            </div>
+          )}
+        </div>
+      </div>
+      
+      {/* Rating buttons for learning mode or Next button for test mode */}
+      {(showAnswer || mode === "flashcards") && (
+        <div className="w-full mt-6 mb-4">
+          {mode === "learning" && showAnswer && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <button 
+                onClick={() => handleAnswer("Again")}
+                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors"
+              >
+                Again <span className="text-xs">(&lt;1 min)</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Hard")}
+                className="px-4 py-2 bg-orange-500 text-white rounded-md hover:bg-orange-600 transition-colors"
+              >
+                Hard <span className="text-xs">(~1 day)</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Good")}
+                className="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors"
+              >
+                Good <span className="text-xs">({currentCard.interval ? `~${currentCard.interval + 1} days` : '~3 days'})</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Easy")}
+                className="px-4 py-2 bg-emerald-400 text-white rounded-md hover:bg-emerald-500 transition-colors"
+              >
+                Easy <span className="text-xs">({currentCard.interval ? `~${currentCard.interval * 2} days` : '~7 days'})</span>
+              </button>
+            </div>
+          )}
+          
+          {mode === "test" && showAnswer && (
+            <div className="flex justify-center">
+              <button 
+                onClick={nextCard}
+                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              >
+                {currentIndex < cards.length - 1 ? "Next Question" : "Show Results"}
+              </button>
+            </div>
+          )}
+          
+          {mode === "flashcards" && (
+            <div className="flex justify-center">
+              <button 
+                onClick={nextCard}
+                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors mt-4"
+              >
+                Next Card
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      
+      {/* Stats indicator for learning mode */}
+      {mode === "learning" && (
+        <div className="w-full flex justify-between items-center px-4 py-3 bg-gray-50 rounded-lg mt-2">
+          <div className="flex items-center text-sm text-gray-500">
+            <MdOutlineTimer className="mr-1" />
+            <span>{stats.dueToday} due today</span>
+          </div>
+          
+          <div className="flex items-center text-sm text-gray-500">
+            <MdOutlineBarChart className="mr-1" />
+            <span>
+              {stats.newCards} new, {stats.learningCards} learning, {stats.reviewCards} review
+              {stats.lapsedCards > 0 && `, ${stats.lapsedCards} lapsed`}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+    </div>
+  );
+}

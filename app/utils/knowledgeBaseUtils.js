@@ -72,8 +72,13 @@ export const fetchKnowledgeData = async (query, courseId = null, limit = 10) => 
             ? JSON.parse(lesson.practice_question) 
             : lesson.practice_question;
           
+          // Handle both old and new data structures
           if (Array.isArray(questions)) {
+            // Old structure: practice_question is directly an array
             practiceQuestions = questions;
+          } else if (questions.questions) {
+            // New structure: practice_question is an object with questions array
+            practiceQuestions = questions.questions;
           }
         } catch (e) {
           console.error('Error parsing practice questions:', e);

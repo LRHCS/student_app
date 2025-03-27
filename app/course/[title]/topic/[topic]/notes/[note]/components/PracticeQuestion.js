@@ -143,14 +143,21 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       console.error("Error fetching practice questions:", error);
     }
     
-    if (data?.practice_question?.questions) {
-      setQuestions(data.practice_question.questions);
-      // Initialize cardResults array
-      setCardResults(new Array(data.practice_question.questions.length).fill(null));
-    } else {
-      setQuestions([]);
-      setCardResults([]);
+    // Handle both old and new data structures
+    let questions = [];
+    if (data?.practice_question) {
+      if (Array.isArray(data.practice_question)) {
+        // Old structure: practice_question is directly an array
+        questions = data.practice_question;
+      } else if (data.practice_question.questions) {
+        // New structure: practice_question is an object with questions array
+        questions = data.practice_question.questions;
+      }
     }
+    
+    setQuestions(questions);
+    // Initialize cardResults array
+    setCardResults(new Array(questions.length).fill(null));
     setIsLoading(false);
   };
 
@@ -217,7 +224,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
         // Generate current timestamp
         const now = new Date().toISOString();
         
-        // Save to database
+        // Save to database with correct structure
         const { error } = await supabase
           .from("lessons")
           .update({
