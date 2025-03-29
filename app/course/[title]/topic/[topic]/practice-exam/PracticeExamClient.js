@@ -470,13 +470,20 @@ export default function PracticeExamClient({ initialData }) {
       examData.multipleChoice?.forEach((q, index) => {
         if (selectedQuestionsToSave.multipleChoice[index]) {
           newQuestions.push({
-            id: `exam-mc-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            id: crypto.randomUUID(),
             question: q.question,
             answer: q.correctAnswer,
             type: "multipleChoice",
             options: q.options,
             explanation: q.explanation,
-            state: "new"
+            state: "new",
+            easeFactor: 2.5,
+            interval: 0,
+            repetitions: 0,
+            lapses: 0,
+            nextReview: null,
+            lastReviewed: null,
+            history: []
           });
         }
       });
@@ -485,11 +492,18 @@ export default function PracticeExamClient({ initialData }) {
       examData.shortAnswer?.forEach((q, index) => {
         if (selectedQuestionsToSave.shortAnswer[index]) {
           newQuestions.push({
-            id: `exam-sa-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            id: crypto.randomUUID(),
             question: q.question,
             answer: q.modelAnswer,
             type: "shortAnswer",
-            state: "new"
+            state: "new",
+            easeFactor: 2.5,
+            interval: 0,
+            repetitions: 0,
+            lapses: 0,
+            nextReview: null,
+            lastReviewed: null,
+            history: []
           });
         }
       });
@@ -498,11 +512,18 @@ export default function PracticeExamClient({ initialData }) {
       examData.essay?.forEach((q, index) => {
         if (selectedQuestionsToSave.essay[index]) {
           newQuestions.push({
-            id: `exam-essay-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            id: crypto.randomUUID(),
             question: q.question,
             answer: q.keyPoints.join("\n"),
             type: "essay",
-            state: "new"
+            state: "new",
+            easeFactor: 2.5,
+            interval: 0,
+            repetitions: 0,
+            lapses: 0,
+            nextReview: null,
+            lastReviewed: null,
+            history: []
           });
         }
       });
@@ -511,12 +532,19 @@ export default function PracticeExamClient({ initialData }) {
       examData.specialized?.forEach((q, index) => {
         if (selectedQuestionsToSave.specialized[index]) {
           newQuestions.push({
-            id: `exam-spec-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            id: crypto.randomUUID(),
             question: q.question,
             answer: q.solution || "No model solution provided",
             type: "specialized",
             specializedType: q.type,
-            state: "new"
+            state: "new",
+            easeFactor: 2.5,
+            interval: 0,
+            repetitions: 0,
+            lapses: 0,
+            nextReview: null,
+            lastReviewed: null,
+            history: []
           });
         }
       });
@@ -665,7 +693,7 @@ export default function PracticeExamClient({ initialData }) {
     };
     
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4  max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
           <a onClick={() => router.back()} className="hover:underline flex gap-2 items-center cursor-pointer">
             <FaArrowLeft className="mr-2" />
@@ -845,7 +873,7 @@ export default function PracticeExamClient({ initialData }) {
 
   if (!examData) {
     return (
-      <div className="container mx-auto px-4 py-8 flex justify-center items-center h-64">
+      <div className="container mx-auto px-4   flex justify-center items-center h-64">
         <FaSpinner className="animate-spin text-blue-600 text-4xl" />
       </div>
     );
@@ -857,7 +885,7 @@ export default function PracticeExamClient({ initialData }) {
     const selectedQuestionCount = countSelectedQuestions();
     
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4   max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
           <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
             Dashboard
@@ -1362,7 +1390,7 @@ export default function PracticeExamClient({ initialData }) {
   if (currentStep === "multipleChoice") {
     const question = examData.multipleChoice[currentQuestionIndex];
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4   max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
           <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
             Dashboard
@@ -1464,7 +1492,7 @@ export default function PracticeExamClient({ initialData }) {
   if (currentStep === "shortAnswer") {
     const question = examData.shortAnswer[currentQuestionIndex];
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4   max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
           <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
             Dashboard
@@ -1544,7 +1572,7 @@ export default function PracticeExamClient({ initialData }) {
   if (currentStep === "essay") {
     const question = examData.essay[currentQuestionIndex];
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4   max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
           <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
             Dashboard
@@ -1649,7 +1677,7 @@ export default function PracticeExamClient({ initialData }) {
     };
     
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
+      <div className="container mx-auto px-4   max-w-5xl">
         <div className="flex items-center mb-6 text-sm text-gray-600">
             <a onClick={() => router.back()} className="hover:underline flex gap-2 items-center cursor-pointer">
                 <FaArrowLeft className="mr-2" />

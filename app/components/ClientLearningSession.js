@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
-import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion, FaEdit, FaBrain, FaPlus } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion, FaEdit, FaBrain, FaPlus, FaCheckSquare, FaCheck } from "react-icons/fa";
 import { IoMdFlashlight } from "react-icons/io";
 import { MdMergeType, MdRefresh, MdTimer, MdCheck, MdClose, MdArrowBack, MdHelp, MdPlayArrow, MdInfo, MdFullscreen, MdFullscreenExit, MdGames } from "react-icons/md";
 import { useRouter } from "next/navigation";
@@ -315,7 +315,7 @@ const ClientLearningSession = ({ initialData }) => {
     };
 
     // Toggle practice lesson selection
-    const togglePracticeLessonSelection = (lessonId) => {
+    const handlePracticeLessonToggle = (lessonId) => {
         setSelectedPracticeLessons(prev => {
             if (prev.includes(lessonId)) {
                 return prev.filter(id => id !== lessonId);
@@ -325,15 +325,23 @@ const ClientLearningSession = ({ initialData }) => {
         });
     };
 
+    const handleSelectAllPracticeLessons = () => {
+        if (selectedPracticeLessons.length === practiceQuestionLessons.length) {
+            setSelectedPracticeLessons([]);
+        } else {
+            setSelectedPracticeLessons(practiceQuestionLessons.map(lesson => lesson.id));
+        }
+    };
+
     // Handle selecting an exam for practice
     const handleSelectExam = (examId) => {
         setSelectedExam(examId === selectedExam ? null : examId);
     };
 
     // Generate URL for merged flashcards
-    const getMergedFlashcardsUrl = (mode = "normal") => {
+    const getMergedFlashcardsUrl = (mode = "flashcards") => {
         if (selectedLessons.length === 0) return "/flashcards";
-        return `/flashcards?exams=${selectedLessons.join(",")}&mode=${mode}`;
+        return `/flashcards?source=practice&mode=${mode}`;
     };
 
     // Generate URL for matching game
@@ -343,9 +351,33 @@ const ClientLearningSession = ({ initialData }) => {
     };
 
     // Generate URL for merged practice questions
-    const getMergedPracticeQuestionsUrl = (mode = "normal") => {
-        if (selectedPracticeLessons.length === 0) return "/flashcards";
-        return `/flashcards?lessons=${selectedPracticeLessons.join(",")}&mode=${mode}`;
+    const getMergedPracticeQuestionsUrl = (mode = "flashcards") => {
+        if (selectedPracticeLessons.length === 0) return "#";
+
+        const selectedQuestions = practiceQuestionLessons
+            .filter(lesson => selectedPracticeLessons.includes(lesson.id))
+            .flatMap(lesson => lesson.practice_question?.questions || [])
+            .map(q => ({
+                id: q.id,
+                question: q.question,
+                answer: q.answer,
+                sourceId: q.sourceId || null,
+                state: q.state || "new",
+                lapses: q.lapses || 0,
+                interval: q.interval || 0,
+                easeFactor: q.easeFactor || 2.5,
+                repetitions: q.repetitions || 0,
+                lastReviewed: q.lastReviewed || null
+            }));
+
+        // Create URL parameters
+        const params = new URLSearchParams({
+            source: 'practice',
+            mode: mode,
+            lesson_ids: selectedPracticeLessons.join(',')
+        });
+
+        return `/flashcards?${params.toString()}`;
     };
 
     // Generate URL for practice exam
@@ -964,7 +996,7 @@ const ClientLearningSession = ({ initialData }) => {
                 >
                     <div className="flex items-center gap-1 sm:gap-2">
                         <FaBook className="text-xs sm:text-base" />
-                        <span className="whitespace-nowrap">Assignments</span>
+                        <span className="whitespace-nowrap">Assignments & Exams</span>
                     </div>
                 </button>
 
@@ -1115,7 +1147,7 @@ const ClientLearningSession = ({ initialData }) => {
                         {/* Flashcard Modes - Made responsive for mobile */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
                             <Link 
-                                href={getMergedFlashcardsUrl("normal")}
+                                href={getMergedFlashcardsUrl("flashcards")}
                                 className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
@@ -1279,141 +1311,61 @@ const ClientLearningSession = ({ initialData }) => {
                     <div>
                         <h2 className="text-xl font-semibold mb-4">Practice Questions</h2>
                         
-                        {/* Practice Question Modes - Made responsive for mobile */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
-                            <Link 
-                                href={getMergedPracticeQuestionsUrl("normal")}
-                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
-                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
-                                }`}
-                                onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
-                                }}
-                            >
-                                <FaClipboardCheck className="text-2xl sm:text-3xl mb-2 text-blue-500" />
-                                <h3 className="font-medium text-sm sm:text-base">Normal Mode</h3>
-                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
-                                    Review questions as flashcards at your own pace
-                                </p>
-                            </Link>
-                            
-                            <Link 
-                                href={getMergedPracticeQuestionsUrl("learning")}
-                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
-                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
-                                }`}
-                                onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
-                                }}
-                            >
-                                <FaGraduationCap className="text-2xl sm:text-3xl mb-2 text-green-500" />
-                                <h3 className="font-medium text-sm sm:text-base">Learning Mode</h3>
-                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
-                                    Space-repetition flashcards for effective learning
-                                </p>
-                            </Link>
-                            
-                            <Link 
-                                href={getMergedPracticeQuestionsUrl("test")}
-                                className={`flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
-                                    selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
-                                }`}
-                                onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
-                                }}
-                            >
-                                <FaQuestion className="text-2xl sm:text-3xl mb-2 text-purple-500" />
-                                <h3 className="font-medium text-sm sm:text-base">Test Mode</h3>
-                                <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
-                                    Test your knowledge with timed flashcards
-                                </p>
-                            </Link>
-                        </div>
-
-                        {/* Merge Practice Questions Section */}
-                        <div className="bg-white p-3 sm:p-4 rounded-lg shadow-md border mb-6">
-                            <div className="flex items-center mb-4">
-                                <MdMergeType className="text-xl sm:text-2xl mr-2 text-blue-500" />
-                                <h3 className="text-base sm:text-lg font-medium">Merge & Practice</h3>
-                            </div>
-                            <p className="text-xs sm:text-sm text-gray-600 mb-4">
-                                Select multiple lessons to merge their practice questions and review them as flashcards.
-                            </p>
-                            
-                            <div className="overflow-y-auto">
-                                {practiceQuestionsLoading ? (
-                                    <div className="flex justify-center py-8">
-                                        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
-                                    </div>
-                                ) : Object.keys(groupedPracticeQuestions).length > 0 ? (
-                                    <div className="space-y-4">
-                                        {Object.entries(groupedPracticeQuestions).map(([courseName, examGroups]) => (
-                                            <div key={courseName} className="border rounded-md overflow-hidden">
-                                                {/* Course Header - Clickable to expand/collapse */}
-                                                <div 
-                                                    className="bg-gray-100 p-3 flex items-center justify-between cursor-pointer hover:bg-gray-200"
-                                                    onClick={() => togglePracticeCourseExpansion(courseName)}
-                                                >
-                                                    <div className="font-medium flex items-center">
-                                                        {expandedPracticeCourses[courseName] ? 
-                                                            <FaChevronDown className="mr-2 text-blue-500" /> : 
-                                                            <FaChevronRight className="mr-2 text-blue-500" />
-                                                        }
-                                                        {courseName}
-                                                    </div>
-                                                    <div className="text-sm text-gray-500">
-                                                        {Object.values(examGroups).flat().length} lessons
-                                                    </div>
+                        {/* Practice Questions List */}
+                        {practiceQuestionLessons.length > 0 ? (
+                            <>
+                                <div className="flex justify-between items-center mb-4">
+                                    <button
+                                        onClick={handleSelectAllPracticeLessons}
+                                        className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                                    >
+                                        <FaCheckSquare className="text-lg" />
+                                        {selectedPracticeLessons.length === practiceQuestionLessons.length 
+                                            ? "Deselect All" 
+                                            : "Select All"}
+                                    </button>
+                                    <span className="text-sm text-gray-500">
+                                        {selectedPracticeLessons.length} of {practiceQuestionLessons.length} selected
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 gap-2">
+                                    {practiceQuestionLessons.map(lesson => (
+                                        <div
+                                            key={lesson.id}
+                                            className={`p-4 rounded-lg cursor-pointer transition-all duration-200 ${
+                                                selectedPracticeLessons.includes(lesson.id)
+                                                    ? "bg-blue-50 border-blue-200 shadow-sm"
+                                                    : "bg-white hover:bg-gray-50"
+                                            }`}
+                                            onClick={() => handlePracticeLessonToggle(lesson.id)}
+                                        >
+                                            <div className="flex items-center">
+                                                <div className={`w-5 h-5 rounded border mr-3 flex items-center justify-center transition-colors ${
+                                                    selectedPracticeLessons.includes(lesson.id)
+                                                        ? "bg-blue-500 border-blue-500"
+                                                        : "border-gray-300"
+                                                }`}>
+                                                    {selectedPracticeLessons.includes(lesson.id) && (
+                                                        <FaCheck className="text-white text-sm" />
+                                                    )}
                                                 </div>
-                                                
-                                                {/* Course Content - Exams and their lessons */}
-                                                {expandedPracticeCourses[courseName] && (
-                                                    <div className="divide-y">
-                                                        {Object.entries(examGroups).map(([examName, lessons]) => (
-                                                            <div key={`${courseName}-${examName}`} className="px-3 py-2 bg-gray-50">
-                                                                <div className="font-medium text-sm text-gray-700 mb-1">{examName}</div>
-                                                                <div className="divide-y">
-                                                                    {lessons.map(lesson => (
-                                                                        <div 
-                                                                            key={lesson.id}
-                                                                            className={`p-3 border-b flex items-center justify-between cursor-pointer transition ${
-                                                                                selectedPracticeLessons.includes(lesson.id) 
-                                                                                    ? "bg-blue-50" 
-                                                                                    : "bg-white hover:bg-gray-50"
-                                                                            }`}
-                                                                            onClick={() => togglePracticeLessonSelection(lesson.id)}
-                                                                        >
-                                                                            <div className="flex items-center">
-                                                                                {selectedPracticeLessons.includes(lesson.id) && (
-                                                                                    <FaPlayCircle className="mr-2 text-blue-500" />
-                                                                                )}
-                                                                                {lesson.title}
-                                                                            </div>
-                                                                            <div className="text-sm text-gray-500">
-                                                                                {lesson.questionCount || 0} questions
-                                                                            </div>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
+                                                <div className="flex-grow">
+                                                    <h3 className="font-medium text-gray-900">{lesson.title}</h3>
+                                                    <p className="text-sm text-gray-500">
+                                                        {lesson.practice_question?.questions?.length || 0} questions
+                                                    </p>
+                                                </div>
                                             </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="text-center py-8 bg-gray-50 rounded-lg border border-gray-200">
-                                        <FaQuestion className="mx-auto text-gray-400 text-3xl mb-2" />
-                                        <p className="text-gray-600 font-medium">No practice questions available</p>
-                                        <p className="text-sm text-gray-500 mt-1 px-4">
-                                            Practice questions will appear here when you complete lessons with practice questions.
-                                            You can select multiple lessons to merge their questions for flashcard review.
-                                        </p>
-                                    </div>
-                                )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="text-center py-8 bg-gray-50 rounded-lg">
+                                <FaQuestionCircle className="mx-auto text-4xl text-gray-400 mb-3" />
+                                <p className="text-gray-600">No practice questions available</p>
                             </div>
-                        </div>
+                        )}
                     </div>
                 )}
 

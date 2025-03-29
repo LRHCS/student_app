@@ -191,9 +191,6 @@ button {
 
 
 
-.rotate-y-180 {
-  transform: rotateY(180deg);
-}
 
 /* Add these styles at the end of your globals.css file */
 

@@ -382,7 +382,7 @@ export default function ExamClient({ initialData }) {
     const [flashcardCount, setFlashcardCount] = useState(initialData.exam.flashcards?.questions?.length || 0);
     const [error, setError] = useState("");
     const [showTopicDialog, setShowTopicDialog] = useState(false);
-
+    const [examStatus, setExamStatus] = useState(initialData.exam.status || 0);
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
         const getCurrentUser = async () => {
@@ -391,6 +391,15 @@ export default function ExamClient({ initialData }) {
                 setCurrentUser(session.user);
             }
         };
+        const getExamStatus = async () => {
+            const { data: examData, error: examError } = await supabase
+                .from('exams')
+                .select('status')
+                .eq('id', initialData.exam.id)
+                .single();
+            if (examError) throw examError;
+            setExamStatus(examData.status);
+        }
         
         const fetchTopicData = async () => {
             try {
@@ -757,7 +766,7 @@ export default function ExamClient({ initialData }) {
                         <div className="flex items-center gap-4">
                             <h1 className="text-2xl font-bold">{exam.title}</h1>
                             <select
-                                value={exam.status || 0}
+                                value={examStatus}
                                 onChange={async (e) => {
                                     const newStatus = parseInt(e.target.value);
                                     try {
@@ -772,23 +781,20 @@ export default function ExamClient({ initialData }) {
                                             ...prev,
                                             status: newStatus
                                         }));
+                                        setExamStatus(newStatus);
                                     } catch (error) {
                                         console.error("Error updating exam status:", error);
                                     }
                                 }}
-                                className="px-3 py-1 text-sm border rounded-md bg-white"
-                                style={{
-                                    backgroundColor: exam.status === 0 ? "#f3f4f6" : 
-                                                  exam.status === 1 ? "#dbeafe" : 
-                                                  "#dcfce7",
-                                    color: exam.status === 0 ? "#1f2937" : 
-                                           exam.status === 1 ? "#1e40af" : 
-                                           "#166534"
-                                }}
+                                className={`px-3 py-1 text-sm border rounded-md ${
+                                    examStatus === 0 ? 'bg-gray-200 text-gray-800' : 
+                                    examStatus === 1 ? 'bg-blue-200 text-blue-800' : 
+                                    'bg-green-200 text-green-800'
+                                }`}
                             >
-                                <option value={0}>Not Started</option>
-                                <option value={1}>In Progress</option>
-                                <option value={2}>Completed</option>
+                                <option value="0" className="text-gray-800 bg-gray-200">Not Started</option>
+                                <option value="1" className="text-blue-800 bg-blue-200">In Progress</option>
+                                <option value="2" className="text-green-800 bg-green-200">Completed</option>
                             </select>
                         </div>
                         <button

@@ -730,7 +730,6 @@ const BlockRenderer = ({
                                         >
                                             <div 
                                                 className="relative cursor-pointer"
-                                                onClick={() => setIsEditing(true)}
                                                 style={{
                                                     maxWidth: '100%',
                                                     height: 'auto',
@@ -740,6 +739,7 @@ const BlockRenderer = ({
                                                     src={block.content}
                                                     alt="Block image"
                                                     className="max-w-full h-auto mx-auto"
+                                                    onClick={handleImageClick}
                                                     onError={() => {
                                                         handleContentChange('');
                                                         setIsEditing(true);

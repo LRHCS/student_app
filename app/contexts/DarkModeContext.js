@@ -36,7 +36,13 @@ export const DarkModeProvider = ({ children }) => {
           darkreader.enable({
             brightness: 100,
             contrast: 100,
-            sepia: 5,
+            sepia: 0,
+            immediate: true,
+            css: `
+              *:not(span):not(a):not(img):not(svg):not(path) {
+                transition: none !important;
+              }
+            `
           });
         } else {
           darkreader.disable();

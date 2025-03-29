@@ -33,7 +33,7 @@ export default async function ExamPage({ params }) {
         // Fetch exam details
         const { data: examData, error: examError } = await supabase
             .from("exams")
-            .select("id, title, date, shared_list")
+            .select("id, title, date, shared_list, status")
             .eq("id", id)
             .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}}`)
             .single();

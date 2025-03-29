@@ -4,8 +4,9 @@ import { useState, useEffect, useRef } from "react";
 import { calculateNextReview, prepareLearningSession, calculateCardStats } from "../utils/spacedRepetition";
 import { supabase } from "../utils/supabase/client";
 import toast from "react-hot-toast";
-import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineFlag, MdRefresh } from "react-icons/md";
+import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineFlag, MdRefresh, MdOutlineBarChart, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function PracticeQuestionLearning({ 
   lessonIds = [], 
@@ -40,27 +41,105 @@ export default function PracticeQuestionLearning({
   });
   const [showSessionStats, setShowSessionStats] = useState(false);
   const [answerCorrectness, setAnswerCorrectness] = useState(null);
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const cardRef = useRef(null);
+  const router = useRouter();
+  const [testResults, setTestResults] = useState({
+    correct: 0,
+    incorrect: 0,
+    close: 0,
+    total: 0
+  });
   const answerInputRef = useRef(null);
 
   useEffect(() => {
     if (initialQuestions.length > 0) {
-      // Use provided questions if available
       prepareQuestions(initialQuestions);
     } else if (lessonIds.length > 0 || topicId || examId) {
-      // Otherwise fetch questions based on provided IDs
       fetchQuestions();
     } else {
       setLoading(false);
       setQuestions([]);
     }
-    // Stringify arrays to prevent unnecessary re-renders due to reference changes
   }, [examId, topicId, JSON.stringify(lessonIds), JSON.stringify(initialQuestions)]);
+
+  // Add keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (showSessionStats) return;
+      
+      switch (e.key) {
+        case 'ArrowLeft':
+          if (currentIndex > 0) {
+            setCurrentIndex(currentIndex - 1);
+            setShowAnswer(false);
+            setUserAnswer('');
+            setAnswerCorrectness(null);
+            setCardFlipped(false);
+          }
+          break;
+        case 'ArrowRight':
+          // In test mode, only allow moving forward if answer is not shown yet or answer has been checked
+          if (mode === "test" && showAnswer === false && answerCorrectness === null) {
+            return; // Don't allow skipping questions without answering in test mode
+          }
+          // Use the nextQuestion function to ensure proper looping
+          nextQuestion();
+          break;
+        case 'ArrowUp':
+        case 'ArrowDown':
+          if (mode === "flashcards") {
+            setCardFlipped(!cardFlipped);
+            setShowAnswer(!showAnswer);
+          } else if (!showAnswer) {
+            setShowAnswer(true);
+          }
+          break;
+        case ' ':
+          if (mode === "flashcards") {
+            setCardFlipped(!cardFlipped);
+            setShowAnswer(!showAnswer);
+          } else if (!showAnswer) {
+            setShowAnswer(true);
+          }
+          break;
+        case 's':
+        case 'S':
+          // Add shuffle keyboard shortcut
+          shuffleQuestions();
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentIndex, questions.length, showAnswer, showSessionStats, cardFlipped, mode, answerCorrectness]);
 
   const fetchQuestions = async () => {
     setLoading(true);
     try {
       let allQuestions = [];
 
+      if (examId) {
+        // Get the exam's flashcards directly
+        const { data: exam, error: examError } = await supabase
+          .from('exams')
+          .select('flashcards, title')
+          .eq('id', examId)
+          .single();
+          
+        if (examError) throw examError;
+        
+        if (exam?.flashcards?.questions) {
+          allQuestions.push(...exam.flashcards.questions.map(q => ({
+            ...q,
+            source: "exam",
+            sourceId: examId,
+            examTitle: exam.title
+          })));
+        }
+      }
+      
       // Fetch questions from lessons
       if (lessonIds.length > 0) {
         const { data: lessons, error: lessonsError } = await supabase
@@ -104,41 +183,6 @@ export default function PracticeQuestionLearning({
           }
         });
       }
-      
-      // Fetch questions from an exam's lessons
-      else if (examId) {
-        // First, get topics that contain this exam
-        const { data: topics, error: topicsError } = await supabase
-          .from("topics")
-          .select("id")
-          .contains('exam_list', [{ id: examId }]);
-          
-        if (topicsError) throw topicsError;
-        
-        if (topics?.length > 0) {
-          const topicIds = topics.map(t => t.id);
-          
-          // Fetch lessons from these topics
-          const { data: lessons, error: lessonsError } = await supabase
-            .from("lessons")
-            .select("id, title, practice_question")
-            .in("topic_id", topicIds)
-            .not("practice_question", "is", null);
-            
-          if (lessonsError) throw lessonsError;
-          
-          lessons?.forEach(lesson => {
-            if (lesson.practice_question?.questions) {
-              allQuestions.push(...lesson.practice_question.questions.map(q => ({
-                ...q,
-                source: "lesson",
-                sourceId: lesson.id,
-                lessonTitle: lesson.title
-              })));
-            }
-          });
-        }
-      }
 
       prepareQuestions(allQuestions);
     } catch (err) {
@@ -149,12 +193,29 @@ export default function PracticeQuestionLearning({
   };
 
   const prepareQuestions = (allQuestions) => {
-    // In learning mode, use the order defined by prepareLearningSession
-    // In test mode, randomize the questions
     let processedQuestions;
     
     if (mode === "learning") {
-      processedQuestions = prepareLearningSession(allQuestions);
+      // In learning mode, get both due questions and new questions
+      const now = new Date();
+      processedQuestions = allQuestions.filter(question => {
+        // Include questions that are new or don't have a nextReview date
+        if (!question.nextReview || question.state === "new") return true;
+        // Include questions that are due
+        const reviewDate = new Date(question.nextReview);
+        return reviewDate <= now;
+      });
+      
+      // Sort questions: new questions first, then by due date
+      processedQuestions.sort((a, b) => {
+        // New questions come first
+        if (a.state === "new" && b.state !== "new") return -1;
+        if (b.state === "new" && a.state !== "new") return 1;
+        // Then sort by nextReview date
+        if (!a.nextReview) return -1;
+        if (!b.nextReview) return 1;
+        return new Date(a.nextReview) - new Date(b.nextReview);
+      });
       
       // Calculate and update statistics
       const questionStats = calculateCardStats(allQuestions);
@@ -170,12 +231,14 @@ export default function PracticeQuestionLearning({
         lapsedQuestions: questionStats.lapsedCards
       }));
     } else {
-      // For test mode, randomize the questions
       processedQuestions = [...allQuestions].sort(() => Math.random() - 0.5);
     }
     
     setQuestions(processedQuestions);
     setCurrentIndex(0);
+    setShowAnswer(false);
+    setUserAnswer('');
+    setAnswerCorrectness(null);
     setLoading(false);
   };
 
@@ -183,33 +246,7 @@ export default function PracticeQuestionLearning({
     return questions[currentIndex];
   };
 
-  const checkAnswer = () => {
-    const currentQuestion = getCurrentQuestion();
-    const correctAnswer = currentQuestion.answer;
-    
-    // Basic string normalization for comparison
-    const normalizedUserAnswer = userAnswer.trim().toLowerCase();
-    const normalizedCorrectAnswer = correctAnswer.trim().toLowerCase();
-    
-    // Check if answer is correct (exact match or contains key parts)
-    const isExactMatch = normalizedUserAnswer === normalizedCorrectAnswer;
-    const isPartialMatch = normalizedCorrectAnswer.includes(normalizedUserAnswer) || 
-                           normalizedUserAnswer.includes(normalizedCorrectAnswer);
-                           
-    // Set correctness state
-    if (isExactMatch) {
-      setAnswerCorrectness("correct");
-    } else if (isPartialMatch && normalizedUserAnswer.length > 10) { // Only count substantial partial matches
-      setAnswerCorrectness("partial");
-    } else {
-      setAnswerCorrectness("incorrect");
-    }
-    
-    setShowAnswer(true);
-  };
-
-  const handleRating = async (rating) => {
-    // Update session stats
+  const handleAnswer = async (rating) => {
     setSessionStats(prev => ({
       ...prev,
       [rating.toLowerCase()]: prev[rating.toLowerCase()] + 1,
@@ -217,41 +254,72 @@ export default function PracticeQuestionLearning({
     }));
 
     if (mode === "learning") {
-      // Get current question
       const currentQuestion = getCurrentQuestion();
-      
-      // Calculate next review with SM-2 algorithm
-      const updatedQuestion = calculateNextReview(currentQuestion, rating);
+      const now = new Date();
+      const updatedQuestion = {
+        ...calculateNextReview(currentQuestion, rating),
+        lastReviewed: now.toISOString()
+      };
       
       // Update the question in the local state
       const newQuestions = [...questions];
       newQuestions[currentIndex] = updatedQuestion;
       setQuestions(newQuestions);
       
-      // Save changes to the database
-      await saveQuestionProgress(updatedQuestion);
+      // Save progress to database
+      try {
+        const { data: lesson, error: lessonError } = await supabase
+          .from('lessons')
+          .select('practice_question')
+          .eq('id', currentQuestion.sourceId)
+          .single();
+          
+        if (lessonError) throw lessonError;
+        
+        if (lesson?.practice_question?.questions) {
+          const updatedQuestions = lesson.practice_question.questions.map(q => 
+            q.id === currentQuestion.id 
+              ? {
+                  ...q,
+                  easeFactor: updatedQuestion.easeFactor,
+                  interval: updatedQuestion.interval,
+                  repetitions: updatedQuestion.repetitions,
+                  lapses: updatedQuestion.lapses,
+                  state: updatedQuestion.state,
+                  lastReviewed: updatedQuestion.lastReviewed,
+                  rating: updatedQuestion.rating
+                }
+              : q
+          );
+          
+          const { error: updateError } = await supabase
+            .from('lessons')
+            .update({
+              practice_question: {
+                ...lesson.practice_question,
+                questions: updatedQuestions
+              }
+            })
+            .eq('id', currentQuestion.sourceId);
+            
+          if (updateError) throw updateError;
+        }
+      } catch (error) {
+        console.error("Error saving question progress:", error);
+        toast.error("Failed to save progress");
+      }
     }
     
-    // Move to next question or show completion
     if (currentIndex < questions.length - 1) {
       setCurrentIndex(currentIndex + 1);
-      setUserAnswer("");
       setShowAnswer(false);
+      setUserAnswer('');
       setAnswerCorrectness(null);
-      
-      // Focus the answer input when moving to the next question
-      setTimeout(() => {
-        if (answerInputRef.current) {
-          answerInputRef.current.focus();
-        }
-      }, 100);
     } else {
-      // Session complete
       setStats(prev => ({
         ...prev,
         questionsCompleted: prev.questionsCompleted + 1
       }));
-      
       setShowSessionStats(true);
       
       if (onComplete) {
@@ -260,73 +328,205 @@ export default function PracticeQuestionLearning({
     }
   };
 
-  const saveQuestionProgress = async (question) => {
-    try {
-      // Get current practice questions from the lesson
-      const { data: lessonData, error: lessonError } = await supabase
-        .from("lessons")
-        .select("practice_question")
-        .eq("id", question.sourceId)
-        .single();
+  const calculateNewEaseFactor = (currentEF, rating) => {
+    const ratingValues = {
+      'again': -0.3,
+      'hard': -0.15,
+      'good': 0,
+      'easy': 0.15
+    };
+    
+    let newEF = currentEF + ratingValues[rating];
+    return Math.max(1.3, newEF); // Minimum EF of 1.3
+  };
 
-      if (lessonError) throw lessonError;
+  const calculateNextInterval = (question, rating) => {
+    const baseIntervals = {
+      'again': 1,
+      'hard': question.interval ? Math.max(question.interval * 1.2, 1) : 1,
+      'good': question.interval ? Math.max(question.interval * 2.5, 1) : 4,
+      'easy': question.interval ? Math.max(question.interval * 3.5, 1) : 7
+    };
+    
+    return Math.round(baseIntervals[rating] * (question.easeFactor || 2.5));
+  };
 
-      // Update the specific question in the collection
-      const currentQuestions = lessonData?.practice_question?.questions || [];
-      const updatedQuestions = currentQuestions.map(q => 
-        q.id === question.id 
-          ? {
-              ...q,
-              easeFactor: question.easeFactor,
-              interval: question.interval,
-              repetitions: question.repetitions,
-              lapses: question.lapses,
-              state: question.state,
-              nextReview: question.nextReview,
-              lastReviewed: question.lastReviewed,
-              rating: question.rating
-            } 
-          : q
-      );
+  const calculateNextReviewDate = (question, rating) => {
+    const now = new Date();
+    const nextInterval = calculateNextInterval(question, rating);
+    now.setDate(now.getDate() + nextInterval);
+    return now.toISOString();
+  };
 
-      // Save updated questions back to database
-      const { error: updateError } = await supabase
-        .from("lessons")
-        .update({
-          practice_question: { questions: updatedQuestions },
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", question.sourceId);
+  const renderStats = () => {
+    if (mode !== "learning") return null;
+    
+    return (
+      <div className="mb-6 p-4 bg-white rounded-lg shadow-md">
+        <h3 className="text-lg font-semibold mb-3">Statistics</h3>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <p className="text-gray-600">Total Questions</p>
+            <p className="text-2xl font-bold">{stats.totalQuestions}</p>
+          </div>
+          <div>
+            <p className="text-gray-600">Due Today</p>
+            <p className="text-2xl font-bold text-blue-600">{stats.dueToday}</p>
+          </div>
+          <div>
+            <p className="text-gray-600">New Questions</p>
+            <p className="text-2xl font-bold text-green-600">{stats.newQuestions}</p>
+          </div>
+          <div>
+            <p className="text-gray-600">Learning</p>
+            <p className="text-2xl font-bold text-yellow-600">{stats.learningQuestions}</p>
+          </div>
+        </div>
+        
+        {questions.length > 0 && (
+          <div className="mt-4 pt-4 border-t">
+            <h4 className="font-medium mb-2">Current Session</h4>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <p className="text-gray-600">Answered</p>
+                <p className="text-xl font-bold">{sessionStats.totalReviewed}</p>
+              </div>
+              <div>
+                <p className="text-gray-600">Correct</p>
+                <p className="text-xl font-bold text-green-600">{sessionStats.correct}</p>
+              </div>
+              <div>
+                <p className="text-gray-600">Incorrect</p>
+                <p className="text-xl font-bold text-red-600">{sessionStats.incorrect}</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
-      if (updateError) throw updateError;
-    } catch (err) {
-      console.error("Error saving question progress:", err);
-      // Don't show error toast to avoid interrupting the user
+  const nextQuestion = () => {
+    if (currentIndex < questions.length - 1) {
+      setCurrentIndex(currentIndex + 1);
+      setShowAnswer(false);
+      setUserAnswer('');
+      setAnswerCorrectness(null);
+      setCardFlipped(false);
+    } else if (mode !== "test") {
+      // Loop back to first card for flashcards and learning mode
+      setCurrentIndex(0);
+      setShowAnswer(false);
+      setCardFlipped(false);
+      setUserAnswer('');
+      setAnswerCorrectness(null);
+    } else {
+      // For test mode, show the summary at the end
+      setShowSessionStats(true);
     }
   };
 
-  const resetSession = () => {
+  const prevQuestion = () => {
+    if (currentIndex > 0) {
+      setCurrentIndex(currentIndex - 1);
+      setShowAnswer(false);
+      setCardFlipped(false);
+    }
+  };
+
+  const flipCard = () => {
+    setCardFlipped(!cardFlipped);
+    setShowAnswer(!showAnswer);
+  };
+
+  const shuffleQuestions = () => {
+    const shuffled = [...questions].sort(() => Math.random() - 0.5);
+    setQuestions(shuffled);
+    setCurrentIndex(0);
+    setShowAnswer(false);
+    setUserAnswer('');
+    setAnswerCorrectness(null);
+    setCardFlipped(false);
+    
+    toast.success("Questions shuffled!", { 
+      icon: '🔀',
+      duration: 2000, 
+      position: 'bottom-center' 
+    });
+  };
+
+  // Add a dedicated restart test function
+  const restartTest = () => {
+    // Reset session stats and test results
     setShowSessionStats(false);
-    setSessionStats({
-      again: 0,
-      hard: 0,
-      good: 0,
-      easy: 0,
-      totalReviewed: 0
+    setTestResults({
+      correct: 0,
+      incorrect: 0,
+      close: 0,
+      total: 0
     });
     
-    // If in learning mode, prepare a new session based on due questions
-    if (mode === "learning") {
-      prepareQuestions(questions);
+    // Shuffle the questions for a new test
+    const shuffledQuestions = [...questions].sort(() => Math.random() - 0.5);
+    setQuestions(shuffledQuestions);
+    setCurrentIndex(0);
+    setShowAnswer(false);
+    setUserAnswer('');
+    setAnswerCorrectness(null);
+    setCardFlipped(false);
+  };
+
+  // Add the checkAnswer function
+  const checkAnswer = () => {
+    const currentQuestion = getCurrentQuestion();
+    const correctAnswer = currentQuestion?.answer?.toLowerCase().trim();
+    const userAnswerText = userAnswer.toLowerCase().trim();
+    
+    let result;
+    if (userAnswerText === correctAnswer) {
+      result = "correct";
     } else {
-      // In test mode, just shuffle the questions again
-      const shuffledQuestions = [...questions].sort(() => Math.random() - 0.5);
-      setQuestions(shuffledQuestions);
-      setCurrentIndex(0);
-      setUserAnswer("");
-      setShowAnswer(false);
-      setAnswerCorrectness(null);
+      // Check if the answer is "close" using string similarity
+      const similarity = calculateStringSimilarity(userAnswerText, correctAnswer);
+      result = similarity > 0.8 ? "close" : "incorrect";
     }
+    
+    // Update test results
+    setTestResults(prev => ({
+      ...prev,
+      total: prev.total + 1,
+      correct: prev.correct + (result === "correct" ? 1 : 0),
+      close: prev.close + (result === "close" ? 1 : 0),
+      incorrect: prev.incorrect + (result === "incorrect" ? 1 : 0)
+    }));
+    
+    setAnswerCorrectness(result);
+    setShowAnswer(true);
+  };
+
+  // Add helper function for string similarity
+  const calculateStringSimilarity = (str1, str2) => {
+    if (str1 === str2) return 1;
+    if (str1.length === 0 || str2.length === 0) return 0;
+    
+    const matrix = Array(str1.length + 1).fill().map(() => Array(str2.length + 1).fill(0));
+    
+    for (let i = 0; i <= str1.length; i++) matrix[i][0] = i;
+    for (let j = 0; j <= str2.length; j++) matrix[0][j] = j;
+    
+    for (let i = 1; i <= str1.length; i++) {
+      for (let j = 1; j <= str2.length; j++) {
+        const cost = str1[i - 1] === str2[j - 1] ? 0 : 1;
+        matrix[i][j] = Math.min(
+          matrix[i - 1][j] + 1,
+          matrix[i][j - 1] + 1,
+          matrix[i - 1][j - 1] + cost
+        );
+      }
+    }
+    
+    const maxLength = Math.max(str1.length, str2.length);
+    return (maxLength - matrix[str1.length][str2.length]) / maxLength;
   };
 
   if (loading) {
@@ -366,84 +566,87 @@ export default function PracticeQuestionLearning({
 
   if (showSessionStats) {
     return (
-      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+      <div className="w-full max-w-4xl mx-auto p-4 bg-white rounded-lg shadow-md overflow-y-hidden">
         <div className="flex justify-between items-center mb-6">
-          <Link href="/" className="flex items-center text-blue-600 hover:text-blue-800">
+          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
             <span>Back</span>
           </Link>
           <h2 className="text-xl font-semibold">Session Complete</h2>
         </div>
         
-        <div className="bg-blue-50 border border-blue-100 rounded-lg p-6 mb-6">
-          <h3 className="text-lg font-medium mb-4 text-blue-800">Session Summary</h3>
-          
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
-              <div className="text-2xl font-bold text-blue-600">{sessionStats.totalReviewed}</div>
-              <div className="text-sm text-gray-600">Questions Reviewed</div>
+        {/* Only show Session Summary for learning mode, not for test mode */}
+        {mode === "learning" && (
+          <div className="bg-blue-50 border border-blue-100 rounded-lg p-6 mb-6">
+            <h3 className="text-lg font-medium mb-4 text-blue-800">Session Summary</h3>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-blue-600">{sessionStats.totalReviewed}</div>
+                <div className="text-sm text-gray-600">Questions Reviewed</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-red-500">{sessionStats.again}</div>
+                <div className="text-sm text-gray-600">Again</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-orange-500">{sessionStats.hard}</div>
+                <div className="text-sm text-gray-600">Hard</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-green-500">{sessionStats.good + sessionStats.easy}</div>
+                <div className="text-sm text-gray-600">Good/Easy</div>
+              </div>
             </div>
             
-            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
-              <div className="text-2xl font-bold text-red-500">{sessionStats.again}</div>
-              <div className="text-sm text-gray-600">Again</div>
+            {/* Bar chart representation */}
+            <div className="h-6 w-full bg-gray-200 rounded-full overflow-hidden mb-2">
+              {sessionStats.totalReviewed > 0 && (
+                <>
+                  <div 
+                    className="h-full bg-red-500 float-left" 
+                    style={{ width: `${(sessionStats.again / sessionStats.totalReviewed) * 100}%` }}
+                  ></div>
+                  <div 
+                    className="h-full bg-orange-500 float-left" 
+                    style={{ width: `${(sessionStats.hard / sessionStats.totalReviewed) * 100}%` }}
+                  ></div>
+                  <div 
+                    className="h-full bg-green-500 float-left" 
+                    style={{ width: `${(sessionStats.good / sessionStats.totalReviewed) * 100}%` }}
+                  ></div>
+                  <div 
+                    className="h-full bg-emerald-400 float-left" 
+                    style={{ width: `${(sessionStats.easy / sessionStats.totalReviewed) * 100}%` }}
+                  ></div>
+                </>
+              )}
             </div>
             
-            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
-              <div className="text-2xl font-bold text-orange-500">{sessionStats.hard}</div>
-              <div className="text-sm text-gray-600">Hard</div>
-            </div>
-            
-            <div className="bg-white p-4 rounded-lg shadow-sm text-center">
-              <div className="text-2xl font-bold text-green-500">{sessionStats.good + sessionStats.easy}</div>
-              <div className="text-sm text-gray-600">Good/Easy</div>
-            </div>
-          </div>
-          
-          {/* Bar chart representation */}
-          <div className="h-6 w-full bg-gray-200 rounded-full overflow-hidden mb-2">
-            {sessionStats.totalReviewed > 0 && (
-              <>
-                <div 
-                  className="h-full bg-red-500 float-left" 
-                  style={{ width: `${(sessionStats.again / sessionStats.totalReviewed) * 100}%` }}
-                ></div>
-                <div 
-                  className="h-full bg-orange-500 float-left" 
-                  style={{ width: `${(sessionStats.hard / sessionStats.totalReviewed) * 100}%` }}
-                ></div>
-                <div 
-                  className="h-full bg-green-500 float-left" 
-                  style={{ width: `${(sessionStats.good / sessionStats.totalReviewed) * 100}%` }}
-                ></div>
-                <div 
-                  className="h-full bg-emerald-400 float-left" 
-                  style={{ width: `${(sessionStats.easy / sessionStats.totalReviewed) * 100}%` }}
-                ></div>
-              </>
-            )}
-          </div>
-          
-          {/* Legend */}
-          <div className="flex flex-wrap justify-center gap-4 text-xs text-gray-600">
-            <div className="flex items-center">
-              <div className="w-3 h-3 bg-red-500 rounded-full mr-1"></div>
-              <span>Again ({Math.round((sessionStats.again / sessionStats.totalReviewed) * 100) || 0}%)</span>
-            </div>
-            <div className="flex items-center">
-              <div className="w-3 h-3 bg-orange-500 rounded-full mr-1"></div>
-              <span>Hard ({Math.round((sessionStats.hard / sessionStats.totalReviewed) * 100) || 0}%)</span>
-            </div>
-            <div className="flex items-center">
-              <div className="w-3 h-3 bg-green-500 rounded-full mr-1"></div>
-              <span>Good ({Math.round((sessionStats.good / sessionStats.totalReviewed) * 100) || 0}%)</span>
-            </div>
-            <div className="flex items-center">
-              <div className="w-3 h-3 bg-emerald-400 rounded-full mr-1"></div>
-              <span>Easy ({Math.round((sessionStats.easy / sessionStats.totalReviewed) * 100) || 0}%)</span>
+            {/* Legend */}
+            <div className="flex flex-wrap justify-center gap-4 text-xs text-gray-600">
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-red-500 rounded-full mr-1"></div>
+                <span>Again ({Math.round((sessionStats.again / sessionStats.totalReviewed) * 100) || 0}%)</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-orange-500 rounded-full mr-1"></div>
+                <span>Hard ({Math.round((sessionStats.hard / sessionStats.totalReviewed) * 100) || 0}%)</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-green-500 rounded-full mr-1"></div>
+                <span>Good ({Math.round((sessionStats.good / sessionStats.totalReviewed) * 100) || 0}%)</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-emerald-400 rounded-full mr-1"></div>
+                <span>Easy ({Math.round((sessionStats.easy / sessionStats.totalReviewed) * 100) || 0}%)</span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
         
         {mode === "learning" && (
           <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 mb-6">
@@ -466,16 +669,121 @@ export default function PracticeQuestionLearning({
           </div>
         )}
         
-        <div className="flex flex-wrap gap-3 justify-center">
-          <Link href="/" className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
+        {mode === "test" && (
+          <div className="bg-blue-50 border border-blue-100 rounded-lg p-6 mb-6">
+            <h3 className="text-lg font-medium mb-4 text-blue-800">Test Results</h3>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-blue-600">{testResults.total}</div>
+                <div className="text-sm text-gray-600">Questions</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-green-500">{testResults.correct}</div>
+                <div className="text-sm text-gray-600">Correct</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-yellow-500">{testResults.close}</div>
+                <div className="text-sm text-gray-600">Close</div>
+              </div>
+              
+              <div className="bg-white p-4 rounded-lg shadow-sm text-center">
+                <div className="text-2xl font-bold text-red-500">{testResults.incorrect}</div>
+                <div className="text-sm text-gray-600">Incorrect</div>
+              </div>
+            </div>
+            
+            {/* Score percentage */}
+            <div className="mb-4">
+              <div className="flex justify-between mb-1">
+                <span className="text-sm font-medium text-gray-700">Score</span>
+                <span className="text-sm font-medium text-gray-700">
+                  {Math.round(((testResults.correct + (testResults.close * 0.5)) / testResults.total) * 100)}%
+                </span>
+              </div>
+              <div className="h-4 bg-gray-200 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-green-500"
+                  style={{ width: `${((testResults.correct + (testResults.close * 0.5)) / testResults.total) * 100}%` }}
+                ></div>
+              </div>
+              <div className="text-xs text-gray-500 mt-1">
+                (Full points for correct answers, half points for close answers)
+              </div>
+            </div>
+            
+            {/* Results bar */}
+            <div className="h-6 w-full bg-gray-200 rounded-full overflow-hidden mb-2">
+              {testResults.total > 0 && (
+                <>
+                  <div 
+                    className="h-full bg-green-500 float-left" 
+                    style={{ width: `${(testResults.correct / testResults.total) * 100}%` }}
+                  ></div>
+                  <div 
+                    className="h-full bg-yellow-500 float-left" 
+                    style={{ width: `${(testResults.close / testResults.total) * 100}%` }}
+                  ></div>
+                  <div 
+                    className="h-full bg-red-500 float-left" 
+                    style={{ width: `${(testResults.incorrect / testResults.total) * 100}%` }}
+                  ></div>
+                </>
+              )}
+            </div>
+            
+            {/* Legend */}
+            <div className="flex flex-wrap justify-center gap-4 text-xs text-gray-600">
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-green-500 rounded-full mr-1"></div>
+                <span>Correct ({Math.round((testResults.correct / testResults.total) * 100) || 0}%)</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-yellow-500 rounded-full mr-1"></div>
+                <span>Close ({Math.round((testResults.close / testResults.total) * 100) || 0}%)</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-red-500 rounded-full mr-1"></div>
+                <span>Incorrect ({Math.round((testResults.incorrect / testResults.total) * 100) || 0}%)</span>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        <div className="flex flex-wrap gap-3 justify-center mt-8">
+          <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
             Exit
           </Link>
+          
+          {mode === "test" ? (
+            <button 
+              onClick={restartTest}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center"
+            >
+              <MdRefresh className="mr-1" />
+              Restart Test
+            </button>
+          ) : (
+            <button 
+              onClick={resetSession}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center"
+            >
+              <MdRefresh className="mr-1" />
+              Start New Session
+            </button>
+          )}
+          
           <button 
-            onClick={resetSession}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center"
+            onClick={() => {
+              shuffleQuestions();
+              setShowSessionStats(false);
+            }}
+            className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors flex items-center"
           >
-            <MdRefresh className="mr-1" />
-            Start New Session
+            <MdOutlineShuffle className="mr-1" />
+            Shuffle & Continue
           </button>
         </div>
       </div>
@@ -485,9 +793,10 @@ export default function PracticeQuestionLearning({
   const currentQuestion = getCurrentQuestion();
 
   return (
-    <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
-      <div className="flex justify-between items-center mb-6">
-        <Link href="/" className="flex items-center text-blue-600 hover:text-blue-800">
+    <div>
+    <div className="w-full max-w-6xl mx-auto p-4 flex flex-col items-center min-h-screen">
+      <div className="w-full flex justify-between items-center mb-6">
+        <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
           <MdArrowBack className="mr-1" />
           <span>Back</span>
         </Link>
@@ -497,198 +806,219 @@ export default function PracticeQuestionLearning({
             {currentIndex + 1} / {questions.length}
           </span>
           <div className="bg-blue-100 text-blue-800 px-3 py-1 rounded-md text-sm font-medium">
-            {mode === "learning" ? "Learning Mode" : "Test Mode"}
+            {mode === "learning" ? "Learning Mode" : 
+             mode === "test" ? "Test Mode" : "Flashcards Mode"}
           </div>
         </div>
       </div>
       
       {/* Progress bar */}
-      <div className="h-2 bg-gray-200 rounded-full mb-6 overflow-hidden">
+      <div className="h-2 bg-gray-200 rounded-full mb-6 overflow-hidden w-full">
         <div 
           className="h-full bg-blue-600 transition-all duration-300"
           style={{ width: `${((currentIndex) / questions.length) * 100}%` }}
         ></div>
       </div>
       
-      {/* Question source */}
-      {currentQuestion.lessonTitle && (
-        <div className="text-sm text-gray-500 mb-4">
-          From: {currentQuestion.lessonTitle}
-        </div>
-      )}
-      
-      {/* Question display */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-sm">
-        <div className="text-gray-500 text-sm mb-2">
-          {mode === "learning" && currentQuestion.state && (
-            <span className={`inline-block px-2 py-0.5 rounded-full text-xs mr-2 ${
-              currentQuestion.state === 'New' ? 'bg-blue-100 text-blue-800' :
-              currentQuestion.state === 'Learning' ? 'bg-green-100 text-green-800' :
-              currentQuestion.state === 'Lapsed' ? 'bg-orange-100 text-orange-800' :
-              'bg-purple-100 text-purple-800'
-            }`}>
-              {currentQuestion.state}
-            </span>
-          )}
-          Question
-        </div>
+      {/* Navigation buttons with added shuffle button */}
+      <div className="flex justify-between items-center w-full mb-4">
+        <button
+          disabled={currentIndex === 0}
+          onClick={prevQuestion}
+          className={`p-3 rounded-full ${
+            currentIndex === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-blue-600 hover:bg-blue-50'
+          }`}
+          aria-label="Previous question"
+        >
+          <MdChevronLeft size={28} />
+        </button>
         
-        <div className="text-lg mb-6">{currentQuestion.question}</div>
-        
-        {/* Answer input */}
-        <div className="mb-4">
-          <label htmlFor="answer" className="block text-sm font-medium text-gray-700 mb-2">
-            Your Answer
-          </label>
-          <textarea
-            id="answer"
-            ref={answerInputRef}
-            value={userAnswer}
-            onChange={(e) => setUserAnswer(e.target.value)}
-            disabled={showAnswer}
-            placeholder="Type your answer here..."
-            className={`w-full p-3 border ${
-              answerCorrectness === "correct" ? "border-green-300 bg-green-50" :
-              answerCorrectness === "partial" ? "border-yellow-300 bg-yellow-50" :
-              answerCorrectness === "incorrect" ? "border-red-300 bg-red-50" :
-              "border-gray-300"
-            } rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[100px]`}
-          />
-        </div>
-        
-        {/* Show check answer button when answer not shown */}
-        {!showAnswer && (
+        <div className="flex items-center gap-3">
           <button
-            onClick={checkAnswer}
-            disabled={!userAnswer.trim()}
-            className={`w-full py-2 ${
-              userAnswer.trim() ? "bg-blue-600 hover:bg-blue-700" : "bg-gray-300 cursor-not-allowed"
-            } text-white rounded-md transition-colors`}
+            onClick={shuffleQuestions}
+            className="p-2 rounded-full text-blue-600 hover:bg-blue-50 flex items-center"
+            title="Shuffle questions"
           >
-            Check Answer
+            <MdOutlineShuffle size={20} className="mr-1" />
+            <span className="text-sm">Shuffle</span>
           </button>
-        )}
-        
-        {/* Show correct answer when revealed */}
-        {showAnswer && (
-          <div className="mt-6 pt-4 border-t border-gray-200">
-            <div className="text-gray-500 text-sm mb-2">Correct Answer</div>
-            <div className={`p-3 rounded-md ${
-              answerCorrectness === "correct" ? "bg-green-50 border border-green-200" :
-              answerCorrectness === "partial" ? "bg-yellow-50 border border-yellow-200" :
-              "bg-white border border-gray-200"
-            }`}>
-              <div className="text-lg whitespace-pre-wrap">{currentQuestion.answer}</div>
-            </div>
-            
-            {/* Answer result message */}
-            <div className={`mt-4 p-3 rounded-md ${
-              answerCorrectness === "correct" ? "bg-green-100 text-green-800" :
-              answerCorrectness === "partial" ? "bg-yellow-100 text-yellow-800" :
-              "bg-red-100 text-red-800"
-            }`}>
-              {answerCorrectness === "correct" ? 
-                "Correct! Your answer matches the expected answer." :
-                answerCorrectness === "partial" ?
-                "Partially correct. Your answer contains some correct elements." :
-                "Incorrect. Compare your answer with the correct one above."
-              }
-            </div>
+          
+          <div className="text-sm text-gray-500 hidden sm:block">
+            {mode === "flashcards" 
+              ? "Use ← → keys to navigate, ↑ ↓ keys or Space to flip, S to shuffle" 
+              : "Use ← → keys to navigate between questions, S to shuffle"
+            }
           </div>
-        )}
+        </div>
+        
+        <button
+          onClick={nextQuestion}
+          className="p-3 rounded-full text-blue-600 hover:bg-blue-50"
+          aria-label="Next question"
+        >
+          <MdChevronRight size={28} />
+        </button>
       </div>
       
-      {/* Rating buttons - only show after answer is checked */}
-      {showAnswer && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <button
-            onClick={() => handleRating('Again')}
-            className="p-3 flex flex-col items-center justify-center bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors"
-          >
-            <span className="font-semibold mb-1">Again</span>
-            <span className="text-xs">(&lt; 1m)</span>
-          </button>
+      {/* Question container */}
+      <div className="w-full flex justify-center items-center flex-grow">
+        <div 
+          ref={cardRef}
+          className={`relative max-w-3xl w-full h-[70vh] perspective-1000 ${mode === "flashcards" ? "cursor-pointer" : ""}`}
+          onClick={mode === "flashcards" ? flipCard : undefined}
+        >
+          <div className={`
+            w-full h-full rounded-xl shadow-xl 
+            transform-style-3d transition-transform duration-700 
+          `}>
+            {/* Front face */}
+            <div className={`absolute w-full h-full bg-white border border-gray-200 rounded-xl p-6 
+                flex flex-col items-center justify-center
+                ${showAnswer && mode !== "flashcards" ? 'hidden' : ''}
+                ${cardFlipped ? 'hidden' : ''}
+            `}>
+              {/* Front face content */}
+              <div className="text-center">
+                <h2 className="text-2xl font-semibold mb-4">{getCurrentQuestion()?.question}</h2>
+                
+                {mode === "test" && (
+                  <div className="mt-4 w-full">
+                    <textarea
+                      ref={answerInputRef}
+                      className={`w-full p-3 border ${
+                        answerCorrectness === "correct" ? "border-green-500 bg-green-50" :
+                        answerCorrectness === "close" ? "border-yellow-500 bg-yellow-50" :
+                        answerCorrectness === "incorrect" ? "border-red-500 bg-red-50" :
+                        "border-gray-300"
+                      } rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[100px]`}
+                      placeholder="Type your answer..."
+                      value={userAnswer}
+                      onChange={(e) => setUserAnswer(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && checkAnswer()}
+                      disabled={showAnswer}
+                    />
+                    
+                    {!showAnswer && (
+                      <button 
+                        onClick={checkAnswer}
+                        className="mt-3 w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                        disabled={!userAnswer.trim()}
+                      >
+                        Check Answer
+                      </button>
+                    )}
+                    
+                    {answerCorrectness !== null && (
+                      <div className={`mt-3 p-3 rounded-md ${
+                        answerCorrectness === "correct" ? "bg-green-100 text-green-800" :
+                        answerCorrectness === "close" ? "bg-yellow-100 text-yellow-800" :
+                        "bg-red-100 text-red-800"
+                      }`}>
+                        {answerCorrectness === "correct" 
+                          ? "Correct! Well done." 
+                          : answerCorrectness === "close" 
+                            ? "Close! Your answer was partially correct." 
+                            : "Incorrect. Review the correct answer."}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Back face */}
+            <div className={`absolute w-full h-full bg-white border border-gray-200 rounded-xl p-6 
+                flex flex-col items-center justify-center 
+                ${!showAnswer && mode !== "flashcards" ? 'hidden' : ''}
+                ${!cardFlipped && mode === "flashcards" ? 'hidden' : ''}
+            `}>
+              {/* Back face content */}
+              <div className="text-center">
+                <h2 className="text-xl text-gray-500 mb-4">Answer</h2>
+                <p className="text-2xl font-semibold mb-6">{getCurrentQuestion()?.answer || "No answer provided"}</p>
+                
+                {getCurrentQuestion()?.explanation && (
+                  <div className="mt-4 p-3 bg-blue-50 text-blue-800 rounded-md">
+                    <h3 className="font-medium mb-1">Explanation:</h3>
+                    <p>{getCurrentQuestion().explanation}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
           
-          <button
-            onClick={() => handleRating('Hard')}
-            className="p-3 flex flex-col items-center justify-center bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors"
-          >
-            <span className="font-semibold mb-1">Hard</span>
-            <span className="text-xs">
-              {mode === "learning" && currentQuestion.repetitions > 0 ? 
-                `(${Math.round(currentQuestion.interval * 1.2)}d)` : 
-                "(1d)"}
-            </span>
-          </button>
+          {/* Flip instruction - only visible in flashcards mode */}
+          {mode === "flashcards" && (
+            <div className="absolute bottom-3 left-0 right-0 text-center text-sm text-gray-400">
+              Click to flip card
+            </div>
+          )}
+        </div>
+      </div>
+      
+      {/* Rating buttons for learning mode or Next button for test mode */}
+      {(showAnswer || mode === "flashcards") && (
+        <div className="w-full mt-6 mb-4">
+          {mode === "learning" && showAnswer && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <button 
+                onClick={() => handleAnswer("Again")}
+                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors"
+              >
+                Again <span className="text-xs">(&lt;1 min)</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Hard")}
+                className="px-4 py-2 bg-orange-500 text-white rounded-md hover:bg-orange-600 transition-colors"
+              >
+                Hard <span className="text-xs">(~1 day)</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Good")}
+                className="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors"
+              >
+                Good <span className="text-xs">({getCurrentQuestion().interval ? `~${getCurrentQuestion().interval + 1} days` : '~3 days'})</span>
+              </button>
+              <button 
+                onClick={() => handleAnswer("Easy")}
+                className="px-4 py-2 bg-emerald-400 text-white rounded-md hover:bg-emerald-500 transition-colors"
+              >
+                Easy <span className="text-xs">({getCurrentQuestion().interval ? `~${getCurrentQuestion().interval * 2} days` : '~7 days'})</span>
+              </button>
+            </div>
+          )}
           
-          <button
-            onClick={() => handleRating('Good')}
-            className="p-3 flex flex-col items-center justify-center bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition-colors"
-          >
-            <span className="font-semibold mb-1">Good</span>
-            <span className="text-xs">
-              {mode === "learning" && currentQuestion.repetitions > 1 ? 
-                `(${Math.round(currentQuestion.interval * (currentQuestion.easeFactor || 2.5))}d)` : 
-                currentQuestion.repetitions === 1 ? 
-                "(3d)" : 
-                "(1d)"}
-            </span>
-          </button>
-          
-          <button
-            onClick={() => handleRating('Easy')}
-            className="p-3 flex flex-col items-center justify-center bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors"
-          >
-            <span className="font-semibold mb-1">Easy</span>
-            <span className="text-xs">
-              {mode === "learning" && currentQuestion.repetitions > 1 ? 
-                `(${Math.round(currentQuestion.interval * (currentQuestion.easeFactor || 2.5) * 1.3)}d)` : 
-                currentQuestion.repetitions === 1 ? 
-                "(7d)" : 
-                "(3d)"}
-            </span>
-          </button>
+          {mode === "test" && showAnswer && (
+            <div className="flex justify-center">
+              <button 
+                onClick={nextQuestion}
+                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              >
+                {currentIndex < questions.length - 1 ? "Next Question" : "Show Results"}
+              </button>
+            </div>
+          )}
         </div>
       )}
       
-      {/* Question navigation - only show when answer is not visible */}
-      {!showAnswer && (
-        <div className="flex justify-between mt-4">
-          <button
-            disabled={currentIndex === 0}
-            onClick={() => {
-              if (currentIndex > 0) {
-                setCurrentIndex(currentIndex - 1);
-                setUserAnswer("");
-                setAnswerCorrectness(null);
-              }
-            }}
-            className={`p-2 flex items-center ${
-              currentIndex === 0 ? 'text-gray-400 cursor-not-allowed' : 'text-blue-600 hover:text-blue-800'
-            }`}
-          >
-            <MdChevronLeft size={20} className="mr-1" />
-            <span>Previous</span>
-          </button>
+      {/* Stats indicator for learning mode */}
+      {mode === "learning" && (
+        <div className="w-full flex justify-between items-center px-4 py-3 bg-gray-50 rounded-lg mt-2">
+          <div className="flex items-center text-sm text-gray-500">
+            <MdOutlineTimer className="mr-1" />
+            <span>{stats.dueToday} due today</span>
+          </div>
           
-          <button
-            disabled={currentIndex === questions.length - 1}
-            onClick={() => {
-              if (currentIndex < questions.length - 1) {
-                setCurrentIndex(currentIndex + 1);
-                setUserAnswer("");
-                setAnswerCorrectness(null);
-              }
-            }}
-            className={`p-2 flex items-center ${
-              currentIndex === questions.length - 1 ? 'text-gray-400 cursor-not-allowed' : 'text-blue-600 hover:text-blue-800'
-            }`}
-          >
-            <span>Skip</span>
-            <MdChevronRight size={20} className="ml-1" />
-          </button>
+          <div className="flex items-center text-sm text-gray-500">
+            <MdOutlineBarChart className="mr-1" />
+            <span>
+              {stats.newQuestions} new, {stats.learningQuestions} learning, {stats.reviewQuestions} review
+              {stats.lapsedQuestions > 0 && `, ${stats.lapsedQuestions} lapsed`}
+            </span>
+          </div>
         </div>
       )}
+    </div>
     </div>
   );
 } 

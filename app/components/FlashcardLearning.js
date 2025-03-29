@@ -62,7 +62,6 @@ export default function FlashcardLearning({
       setLoading(false);
       setCards([]);
     }
-    // Stringify arrays to prevent unnecessary re-renders due to reference changes
   }, [examId, topicId, JSON.stringify(examIds), JSON.stringify(initialCards)]);
 
   // Add keyboard navigation
@@ -143,7 +142,6 @@ export default function FlashcardLearning({
       
       // Fetch cards based on topicId
       else if (topicId) {
-        // Get all exams from this topic's exam_list
         const { data: topic, error: topicError } = await supabase
           .from("topics")
           .select("exam_list")
@@ -155,7 +153,6 @@ export default function FlashcardLearning({
         if (topic?.exam_list?.length > 0) {
           const examIds = topic.exam_list.map(e => e.id);
           
-          // Fetch flashcards from all related exams
           const { data: relatedExams, error: relatedExamsError } = await supabase
             .from("exams")
             .select("id, flashcards")
@@ -296,7 +293,6 @@ export default function FlashcardLearning({
   };
 
   const handleAnswer = async (rating) => {
-    // Update session stats
     setSessionStats(prev => ({
       ...prev,
       [rating.toLowerCase()]: prev[rating.toLowerCase()] + 1,
@@ -304,22 +300,22 @@ export default function FlashcardLearning({
     }));
 
     if (mode === "learning") {
-      // Get current card
       const currentCard = getCurrentCard();
-      
-      // Calculate next review with SM-2 algorithm
-      const updatedCard = calculateNextReview(currentCard, rating);
+      const now = new Date();
+      const updatedCard = {
+        ...calculateNextReview(currentCard, rating),
+        lastReviewed: now.toISOString()
+      };
       
       // Update the card in the local state
       const newCards = [...cards];
       newCards[currentIndex] = updatedCard;
       setCards(newCards);
       
-      // Save changes to the database
+      // Save progress to database if needed
       await saveCardProgress(updatedCard);
     }
     
-    // Move to next card or show completion
     if (currentIndex < cards.length - 1) {
       setCurrentIndex(currentIndex + 1);
       setShowAnswer(false);
@@ -327,19 +323,11 @@ export default function FlashcardLearning({
       setIsCorrect(null);
       setCardFlipped(false);
     } else {
-      // Session complete
       setStats(prev => ({
         ...prev,
         cardsCompleted: prev.cardsCompleted + 1
       }));
-      
-      // Only show session stats for test mode
-      if (mode === "test") {
-        setShowSessionStats(true);
-      } else {
-        // For flashcards and learning mode, just go back to the first card
-        resetSession();
-      }
+      setShowSessionStats(true);
       
       if (onComplete) {
         onComplete(sessionStats);
@@ -349,46 +337,50 @@ export default function FlashcardLearning({
 
   const saveCardProgress = async (card) => {
     try {
-      // Get current flashcards from the source
-      const { data: sourceData, error: sourceError } = await supabase
-        .from("exams")
-        .select("flashcards")
-        .eq("id", card.sourceId)
-        .single();
-
-      if (sourceError) throw sourceError;
-
-      // Update the specific card in the collection
-      const currentCards = sourceData?.flashcards?.questions || [];
-      const updatedCards = currentCards.map(c => 
-        c.id === card.id 
-          ? {
-              ...c,
-              easeFactor: card.easeFactor,
-              interval: card.interval,
-              repetitions: card.repetitions,
-              lapses: card.lapses,
-              state: card.state,
-              nextReview: card.nextReview,
-              lastReviewed: card.lastReviewed,
-              rating: card.rating
-            } 
-          : c
-      );
-
-      // Save updated cards back to database
-      const { error: updateError } = await supabase
-        .from("exams")
-        .update({
-          flashcards: { questions: updatedCards },
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", card.sourceId);
-
-      if (updateError) throw updateError;
-    } catch (err) {
-      console.error("Error saving card progress:", err);
-      // Don't show error toast to avoid interrupting the user
+      // If the card is from a practice question, update the practice_question field in the lessons table
+      if (card.source === "lesson") {
+        const { data: lesson, error: lessonError } = await supabase
+          .from('lessons')
+          .select('practice_question')
+          .eq('id', card.sourceId)
+          .single();
+          
+        if (lessonError) throw lessonError;
+        
+        if (lesson?.practice_question?.questions) {
+          const updatedQuestions = lesson.practice_question.questions.map(q => 
+            q.id === card.id 
+              ? {
+                  ...q,
+                  easeFactor: card.easeFactor,
+                  interval: card.interval,
+                  repetitions: card.repetitions,
+                  lapses: card.lapses,
+                  state: card.state,
+                  lastReviewed: card.lastReviewed,
+                  rating: card.rating,
+                  nextReview: card.nextReview,
+                  lastRated: new Date().toISOString()
+                }
+              : q
+          );
+          
+          const { error: updateError } = await supabase
+            .from('lessons')
+            .update({
+              practice_question: {
+                ...lesson.practice_question,
+                questions: updatedQuestions
+              }
+            })
+            .eq('id', card.sourceId);
+            
+          if (updateError) throw updateError;
+        }
+      }
+    } catch (error) {
+      console.error("Error saving card progress:", error);
+      toast.error("Failed to save progress");
     }
   };
 
@@ -507,29 +499,53 @@ export default function FlashcardLearning({
 
   if (cards.length === 0 && !loading) {
     return (
-      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md overflow-y-hidden">
         <div className="flex justify-between items-center mb-6">
-          <a href={router.back() || "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
             <span>Back</span>
-          </a>
+          </Link>
         </div>
         
         <div className="text-center py-12">
-          <div className="text-5xl text-gray-300 mb-4">
-            <MdOutlineFlag className="mx-auto" />
+          <div className="text-6xl text-green-300 mb-4">
+            <MdOutlineTimer className="mx-auto" />
           </div>
           <h3 className="text-xl font-semibold mb-2">
-            {mode === "learning" ? "No Due Flashcards Available" : "No Flashcards Available"}
+            {mode === "learning" ? "All Caught Up! 🎉" : "No Flashcards Available"}
           </h3>
           <p className="text-gray-600 mb-6">
             {mode === "learning" 
-              ? "There are no flashcards due for review. Come back later or add more flashcards."
+              ? "You've reviewed all your due cards. Take a break and come back later!"
               : "There are no flashcards to review. Try adding some flashcards first."}
           </p>
-          <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
-            Go Back
-          </Link>
+
+          {mode === "learning" && stats.dueThisWeek > 0 && (
+            <div className="max-w-md mx-auto mb-8">
+              <h4 className="text-lg font-medium mb-4 text-gray-700">Upcoming Reviews</h4>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <div className="text-lg font-semibold text-gray-800">{stats.dueTomorrow}</div>
+                  <div className="text-sm text-gray-600">Due tomorrow</div>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <div className="text-lg font-semibold text-gray-800">{stats.dueThisWeek}</div>
+                  <div className="text-sm text-gray-600">Due this week</div>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <div className="text-lg font-semibold text-gray-800">{stats.totalCards}</div>
+                  <div className="text-sm text-gray-600">Total cards</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-3 justify-center">
+            <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
+              Go Back
+            </Link>
+
+          </div>
         </div>
       </div>
     );
@@ -537,7 +553,7 @@ export default function FlashcardLearning({
 
   if (showSessionStats) {
     return (
-      <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md">
+      <div className="w-full max-w-4xl mx-auto p-4 bg-white rounded-lg shadow-md overflow-y-hidden">
         <div className="flex justify-between items-center mb-6">
           <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
@@ -835,12 +851,12 @@ export default function FlashcardLearning({
       <div className="w-full flex justify-center items-center flex-grow">
         <div 
           ref={cardRef}
-          className={`relative max-w-lg w-full h-[70vh] perspective-1000 ${mode === "flashcards" ? "cursor-pointer" : ""}`}
+          className={`relative max-w-3xl w-full h-[70vh] perspective-1000 ${mode === "flashcards" ? "cursor-pointer" : ""}`}
           onClick={mode === "flashcards" ? flipCard : undefined}
         >
           <div className={`
             w-full h-full rounded-xl shadow-xl 
-            transform-style-3d transition-transform duration-700 ${cardFlipped ? 'rotate-y-180' : ''}
+            transform-style-3d transition-transform duration-700 
           `}>
             {/* Front face */}
             <div className={`absolute w-full h-full  bg-white border border-gray-200 rounded-xl p-6 
@@ -970,16 +986,7 @@ export default function FlashcardLearning({
             </div>
           )}
           
-          {mode === "flashcards" && (
-            <div className="flex justify-center">
-              <button 
-                onClick={nextCard}
-                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors mt-4"
-              >
-                Next Card
-              </button>
-            </div>
-          )}
+
         </div>
       )}
       

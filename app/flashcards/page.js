@@ -3,46 +3,124 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import FlashcardLearning from "../components/FlashcardLearning";
+import { supabase } from "../utils/supabase/client";
 
 // Client component that uses useSearchParams
 function FlashcardsContent() {
   const searchParams = useSearchParams();
   const [practiceQuestions, setPracticeQuestions] = useState([]);
+  const [loading, setLoading] = useState(true);
   
-  // Check if we're coming from practice questions
+  // Fetch practice questions from database
   useEffect(() => {
     const source = searchParams.get("source");
+    const examId = searchParams.get("exam_id");
+    const topicId = searchParams.get("topic_id");
+    
     if (source === "practice") {
-      try {
-        // Try to get practice questions from localStorage
-        const storedQuestions = localStorage.getItem('practice_questions');
-        if (storedQuestions) {
-          const parsedQuestions = JSON.parse(storedQuestions);
-          
-          // Convert practice questions to flashcard format
-          const mappedFlashcards = parsedQuestions.map(q => ({
-            id: q.id,
-            question: q.question,
-            answer: q.answer,
-            source: "lesson",
-            sourceId: q.id.split('-')[0],
-            // Spaced repetition properties (added for learning mode)
-            interval: 0,
-            repetitions: 0,
-            easeFactor: 2.5,
-            nextReview: null,
-            lastReviewed: null,
-            state: "new",
-            lapses: 0
-          }));
-          
-          setPracticeQuestions(mappedFlashcards);
-        }
-      } catch (error) {
-        console.error("Error retrieving practice questions:", error);
-      }
+      fetchPracticeQuestions(examId, topicId);
     }
   }, [searchParams]);
+
+  const fetchPracticeQuestions = async (examId, topicId) => {
+    try {
+      setLoading(true);
+      let allQuestions = [];
+
+      if (topicId) {
+        // Fetch questions for a specific topic
+        const { data: lessonsData, error: lessonsError } = await supabase
+          .from('lessons')
+          .select('id, title, practice_question')
+          .eq('topic_id', topicId)
+          .not('practice_question', 'is', null);
+          
+        if (lessonsError) throw lessonsError;
+        
+        const { data: topicData } = await supabase
+          .from('topics')
+          .select('title')
+          .eq('id', topicId)
+          .single();
+        
+        const topicTitle = topicData?.title || 'Unknown Topic';
+        
+        lessonsData?.forEach(lesson => {
+          if (lesson.practice_question?.questions) {
+            const questions = lesson.practice_question.questions.map(q => ({
+              id: q.id || Date.now().toString(),
+              state: q.state || "new",
+              question: q.question,
+              answer: q.answer,
+              lapses: q.lapses || 0,
+              rating: q.rating || "New",
+              starred: q.starred || false,
+              interval: q.interval || 0,
+              easeFactor: q.easeFactor || 2.5,
+              repetitions: q.repetitions || 0,
+              lastReviewed: q.lastReviewed || null,
+              source: "lesson",
+              sourceId: lesson.id,
+              lessonTitle: `${lesson.title} (${topicTitle})`
+            }));
+            allQuestions.push(...questions);
+          }
+        });
+      } else if (examId) {
+        // Fetch topics for the exam
+        const { data: topicsData, error: topicsError } = await supabase
+          .from('topics')
+          .select('id, title, exam_list')
+          .filter('exam_list', 'cs', JSON.stringify([{id: examId}]));
+        
+        if (topicsError) throw topicsError;
+        
+        if (topicsData && topicsData.length > 0) {
+          const topicIds = topicsData.map(topic => topic.id);
+          
+          // Fetch lessons with practice questions for these topics
+          const { data: lessonsData, error: lessonsError } = await supabase
+            .from('lessons')
+            .select('id, title, topic_id, practice_question')
+            .in('topic_id', topicIds)
+            .not('practice_question', 'is', null);
+            
+          if (lessonsError) throw lessonsError;
+          
+          lessonsData?.forEach(lesson => {
+            const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
+            const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
+            
+            if (lesson.practice_question?.questions) {
+              const questions = lesson.practice_question.questions.map(q => ({
+                id: q.id || Date.now().toString(),
+                state: q.state || "new",
+                question: q.question,
+                answer: q.answer,
+                lapses: q.lapses || 0,
+                rating: q.rating || "New",
+                starred: q.starred || false,
+                interval: q.interval || 0,
+                easeFactor: q.easeFactor || 2.5,
+                repetitions: q.repetitions || 0,
+                lastReviewed: q.lastReviewed || null,
+                source: "lesson",
+                sourceId: lesson.id,
+                lessonTitle: `${lesson.title} (${topicTitle})`
+              }));
+              allQuestions.push(...questions);
+            }
+          });
+        }
+      }
+      
+      setPracticeQuestions(allQuestions);
+    } catch (error) {
+      console.error("Error fetching practice questions:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
   
   // Use useMemo to stabilize the props and prevent re-renders
   const props = useMemo(() => {
@@ -69,8 +147,8 @@ function FlashcardsContent() {
     };
   }, [searchParams, practiceQuestions]);
   
-  // If we're coming from practice questions but they haven't loaded yet
-  if (props.isPracticeQuestions && practiceQuestions.length === 0) {
+  // Show loading state while fetching questions
+  if (props.isPracticeQuestions && loading) {
     return (
       <div className="flex justify-center items-center min-h-[50vh]">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>

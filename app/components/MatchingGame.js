@@ -111,56 +111,37 @@ export default function MatchingGame({ examIds, onBack }) {
 
     const fetchFlashcards = async () => {
         try {
-            // Check if we have exam IDs to query
-            if (!examIds || examIds.length === 0) {
-                toast.error("No exams specified");
-                setGameState("error");
-                return;
-            }
-            
-            // Fetch flashcards from all specified exams
-            const { data: examsData, error: examsError } = await supabase
-                .from("exams")
-                .select("id, title, flashcards")
-                .in("id", examIds);
-
-            if (examsError) throw examsError;
-            
-            if (!examsData || examsData.length === 0) {
-                toast.error("No exams found with the specified IDs");
-                setGameState("error");
-                return;
-            }
-            
-            // Combine flashcards from all exams
+            setLoading(true);
             let allCards = [];
-            examsData.forEach(exam => {
-                if (exam.flashcards && exam.flashcards.questions) {
-                    // Add exam info to each card for reference
-                    const cardsWithExamInfo = exam.flashcards.questions.map(card => ({
-                        ...card,
-                        examId: exam.id,
-                        examTitle: exam.title
-                    }));
-                    allCards = [...allCards, ...cardsWithExamInfo];
+
+            if (examIds.length > 0) {
+                // Fetch flashcards for multiple exams
+                for (const examId of examIds) {
+                    const { data: exam, error: examError } = await supabase
+                        .from('exams')
+                        .select('flashcards, title')
+                        .eq('id', examId)
+                        .single();
+                    
+                    if (examError) throw examError;
+                    
+                    if (exam?.flashcards?.questions) {
+                        const cards = exam.flashcards.questions.map(q => ({
+                            ...q,
+                            examId,
+                            examTitle: exam.title
+                        }));
+                        allCards.push(...cards);
+                    }
                 }
-            });
-            
-            // Filter out cards that don't have both question and answer
-            const validCards = allCards.filter(card => card.question && card.answer);
-            
-            if (validCards.length < 4) {
-                toast.error("You need at least 4 flashcards to play the matching game");
-                setGameState("error");
-                return;
             }
-            
-            setFlashcards(validCards);
-            setupGame(validCards);
-        } catch (err) {
-            console.error("Error fetching flashcards:", err);
-            toast.error("Failed to load flashcards. Please try again.");
-            setGameState("error");
+
+            setupGame(allCards);
+        } catch (error) {
+            console.error("Error fetching flashcards:", error);
+            toast.error("Failed to load flashcards");
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -359,188 +340,37 @@ export default function MatchingGame({ examIds, onBack }) {
     };
 
     const completeGame = async () => {
-        clearInterval(timerRef.current);
-        // Clear any pending selection timeout
-        if (selectionTimeoutRef.current) {
-            clearTimeout(selectionTimeoutRef.current);
-            selectionTimeoutRef.current = null;
-        }
-        setGameState("complete");
+        const endTime = Date.now();
+        const timeTaken = Math.floor((endTime - startTime) / 1000);
         
-        // Launch confetti effect
-        setShowConfetti(true);
-        confetti({
-            particleCount: 150,
-            spread: 70,
-            origin: { y: 0.6 }
-        });
-        
-        // Create a storage key based on the active exam IDs
-        const storageKey = `match-game-best-time-${examIds.join('-')}`;
-        
-        // Update best time
-        if (!bestTime || timer < bestTime) {
-            setBestTime(timer);
-            localStorage.setItem(storageKey, timer.toString());
-        }
-
-        // Store the ranking in the database if:
-        // 1. We have a logged-in user
-        // 2. We're playing with a single exam (not multiple exams)
-        // Note: We include shared users in rankings - they should be able to compete!
-        if (user && user.id && examIds.length === 1) {
-            try {
-                const examId = examIds[0];
-                
-                // Get the current matching_rank data
-                const { data: examData, error: fetchError } = await supabase
-                    .from("exams")
-                    .select("matching_rank")
-                    .eq("id", examId)
-                    .single();
-                
-                if (fetchError) {
-                    console.error("Error fetching exam data:", fetchError);
-                    return;
-                }
-                
-                // Fetch the user's profile data
-                const { data: profileData, error: profileError } = await supabase
-                    .from("profiles")
-                    .select("avatar, display_name")
-                    .eq("id", user.id)
-                    .single();
-                
-                if (profileError) {
-                    console.error("Error fetching profile data:", profileError);
-                    // Continue without profile data
-                }
-                
-                // Use display_name from profile if available, or fallback to sensible defaults
-                const displayName = profileData?.display_name || 
-                    (user.full_name || (user.email ? user.email.split('@')[0] : "User"));
-                
-                // Prepare the new rank entry
-                // Explicitly convert all data to simple types to avoid any serialization issues
-                const newRankEntry = {
-                    user_id: String(user.id),
-                    username: String(user.email || user.full_name || "Anonymous"),
-                    display_name: String(displayName),
-                    avatar: profileData?.avatar || null,
-                    is_shared_user: Boolean(user.is_shared_user),
-                    time: Number(timer),
-                    date: new Date().toISOString(),
-                    score: {
-                        pairs: Number(gameItems.terms.length),
-                        correct: Number(score.correct),
-                        incorrect: Number(score.incorrect)
-                    }
-                };
-                
-                // Handle the existing rankings
-                let updatedRanks = [];
-                
-                // If matching_rank exists and is an array, use it
-                if (examData.matching_rank && Array.isArray(examData.matching_rank)) {
-                    // Create a new array with explicit conversion to ensure all entries have consistent types
-                    updatedRanks = examData.matching_rank.map(rank => ({
-                        user_id: String(rank.user_id),
-                        username: String(rank.username || "Anonymous"),
-                        is_shared_user: Boolean(rank.is_shared_user),
-                        time: Number(rank.time),
-                        date: rank.date,
-                        score: rank.score ? {
-                            pairs: Number(rank.score.pairs || 0),
-                            correct: Number(rank.score.correct || 0),
-                            incorrect: Number(rank.score.incorrect || 0)
-                        } : { pairs: 0, correct: 0, incorrect: 0 }
-                    }));
-                }
-                
-                // Debug log to check user info and existing ranks
-                console.log("Current user:", String(user.id), Boolean(user.is_shared_user));
-                console.log("Current ranks:", updatedRanks.map(r => ({ 
-                    id: r.user_id, 
-                    isShared: r.is_shared_user,
-                    time: r.time
-                })));
-                
-                // Check if the user already has an entry
-                const existingEntryIndex = updatedRanks.findIndex(entry => String(entry.user_id) === String(user.id));
-                
-                if (existingEntryIndex !== -1) {
-                    // Only update if new time is better
-                    if (timer < updatedRanks[existingEntryIndex].time) {
-                        console.log("Updating existing rank with better time");
-                        updatedRanks[existingEntryIndex] = newRankEntry;
-                    } else {
-                        console.log("Not updating - new time is not better than existing");
-                    }
-                } else {
-                    // Add new entry
-                    console.log("Adding new rank entry");
-                    updatedRanks.push(newRankEntry);
-                }
-                
-                // Sort rankings by time (ascending)
-                updatedRanks.sort((a, b) => Number(a.time) - Number(b.time));
-                
-                // Keep only top 10 rankings
-                if (updatedRanks.length > 10) {
-                    updatedRanks = updatedRanks.slice(0, 10);
-                }
-                
-                console.log("Updated ranks to save:", updatedRanks.map(r => ({ 
-                    id: r.user_id, 
-                    isShared: r.is_shared_user,
-                    time: r.time
-                })));
-                
-                // Update our local state immediately
-                setRankings(updatedRanks);
-                setShowRankings(true);
-                
-                // Update the database - using upsert to ensure we're updating the right record
-                const { error: updateError } = await supabase
-                    .from("exams")
-                    .update({
-                        matching_rank: updatedRanks,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq("id", examId);
-                
-                if (updateError) {
-                    console.error("Error updating matching ranks:", updateError);
-                    // If there's an error, try an alternative update approach
-                    const { error: retryError } = await supabase.rpc('update_matching_ranks', { 
-                        p_exam_id: examId,
-                        p_matching_rank: updatedRanks,
-                        p_updated_at: new Date().toISOString()
+        try {
+            // Save score to database
+            const { data: user } = await supabase.auth.getUser();
+            
+            if (user) {
+                const { error: scoreError } = await supabase
+                    .from('matching_game_scores')
+                    .insert({
+                        user_id: user.id,
+                        exam_ids: examIds,
+                        time_taken: timeTaken,
+                        pairs_matched: matchedPairs.length,
+                        total_pairs: totalPairs,
+                        mistakes: mistakes
                     });
-                    
-                    if (retryError) {
-                        console.error("Error in retry update:", retryError);
-                    } else {
-                        console.log("Successfully updated matching ranks via RPC");
-                    }
-                } else {
-                    console.log("Successfully updated matching ranks");
-                }
                 
-                // Only fetch rankings from DB after a small delay to allow DB to update
-                setTimeout(async () => {
-                    await fetchRankings();
-                }, 500);
-                
-            } catch (error) {
-                console.error("Error storing matching game ranking:", error);
+                if (scoreError) throw scoreError;
             }
-        } else {
-            // Log why we're not saving the rank
-            if (!user) console.log("Not saving rank: No user logged in");
-            else if (!user.id) console.log("Not saving rank: User has no ID");
-            else if (examIds.length !== 1) console.log("Not saving rank: Multiple exam IDs");
+            
+            // Fetch updated rankings
+            await fetchRankings();
+        } catch (error) {
+            console.error("Error saving game score:", error);
+            toast.error("Failed to save score");
         }
+        
+        setGameComplete(true);
+        setShowStats(true);
     };
 
     const restartGame = () => {

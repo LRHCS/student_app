@@ -550,11 +550,11 @@ export default function TopicClient({ initialData }) {
         <div className="mx-auto p-4 sm:p-6 relative">
             <Header />
             <div className="mb-6">
-                <Link href="../../../" className="hover:underline">
+                <Link href="/dashboard" className="hover:underline">
                     Dashboard
                 </Link>
                 <span> / </span>
-                <Link href=".." className="hover:underline">
+                <Link href={`/course/${encodeURIComponent(initialData.courseTitle)}`} className="hover:underline">
                     {initialData.courseTitle}
                 </Link>
                 <span> /</span>

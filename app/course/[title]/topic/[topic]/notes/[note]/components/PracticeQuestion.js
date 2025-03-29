@@ -218,11 +218,25 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
       }
       
       if (data.questions && data.questions.length > 0) {
-        // Add the new questions to existing ones
-        const updatedQuestions = [...questions, ...data.questions];
-        
-        // Generate current timestamp
+        // Add the new questions to existing ones with proper structure
         const now = new Date().toISOString();
+        const formattedQuestions = data.questions.map((q, index) => ({
+          id: `${Date.now()}_${index}_${Math.random().toString(36).substr(2, 9)}`,
+          state: "new",
+          question: q.question,
+          answer: q.answer,
+          lapses: 0,
+          rating: "New",
+          starred: false,
+          interval: 0,
+          lastRated: now,
+          easeFactor: 2.5,
+          nextReview: now,
+          repetitions: 0,
+          lastReviewed: null
+        }));
+        
+        const updatedQuestions = [...questions, ...formattedQuestions];
         
         // Save to database with correct structure
         const { error } = await supabase
@@ -259,16 +273,27 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   };
 
   const addNewQuestion = async () => {
+    // Generate a proper UUID for new questions
+    const uuid = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    
+    const now = new Date().toISOString();
     const questionToAdd = {
-      id: Date.now().toString(),
+      id: uuid,
+      state: "new",
       question: newQuestion.question,
-      answer: newQuestion.answer
+      answer: newQuestion.answer,
+      lapses: 0,
+      rating: "New",
+      starred: false,
+      interval: 0,
+      lastRated: now,
+      easeFactor: 2.5,
+      nextReview: now,
+      repetitions: 0,
+      lastReviewed: null
     };
 
     const updatedQuestions = [...questions, questionToAdd];
-    
-    // Generate current timestamp
-    const now = new Date().toISOString();
     
     const { error } = await supabase
       .from("lessons")

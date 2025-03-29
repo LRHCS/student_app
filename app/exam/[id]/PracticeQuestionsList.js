@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { MdKeyboardArrowDown, MdKeyboardArrowUp, MdSchool, MdQuiz, MdOutlineFlashOn } from "react-icons/md";
 import { supabase } from "../../utils/supabase/client";
 import { useRouter } from "next/navigation";
+import { validateQuestionFormat } from "../../utils/questionMigration";
 
 export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded = false, onCountUpdate = null }) {
     console.log('examId:', examId, 'topicId:', topicId);
@@ -31,26 +32,31 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
         }
     }, [questions, onCountUpdate]);
 
+    const processQuestions = (lesson, topicTitle) => {
+        if (!lesson.practice_question?.questions) return [];
+        
+        return lesson.practice_question.questions.map(q => {
+            const validatedQuestion = validateQuestionFormat(q);
+            return {
+                ...validatedQuestion,
+                lessonTitle: `${lesson.title} (${topicTitle})`
+            };
+        });
+    };
+
     const fetchQuestions = async () => {
         try {
             setLoading(true);
             
-            // If topicId is directly provided, use it directly
             if (topicId) {
-                // Fetch lessons with practice questions for this topic
                 const { data: lessonsData, error: lessonsError } = await supabase
                     .from('lessons')
                     .select('id, title, topic_id, practice_question')
                     .eq('topic_id', topicId)
                     .not('practice_question', 'is', null);
                     
-                if (lessonsError) {
-                    throw lessonsError;
-                }
+                if (lessonsError) throw lessonsError;
                 
-                console.log('Lessons data from topic:', lessonsData);
-                
-                // Get the topic title
                 const { data: topicData } = await supabase
                     .from('topics')
                     .select('title')
@@ -59,31 +65,17 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                 
                 const topicTitle = topicData?.title || 'Unknown Topic';
                 
-                // Process practice questions from each lesson
                 let allQuestions = [];
-                
                 lessonsData.forEach(lesson => {
-                    // Check if practice_question contains questions array
-                    if (lesson.practice_question && lesson.practice_question.questions) {
-                        // Map each question to the expected format
-                        const lessonQuestions = lesson.practice_question.questions.map(q => ({
-                            id: q.id || `${lesson.id}-${Math.random().toString(36).substr(2, 9)}`,
-                            lessonTitle: `${lesson.title} (${topicTitle})`,
-                            question: q.question,
-                            answer: q.answer
-                        }));
-                        
-                        allQuestions = [...allQuestions, ...lessonQuestions];
-                    }
+                    const processedQuestions = processQuestions(lesson, topicTitle);
+                    allQuestions = [...allQuestions, ...processedQuestions];
                 });
                 
-                console.log('Processed questions from topic:', allQuestions);
                 setQuestions(allQuestions);
                 setLoading(false);
                 return;
             }
             
-            // If we're using examId, use the existing implementation
             if (examId) {
                 // Fetch topics where the exam_list jsonb array contains the examId
                 console.log('Searching for examId:', examId);
@@ -91,11 +83,9 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                 const { data: topicsData, error: topicsError } = await supabase
                     .from('topics')
                     .select('id, title, exam_list')
-                    .filter('exam_list', 'cs', JSON.stringify([{id: examId}]))
+                    .filter('exam_list', 'cs', JSON.stringify([{id: examId}]));
                 
-                if (topicsError) {
-                    throw topicsError;
-                }
+                if (topicsError) throw topicsError;
                 
                 console.log('topics data:', topicsData);
                 
@@ -115,9 +105,7 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                     .in('topic_id', topicIds)
                     .not('practice_question', 'is', null);
                     
-                if (lessonsError) {
-                    throw lessonsError;
-                }
+                if (lessonsError) throw lessonsError;
                 
                 console.log('Lessons data:', lessonsData);
                 
@@ -129,18 +117,8 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                     const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
                     const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
                     
-                    // Check if practice_question contains questions array
-                    if (lesson.practice_question && lesson.practice_question.questions) {
-                        // Map each question to the expected format
-                        const lessonQuestions = lesson.practice_question.questions.map(q => ({
-                            id: q.id || `${lesson.id}-${Math.random().toString(36).substr(2, 9)}`,
-                            lessonTitle: `${lesson.title} (${topicTitle})`,
-                            question: q.question,
-                            answer: q.answer
-                        }));
-                        
-                        allQuestions = [...allQuestions, ...lessonQuestions];
-                    }
+                    const processedQuestions = processQuestions(lesson, topicTitle);
+                    allQuestions = [...allQuestions, ...processedQuestions];
                 });
                 
                 console.log('Processed questions:', allQuestions);
@@ -156,20 +134,11 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
 
     // Navigate to flashcard page with the selected mode
     const navigateToFlashcardMode = (mode) => {
-        // Store questions data in localStorage to retrieve on the flashcards page
-        try {
-            localStorage.setItem('practice_questions', JSON.stringify(questions));
-            // Update to include topicId in the URL if it's available
-            const queryParams = topicId 
-                ? `mode=${mode}&topic_id=${topicId}&source=practice`
-                : `mode=${mode}&exam_id=${examId}&source=practice`;
-            router.push(`/flashcards?${queryParams}`);
-        } catch (err) {
-            console.error("Error storing practice questions:", err);
-            // Fallback: Pass limited data through URL parameters
-            const idParam = topicId ? `topic_id=${topicId}` : `exam_id=${examId}`;
-            router.push(`/flashcards?mode=${mode}&${idParam}`);
-        }
+        // Update to include topicId in the URL if it's available
+        const queryParams = topicId 
+            ? `mode=${mode}&topic_id=${topicId}&source=practice`
+            : `mode=${mode}&exam_id=${examId}&source=practice`;
+        router.push(`/flashcards?${queryParams}`);
     };
 
     return (
@@ -247,6 +216,7 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                                     >
                                         <span>Flashcards</span>
                                     </button>
+
                                     <button
                                         onClick={() => navigateToFlashcardMode("test")}
                                         className="text-sm px-3  py-1.5 bg-white border border-gray-300 rounded-md 
@@ -254,7 +224,16 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                                     >
                                         <span>Test Mode</span>
                                     </button>
-
+                                    <button
+                                        onClick={() => navigateToFlashcardMode("learning")}
+                                        className="text-sm px-3  py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 relative"
+                                    >
+                                        <span>Learning Mode</span>
+                                        <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                            {dueCardsCount}
+                                        </span>
+                                    </button>
                                 </div>
                             )}
                             
