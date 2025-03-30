@@ -13,7 +13,11 @@ import { CiEdit } from "react-icons/ci";
 import ShareExamDialog from "../../components/ShareExamDialog";
 import FlashcardList from "./FlashcardList";
 import StudyMaterialsSection from "./StudyMaterialsSection";
-
+import { useRouter } from 'next/navigation';
+import { FaBookOpen, FaRobot } from 'react-icons/fa';
+import { MdAutoAwesome } from 'react-icons/md';
+import FeynmanAI from "../../components/FeynmanAI";
+import FeynmanModal from '../../components/FeynmanModal';
 const STATUS_LABELS = {
     0: "Not Started",
     1: "In Progress",
@@ -383,6 +387,9 @@ export default function ExamClient({ initialData }) {
     const [error, setError] = useState("");
     const [showTopicDialog, setShowTopicDialog] = useState(false);
     const [examStatus, setExamStatus] = useState(initialData.exam.status || 0);
+    const [isGeneratingExam, setIsGeneratingExam] = useState(false);
+    const [isFeynmanOpen, setIsFeynmanOpen] = useState(false);
+    const router = useRouter();
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
         const getCurrentUser = async () => {
@@ -750,6 +757,32 @@ export default function ExamClient({ initialData }) {
         }
     };
 
+    const handleCreatePracticeExam = async () => {
+        if (!exam.topics || exam.topics.length === 0) {
+            alert('Please add at least one topic before creating a practice exam.');
+            return;
+        }
+
+        setIsGeneratingExam(true);
+        setError('');
+
+        try {
+            // Use the first topic for now - you could add a dialog to select which topic later
+            const topic = exam.topics[0];
+            
+
+            
+            // Navigate to the practice exam page
+            router.push(`/course/${encodeURIComponent(topic.course?.title || '')}/topic/${encodeURIComponent(topic.title)}/practice-exam`);
+
+        } catch (error) {
+            console.error('Error generating practice exam:', error);
+            setError('Failed to generate practice exam: ' + error.message);
+        } finally {
+            setIsGeneratingExam(false);
+        }
+    };
+
     return (
         <DndProvider backend={HTML5Backend}>
             <div className="p-4 md:p-6 mx-auto">
@@ -758,13 +791,13 @@ export default function ExamClient({ initialData }) {
                         Dashboard
                     </Link>
                     <span className="mx-2">/</span>
-                    <span className="font-bold">{exam.title}</span>
+                    <span className="font-bold ">{exam.title}</span>
                 </div>
                 <ProfileLink />
                 <div className="mb-6">
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                            <h1 className="text-2xl font-bold">{exam.title}</h1>
+                        <div className="flex items-center gap-4 mb-5">
+                            <h1 className="text-3xl font-bold ">{exam.title}</h1>
                             <select
                                 value={examStatus}
                                 onChange={async (e) => {
@@ -797,13 +830,29 @@ export default function ExamClient({ initialData }) {
                                 <option value="2" className="text-green-800 bg-green-200">Completed</option>
                             </select>
                         </div>
-                        <button
-                            onClick={handleShareClick}
-                            className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-                        >
-                            <MdShare className="mr-1" />
-                            Share
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setIsFeynmanOpen(true)}
+                                className="inline-flex items-center bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap"
+                            >
+                                <FaRobot className="mr-2" /> AI Tutor
+                            </button>
+                            
+                            <button
+                                onClick={handleCreatePracticeExam}
+                                className={`inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap`}
+                            >
+                                <MdAutoAwesome className="mr-2" /> Create Practice Exam
+                            </button>
+
+                            <button
+                                onClick={handleShareClick}
+                                className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors py-2 px-4"
+                            >
+                                <MdShare className="mr-1" />
+                                Share
+                            </button>
+                        </div>
                     </div>
                     <div className="flex items-center gap-2">
                         <div className="text-gray-600 flex items-center">
@@ -941,6 +990,16 @@ export default function ExamClient({ initialData }) {
                     onClose={() => setShowTopicDialog(false)}
                     onAdd={handleAddTopic}
                     exam={exam}
+                />
+
+
+
+                {/* Add the FeynmanModal */}
+                <FeynmanModal
+                    isOpen={isFeynmanOpen}
+                    setIsOpen={setIsFeynmanOpen}
+                    examId={exam.id}
+                    topicId={topicId}
                 />
             </div>
         </DndProvider>

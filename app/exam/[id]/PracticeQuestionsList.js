@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { MdKeyboardArrowDown, MdKeyboardArrowUp, MdSchool, MdQuiz, MdOutlineFlashOn } from "react-icons/md";
+import { AiFillStar, AiOutlineStar } from "react-icons/ai";
 import { supabase } from "../../utils/supabase/client";
 import { useRouter } from "next/navigation";
 import { validateQuestionFormat } from "../../utils/questionMigration";
+import { toast } from "react-hot-toast";
 
 export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded = false, onCountUpdate = null }) {
     console.log('examId:', examId, 'topicId:', topicId);
@@ -20,6 +22,24 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
     // const [flashcardMode, setFlashcardMode] = useState(null);
     // const [flashcards, setFlashcards] = useState([]);
 
+    // Add function to calculate due cards count
+    const calculateDueCount = (questions) => {
+        const now = new Date();
+        return questions.filter(q => {
+            // Count cards that are:
+            // 1. New
+            if (!q.state || q.state === "new") return true; 
+            
+            // 2. Have a review date that's due
+            if (q.nextReview) {
+                const reviewDate = new Date(q.nextReview);
+                return reviewDate <= now;
+            }
+            
+            return false;
+        }).length;
+    };
+
     useEffect(() => {
         if (examId || topicId) {
             fetchQuestions();
@@ -27,10 +47,17 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
     }, [examId, topicId]);
 
     useEffect(() => {
-        if (onCountUpdate) {
-            onCountUpdate(questions.length);
+        // Update due cards count whenever questions change
+        if (!loading && questions.length > 0) {
+            const dueCount = calculateDueCount(questions);
+            setDueCardsCount(dueCount);
+            
+            // If onCountUpdate is provided, pass both total count and due count
+            if (onCountUpdate) {
+                onCountUpdate(questions.length, dueCount);
+            }
         }
-    }, [questions, onCountUpdate]);
+    }, [questions, loading]);
 
     const processQuestions = (lesson, topicTitle) => {
         if (!lesson.practice_question?.questions) return [];
@@ -141,6 +168,202 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
         router.push(`/flashcards?${queryParams}`);
     };
 
+    // Add helper function to determine question status and next review info
+    const getQuestionStatusInfo = (question) => {
+        if (!question.state || question.state === "new") {
+            return {
+                status: "New",
+                statusColor: "bg-green-100 text-green-800",
+                nextReview: null
+            };
+        }
+
+        const now = new Date();
+        const reviewDate = question.nextReview ? new Date(question.nextReview) : null;
+
+        if (!reviewDate) {
+            return {
+                status: "Not Scheduled",
+                statusColor: "bg-gray-100 text-gray-800",
+                nextReview: null
+            };
+        }
+
+        if (reviewDate < now) {
+            const overdueDays = Math.ceil((now - reviewDate) / (1000 * 60 * 60 * 24));
+            return {
+                status: "Overdue",
+                statusColor: "bg-red-100 text-red-800",
+                nextReview: reviewDate,
+                overdueDays
+            };
+        }
+
+        const diffDays = Math.ceil((reviewDate - now) / (1000 * 60 * 60 * 24));
+        
+        if (question.state === "learning") {
+            return {
+                status: "Learning",
+                statusColor: "bg-blue-100 text-blue-800",
+                nextReview: reviewDate,
+                diffDays
+            };
+        }
+
+        if (question.state === "review") {
+            return {
+                status: "Review",
+                statusColor: "bg-purple-100 text-purple-800",
+                nextReview: reviewDate,
+                diffDays
+            };
+        }
+
+        if (question.state === "lapsed") {
+            return {
+                status: "Lapsed",
+                statusColor: "bg-yellow-100 text-yellow-800",
+                nextReview: reviewDate,
+                diffDays
+            };
+        }
+
+        return {
+            status: "Scheduled",
+            statusColor: "bg-gray-100 text-gray-800",
+            nextReview: reviewDate,
+            diffDays
+        };
+    };
+
+    // Add function to format the next review date
+    const formatNextReview = (date, overdueDays) => {
+        if (!date) return "Not scheduled";
+        
+        const now = new Date();
+        const diffDays = Math.ceil((date - now) / (1000 * 60 * 60 * 24));
+        
+        if (overdueDays) {
+            return `Overdue by ${overdueDays} day${overdueDays !== 1 ? 's' : ''}`;
+        }
+        
+        if (diffDays === 0) {
+            return `Today at ${date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+        }
+        
+        if (diffDays === 1) {
+            return `Tomorrow at ${date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+        }
+        
+        if (diffDays <= 7) {
+            return `In ${diffDays} days`;
+        }
+        
+        if (diffDays <= 30) {
+            const weeks = Math.floor(diffDays / 7);
+            return `In ${weeks} week${weeks !== 1 ? 's' : ''}`;
+        }
+        
+        const months = Math.floor(diffDays / 30);
+        return `In ${months} month${months !== 1 ? 's' : ''}`;
+    };
+
+    // Add function to toggle star status
+    const toggleStarred = async (questionId, lessonId) => {
+        try {
+            // Get current questions from the lesson
+            const { data: lesson, error: lessonError } = await supabase
+                .from('lessons')
+                .select('practice_question')
+                .eq('id', lessonId)
+                .single();
+                
+            if (lessonError) throw lessonError;
+            
+            if (lesson?.practice_question?.questions) {
+                // Update the star status for the selected question
+                const updatedQuestions = lesson.practice_question.questions.map(q => 
+                    q.id === questionId 
+                        ? { ...q, starred: !q.starred }
+                        : q
+                );
+                
+                // Generate current timestamp
+                const now = new Date().toISOString();
+                
+                // Save to database
+                const { error: updateError } = await supabase
+                    .from('lessons')
+                    .update({
+                        practice_question: {
+                            ...lesson.practice_question,
+                            questions: updatedQuestions
+                        },
+                        updated_at: now
+                    })
+                    .eq('id', lessonId);
+                    
+                if (updateError) throw updateError;
+                
+                // Update local state
+                setQuestions(questions.map(q => 
+                    q.id === questionId 
+                        ? { ...q, starred: !q.starred }
+                        : q
+                ));
+                
+                // Show success toast
+                toast.success(
+                    updatedQuestions.find(q => q.id === questionId)?.starred 
+                        ? "Question starred!" 
+                        : "Question unstarred",
+                    { duration: 1500 }
+                );
+            }
+        } catch (err) {
+            console.error("Error toggling star status:", err);
+            toast.error("Failed to update star status. Please try again.");
+        }
+    };
+
+    // Add sorting options
+    const [sortBy, setSortBy] = useState('default');
+
+    // Modify the existing questions display to include sorting and star functionality
+    const getSortedQuestions = () => {
+        if (sortBy === 'default' || questions.length === 0) {
+            return questions;
+        }
+        
+        const sorted = [...questions];
+        
+        if (sortBy === 'reviewTime') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateA - dateB;
+            });
+        }
+        
+        if (sortBy === 'reviewTimeDesc') {
+            return sorted.sort((a, b) => {
+                const dateA = a.nextReview ? new Date(a.nextReview) : new Date();
+                const dateB = b.nextReview ? new Date(b.nextReview) : new Date();
+                return dateB - dateA;
+            });
+        }
+        
+        if (sortBy === 'starred') {
+            return sorted.sort((a, b) => {
+                if (a.starred && !b.starred) return -1;
+                if (!a.starred && b.starred) return 1;
+                return 0;
+            });
+        }
+        
+        return questions;
+    };
+
     return (
         <div className={`${!alwaysExpanded ? "mb-6 bg-white rounded-lg shadow-md" : ""}`}>
             {!alwaysExpanded && (
@@ -206,43 +429,87 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                         </div>
                     ) : questions.length > 0 ? (
                         <>
-                            {/* Add mode selection for always expanded view */}
-                            {alwaysExpanded && questions.length > 0 && (
-                                <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start mb-4">
-                                    <button
-                                        onClick={() => navigateToFlashcardMode("flashcards")}
-                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                                    >
-                                        <span>Flashcards</span>
-                                    </button>
+                            <div className="flex flex-col gap-4 mb-4">
 
-                                    <button
-                                        onClick={() => navigateToFlashcardMode("test")}
-                                        className="text-sm px-3  py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
-                                    >
-                                        <span>Test Mode</span>
-                                    </button>
-                                    <button
-                                        onClick={() => navigateToFlashcardMode("learning")}
-                                        className="text-sm px-3  py-1.5 bg-white border border-gray-300 rounded-md 
-                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 relative"
-                                    >
-                                        <span>Learning Mode</span>
-                                        <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
-                                            {dueCardsCount}
-                                        </span>
-                                    </button>
-                                </div>
-                            )}
-                            
-                            {questions.map((q) => (
-                                <div key={q.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 mb-4">
-                                    <div className="text-xs sm:text-sm text-gray-500 mb-2">
-                                        From: {q.lessonTitle}
+
+                                {/* Mode selection buttons */}
+                                {alwaysExpanded && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            onClick={() => navigateToFlashcardMode("flashcards")}
+                                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors duration-200 flex items-center gap-1"
+                                        >
+                                            
+                                            <span>Flashcards</span>
+                                        </button>
+                                        <button
+                                            onClick={() => navigateToFlashcardMode("learning")}
+                                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors duration-200 flex items-center gap-1 relative"
+                                        >
+                                            
+                                            <span>Learning Mode</span>
+                                            <span className={`absolute -top-2 -right-2 ${dueCardsCount > 0 ? 'bg-blue-500' : 'bg-gray-400'} text-white text-xs rounded-full w-5 h-5 flex items-center justify-center`}>
+                                                {dueCardsCount}
+                                            </span>
+                                        </button>
+                                        <button
+                                            onClick={() => navigateToFlashcardMode("test")}
+                                            className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors duration-200 flex items-center gap-1"
+                                        >
+                                            
+                                            <span>Test Mode</span>
+                                        </button>
                                     </div>
-                                    <div className="font-medium mb-2 text-sm sm:text-base">{q.question}</div>
+                                )}
+                            </div>
+                                {/* Sorting options */}
+                                <div className="flex items-center gap-2">
+                                    <label htmlFor="sort-select" className="text-sm text-gray-600">Sort by:</label>
+                                    <select 
+                                        id="sort-select"
+                                        className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-blue-500 focus:border-blue-500"
+                                        value={sortBy}
+                                        onChange={(e) => setSortBy(e.target.value)}
+                                    >
+                                        <option value="default">Default</option>
+                                        <option value="reviewTime">Next review (ascending)</option>
+                                        <option value="reviewTimeDesc">Next review (descending)</option>
+                                        <option value="starred">Starred first</option>
+                                    </select>
+                                </div>
+                            {/* Questions list */}
+                            {getSortedQuestions().map((q) => (
+                                <div key={q.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 mb-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
+                                        <div className="text-xs sm:text-sm text-gray-500">
+                                            From: {q.lessonTitle}
+                                        </div>
+                                        <div className="flex items-center gap-2 text-xs sm:text-sm">
+                                            {(() => {
+                                                const { status, statusColor, nextReview, overdueDays } = getQuestionStatusInfo(q);
+                                                return (
+                                                    <>
+                                                        <span className={`px-2 py-1 rounded-full ${statusColor}`}>
+                                                            {status}
+                                                        </span>
+                                                        <span className="text-gray-600">
+                                                            {nextReview ? formatNextReview(nextReview, overdueDays) : "Not scheduled"}
+                                                        </span>
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <button 
+                                            className="text-yellow-400 hover:text-yellow-500 focus:outline-none"
+                                            onClick={() => toggleStarred(q.id, q.sourceId)}
+                                            title={q.starred ? "Unstar this question" : "Star this question"}
+                                        >
+                                            {q.starred ? <AiFillStar size={20} /> : <AiOutlineStar size={20} />}
+                                        </button>
+                                        <div className="font-medium mb-2 text-sm sm:text-base">{q.question}</div>
+                                    </div>
                                     <div 
                                         className="cursor-pointer text-gray-600 hover:text-gray-900"
                                         onClick={() => setExpandedAnswers(prev => ({ 

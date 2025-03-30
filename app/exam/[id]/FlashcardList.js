@@ -627,6 +627,71 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
         );
     };
 
+    // Add helper function to determine flashcard status and next review info
+    const getFlashcardStatusInfo = (card) => {
+        if (!card.rating || card.rating === "New") {
+            return {
+                status: "New",
+                statusColor: "bg-green-100 text-green-800",
+                nextReview: null
+            };
+        }
+
+        const now = new Date();
+        const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+
+        if (!reviewDate) {
+            return {
+                status: "Not Scheduled",
+                statusColor: "bg-gray-100 text-gray-800",
+                nextReview: null
+            };
+        }
+
+        if (reviewDate < now) {
+            const overdueDays = Math.ceil((now - reviewDate) / (1000 * 60 * 60 * 24));
+            return {
+                status: "Overdue",
+                statusColor: "bg-red-100 text-red-800",
+                nextReview: reviewDate,
+                overdueDays
+            };
+        }
+
+        const diffDays = Math.ceil((reviewDate - now) / (1000 * 60 * 60 * 24));
+
+        switch (card.rating) {
+            case "Learning":
+                return {
+                    status: "Learning",
+                    statusColor: "bg-blue-100 text-blue-800",
+                    nextReview: reviewDate,
+                    diffDays
+                };
+            case "Review":
+                return {
+                    status: "Review",
+                    statusColor: "bg-purple-100 text-purple-800",
+                    nextReview: reviewDate,
+                    diffDays
+                };
+            case "Lapsed":
+                return {
+                    status: "Lapsed",
+                    statusColor: "bg-yellow-100 text-yellow-800",
+                    nextReview: reviewDate,
+                    diffDays
+                };
+            default:
+                return {
+                    status: card.rating,
+                    statusColor: "bg-gray-100 text-gray-800",
+                    nextReview: reviewDate,
+                    diffDays
+                };
+        }
+    };
+
     return (
         <div className={`${!alwaysExpanded ? "mb-6 bg-white rounded-lg shadow-md" : ""}`}>
             {!alwaysExpanded && (
@@ -761,32 +826,52 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                             {getSortedFlashcards().length > 0 ? (
                                 getSortedFlashcards().map((card) => (
                                     <div key={card.id} className="border rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200 group">
-                                        <div className="flex justify-between mb-2">
-                                            <div className="font-medium text-sm sm:text-base flex items-center gap-2">
-                                                <button 
-                                                    className="text-yellow-400 hover:text-yellow-500 focus:outline-none"
-                                                    onClick={() => toggleStarred(card.id)}
-                                                    title={card.starred ? "Unstar this flashcard" : "Star this flashcard"}
-                                                >
-                                                    {card.starred ? <AiFillStar size={20} /> : <AiOutlineStar size={20} />}
-                                                </button>
-                                                {card.question}
+                                        <div className="flex flex-col gap-2 mb-2">
+                                            <div className="flex justify-between">
+                                                <div className="font-medium text-sm sm:text-base flex items-center gap-2">
+                                                    <button 
+                                                        className="text-yellow-400 hover:text-yellow-500 focus:outline-none"
+                                                        onClick={() => toggleStarred(card.id)}
+                                                        title={card.starred ? "Unstar this flashcard" : "Star this flashcard"}
+                                                    >
+                                                        {card.starred ? <AiFillStar size={20} /> : <AiOutlineStar size={20} />}
+                                                    </button>
+                                                    {card.question}
+                                                </div>
+                                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                                    <button 
+                                                        className="p-1 text-blue-600 hover:bg-blue-50 rounded"
+                                                        onClick={() => handleEditFlashcard(card)}
+                                                    >
+                                                        <MdEdit size={18} />
+                                                    </button>
+                                                    <button 
+                                                        className="p-1 text-red-600 hover:bg-red-50 rounded"
+                                                        onClick={() => deleteFlashcard(card.id)}
+                                                    >
+                                                        <MdDelete size={18} />
+                                                    </button>
+                                                </div>
                                             </div>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                                                <button 
-                                                    className="p-1 text-blue-600 hover:bg-blue-50 rounded"
-                                                    onClick={() => handleEditFlashcard(card)}
-                                                >
-                                                    <MdEdit size={18} />
-                                                </button>
-                                                <button 
-                                                    className="p-1 text-red-600 hover:bg-red-50 rounded"
-                                                    onClick={() => deleteFlashcard(card.id)}
-                                                >
-                                                    <MdDelete size={18} />
-                                                </button>
+                                            
+                                            {/* Add status and next review date */}
+                                            <div className="flex items-center gap-2 text-xs">
+                                                {(() => {
+                                                    const { status, statusColor, nextReview, overdueDays } = getFlashcardStatusInfo(card);
+                                                    return (
+                                                        <>
+                                                            <span className={`px-2 py-1 rounded-full ${statusColor}`}>
+                                                                {status}
+                                                            </span>
+                                                            <span className="text-gray-600">
+                                                                {nextReview ? formatDate(nextReview).text : "Not scheduled"}
+                                                            </span>
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
+                                        
                                         <div 
                                             className="cursor-pointer text-gray-600 hover:text-gray-900"
                                             onClick={() => setExpandedAnswers(prev => ({ 
@@ -805,24 +890,6 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                                 <p className="mt-2 pl-3 sm:pl-5 text-sm sm:text-base text-gray-700 whitespace-pre-wrap">
                                                     {card.answer}
                                                 </p>
-                                            )}
-                                        </div>
-                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                                            {card.rating && (
-                                                <div>Status: {card.rating}</div>
-                                            )}
-                                            {card.nextReview && (
-                                                <div className="flex items-center">
-                                                    <span>Next review:</span>
-                                                    {(() => {
-                                                        const { text, color } = formatDate(card.nextReview);
-                                                        return (
-                                                            <span className={`ml-1 px-2 py-0.5 rounded-full ${color} ${text.includes('Overdue') ? 'text-red-700 font-medium' : ''}`}>
-                                                                {text}
-                                                            </span>
-                                                        );
-                                                    })()}
-                                                </div>
                                             )}
                                         </div>
                                     </div>

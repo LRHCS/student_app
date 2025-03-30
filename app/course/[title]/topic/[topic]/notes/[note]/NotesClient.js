@@ -34,7 +34,10 @@ import {
     MdOutlineLibraryBooks,
     MdOutlineAI, // Added for AI generation icon
     MdOutlineLightbulb,
-
+    MdClose,
+    MdDelete,
+    MdAutorenew,
+    MdCheckCircle,
 } from 'react-icons/md';
 import Link from 'next/link';
 import BlockRenderer from './BlockRenderer';
@@ -1761,9 +1764,63 @@ export default function NotesClient({ initialData }) {
         subject: '',
         complexity: 'medium',
         style: 'balanced',
-        additionalInstructions: ''
+        additionalInstructions: '',
+        fileContent: null
     });
     const [isGeneratingNotes, setIsGeneratingNotes] = useState(false);
+    const [uploadedFileName, setUploadedFileName] = useState('');
+    const [isProcessingFile, setIsProcessingFile] = useState(false);
+
+    // Add function to handle file upload
+    const handleFileUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        setIsProcessingFile(true);
+        setUploadedFileName(file.name);
+        
+        try {
+            // Check file type and size
+            if (file.size > 10 * 1024 * 1024) { // 10MB limit
+                throw new Error('File size must be less than 10MB');
+            }
+
+            let fileContent;
+            if (file.type === 'application/pdf') {
+                // For PDFs, we'll send the raw file data
+                const buffer = await file.arrayBuffer();
+                const base64 = btoa(String.fromCharCode(...new Uint8Array(buffer)));
+                fileContent = base64;
+            } else {
+                // For text files, read as text
+                fileContent = await file.text();
+            }
+
+            setAIGenerationParams(prev => ({
+                ...prev,
+                fileContent: fileContent,
+                // If no topic is set, use the filename without extension as topic
+                topic: prev.topic || file.name.replace(/\.[^/.]+$/, '')
+            }));
+
+            toast.success('File processed successfully');
+        } catch (error) {
+            console.error('Error reading file:', error);
+            toast.error(error.message || 'Error reading file. Please try again.');
+            handleRemoveFile();
+        } finally {
+            setIsProcessingFile(false);
+        }
+    };
+
+    // Add function to remove uploaded file
+    const handleRemoveFile = () => {
+        setAIGenerationParams(prev => ({
+            ...prev,
+            fileContent: null
+        }));
+        setUploadedFileName('');
+    };
     
     // Add function to handle opening the AI modal
     const handleOpenAIModal = () => {
@@ -1781,6 +1838,20 @@ export default function NotesClient({ initialData }) {
         try {
             setIsGeneratingNotes(true);
             
+            // If file content is too large, show warning
+            if (aiGenerationParams.fileContent && aiGenerationParams.fileContent.length > 50000) {
+                toast('File content is too large. Only the first 50,000 characters will be processed.', {
+                    icon: '⚠️',
+                    duration: 4000,
+                    style: {
+                        background: '#FEF3C7',
+                        color: '#92400E',
+                        border: '1px solid #F59E0B'
+                    }
+                });
+                aiGenerationParams.fileContent = aiGenerationParams.fileContent.substring(0, 50000);
+            }
+            
             const response = await fetch('/api/generate-notes', {
                 method: 'POST',
                 headers: {
@@ -1795,35 +1866,8 @@ export default function NotesClient({ initialData }) {
             }
             
             const data = await response.json();
-            
-            if (data.success && data.blocks && data.blocks.length > 0) {
-                // Map the API response blocks to our block format
-                const newBlocks = data.blocks.map(block => ({
-                    id: block.id || uuidv4(),
-                    type: mapBlockType(block.type),
-                    content: block.content,
-                    properties: block.properties || {}
-                }));
-                
-                // Add the generated blocks to the existing content
-                let updatedBlocks;
-                
-                if (blocks.length === 1 && blocks[0].content === '') {
-                    // If there's only an empty block, replace it
-                    updatedBlocks = newBlocks;
-                } else {
-                    // Otherwise append to existing content
-                    updatedBlocks = [...blocks, ...newBlocks];
-                }
-                
-                setBlocks(updatedBlocks);
-                saveNote(updatedBlocks);
-                
-                toast.success('AI-generated notes added successfully!');
-            } else {
-                throw new Error('No content was generated');
-            }
-            
+           setBlocks(data.blocks);
+           saveNote(data.blocks);
             // Close the modal
             setShowAIModal(false);
             
@@ -2368,6 +2412,42 @@ export default function NotesClient({ initialData }) {
                                         className="w-full p-2 border rounded h-24"
                                         disabled={isGeneratingNotes}
                                     />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Upload File (optional)
+                                    </label>
+                                    <div className="flex items-center">
+                                        <input
+                                            type="file"
+                                            onChange={handleFileUpload}
+                                            accept=".txt,.pdf,.doc,.docx"
+                                            className="w-full p-2 border rounded"
+                                            disabled={isGeneratingNotes || isProcessingFile}
+                                        />
+                                        {uploadedFileName && (
+                                            <button
+                                                onClick={handleRemoveFile}
+                                                className="ml-2 text-red-500 hover:text-red-700"
+                                                disabled={isGeneratingNotes || isProcessingFile}
+                                            >
+                                                <MdDelete />
+                                            </button>
+                                        )}
+                                    </div>
+                                    {isProcessingFile && (
+                                        <div className="mt-2 text-gray-500">
+                                            <MdAutorenew className="animate-spin mr-1 inline-block" />
+                                            Processing file...
+                                        </div>
+                                    )}
+                                    {uploadedFileName && (
+                                        <div className="mt-2 text-gray-500">
+                                            <MdCheckCircle className="text-green-500 mr-1 inline-block" />
+                                            {uploadedFileName}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

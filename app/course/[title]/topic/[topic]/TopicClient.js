@@ -19,6 +19,7 @@ import { MdEdit, MdClose, MdAutoAwesome, MdSchool, MdLightbulbOutline, MdCheck }
 import StudyMaterialsSection from "../../../../exam/[id]/StudyMaterialsSection";
 import FlashcardList from "../../../../exam/[id]/FlashcardList";
 import useRealtimeSubscription from "../../../../hooks/useRealtimeSubscription";
+import { v4 as uuidv4 } from 'uuid';
 
 export default function TopicClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
@@ -35,13 +36,15 @@ export default function TopicClient({ initialData }) {
         subject: initialData.courseTitle || '',
         level: 'intermediate',
         numberOfLessons: 5,
-        additionalInstructions: ''
+        additionalInstructions: '',
+        uploadedFiles: []
     });
     const [generatedLessonPlan, setGeneratedLessonPlan] = useState(null);
     const [isGeneratingLessonPlan, setIsGeneratingLessonPlan] = useState(false);
     const [showLessonPlanResults, setShowLessonPlanResults] = useState(false);
     const [selectedLessons, setSelectedLessons] = useState([]);
     const [creatingLessons, setCreatingLessons] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
 
     // Effect to find the first exam ID for the flashcards
     useEffect(() => {
@@ -376,6 +379,88 @@ export default function TopicClient({ initialData }) {
         }
     };
 
+    // Add this new function to handle file uploads
+    const handleFileUpload = async (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+
+        setIsUploading(true);
+        try {
+            // Create a FormData object to send files
+            const formData = new FormData();
+            files.forEach(file => {
+                formData.append('files', file);
+            });
+
+            // Get the current user
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) throw new Error('User not authenticated');
+
+            // Upload each file to Supabase storage using the 'file' bucket
+            const uploadedFiles = await Promise.all(
+                files.map(async (file) => {
+                    const fileExt = file.name.split('.').pop();
+                    const fileName = `${user.id}/${uuidv4()}.${fileExt}`;
+                    const filePath = fileName; // Remove the 'lesson-resources/' prefix since we're using the 'file' bucket
+
+                    const { error: uploadError } = await supabase.storage
+                        .from('file')  // Use the 'file' bucket
+                        .upload(filePath, file);
+
+                    if (uploadError) throw uploadError;
+
+                    // Get the public URL for the uploaded file
+                    const { data: { publicUrl } } = supabase.storage
+                        .from('file')  // Use the 'file' bucket
+                        .getPublicUrl(filePath);
+
+                    return {
+                        name: file.name,
+                        url: publicUrl,
+                        type: file.type,
+                        path: filePath
+                    };
+                })
+            );
+
+            // Update state with new files
+            setLessonPlanParams(prev => ({
+                ...prev,
+                uploadedFiles: [...prev.uploadedFiles, ...uploadedFiles]
+            }));
+
+            toast.success('Files uploaded successfully!');
+        } catch (error) {
+            console.error('Error uploading files:', error);
+            toast.error('Failed to upload files. Please try again.');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    // Update the remove file function to use the 'file' bucket
+    const handleRemoveFile = async (fileToRemove) => {
+        try {
+            // Delete the file from Supabase storage
+            const { error: deleteError } = await supabase.storage
+                .from('file')  // Use the 'file' bucket
+                .remove([fileToRemove.path]);
+
+            if (deleteError) throw deleteError;
+
+            // Update state to remove the file
+            setLessonPlanParams(prev => ({
+                ...prev,
+                uploadedFiles: prev.uploadedFiles.filter(file => file.path !== fileToRemove.path)
+            }));
+
+            toast.success('File removed successfully!');
+        } catch (error) {
+            console.error('Error removing file:', error);
+            toast.error('Failed to remove file. Please try again.');
+        }
+    };
+
     // Function to generate lesson plan
     const handleGenerateLessonPlan = async () => {
         if (!lessonPlanParams.topic) {
@@ -384,7 +469,9 @@ export default function TopicClient({ initialData }) {
         }
 
         try {
-            // First, verify the user is logged in
+            setIsGeneratingLessonPlan(true);
+            
+            // Get the current user
             const { data: authData, error: authError } = await supabase.auth.getUser();
             
             if (authError || !authData.user) {
@@ -393,9 +480,7 @@ export default function TopicClient({ initialData }) {
                 return;
             }
             
-            setIsGeneratingLessonPlan(true);
-            
-            const response = await fetch('/api/ai/generate-lesson-plan', {
+            const response = await fetch('/api/generate-lesson-plan', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -403,7 +488,12 @@ export default function TopicClient({ initialData }) {
                 credentials: 'include',
                 body: JSON.stringify({
                     ...lessonPlanParams,
-                    userId: authData.user.id // Include user ID explicitly
+                    userId: authData.user.id,
+                    uploadedResources: lessonPlanParams.uploadedFiles.map(file => ({
+                        name: file.name,
+                        url: file.url,
+                        type: file.type
+                    }))
                 }),
             });
             
@@ -423,7 +513,7 @@ export default function TopicClient({ initialData }) {
                 setGeneratedLessonPlan(data.lessonPlan);
                 setShowLessonPlanModal(false);
                 setShowLessonPlanResults(true);
-                setSelectedLessons(data.lessonPlan.map((_, index) => index)); // Select all by default
+                setSelectedLessons(data.lessonPlan.map((_, index) => index));
             } else {
                 throw new Error('No lesson plan was generated');
             }
@@ -469,32 +559,6 @@ export default function TopicClient({ initialData }) {
             for (const index of selectedLessons) {
                 const lesson = generatedLessonPlan[index];
                 
-                // Format the description with key points, activities, and resources
-                let formattedDescription = `${lesson.description}\n\n`;
-                
-                if (lesson.keyPoints && lesson.keyPoints.length > 0) {
-                    formattedDescription += "Key Points:\n";
-                    lesson.keyPoints.forEach((point, i) => {
-                        formattedDescription += `- ${point}\n`;
-                    });
-                    formattedDescription += "\n";
-                }
-                
-                if (lesson.activities && lesson.activities.length > 0) {
-                    formattedDescription += "Activities:\n";
-                    lesson.activities.forEach((activity, i) => {
-                        formattedDescription += `- ${activity}\n`;
-                    });
-                    formattedDescription += "\n";
-                }
-                
-                if (lesson.resources && lesson.resources.length > 0) {
-                    formattedDescription += "Resources:\n";
-                    lesson.resources.forEach((resource, i) => {
-                        formattedDescription += `- ${resource}\n`;
-                    });
-                }
-                
                 // Create the lesson in the database
                 const { data, error } = await supabase
                     .from('lessons')
@@ -503,6 +567,9 @@ export default function TopicClient({ initialData }) {
                         topic_id: initialData.topic.id,
                         uid: user.id,
                         status: 0, // Default status "Not Started"
+                        key_points: lesson.keyPoints || [],
+                        activities: lesson.activities || [],
+                        resources: lesson.resources || [],
                         // Create a basic content structure for the note
                         content: JSON.stringify([
                             {
@@ -514,8 +581,59 @@ export default function TopicClient({ initialData }) {
                             {
                                 id: uuidv4(),
                                 type: 'text',
-                                content: lesson.description,
+                                content: lesson.description || '',
                                 properties: {}
+                            },
+                            // Add key points section
+                            {
+                                id: uuidv4(),
+                                type: 'heading',
+                                content: 'Key Points',
+                                properties: { level: 'h2' }
+                            },
+                            {
+                                id: uuidv4(),
+                                type: 'bullet-list',
+                                content: lesson.keyPoints?.map(point => ({
+                                    id: uuidv4(),
+                                    type: 'list-item',
+                                    content: point,
+                                    properties: {}
+                                })) || []
+                            },
+                            // Add activities section
+                            {
+                                id: uuidv4(),
+                                type: 'heading',
+                                content: 'Activities',
+                                properties: { level: 'h2' }
+                            },
+                            {
+                                id: uuidv4(),
+                                type: 'bullet-list',
+                                content: lesson.activities?.map(activity => ({
+                                    id: uuidv4(),
+                                    type: 'list-item',
+                                    content: activity,
+                                    properties: {}
+                                })) || []
+                            },
+                            // Add resources section if available
+                            {
+                                id: uuidv4(),
+                                type: 'heading',
+                                content: 'Resources',
+                                properties: { level: 'h2' }
+                            },
+                            {
+                                id: uuidv4(),
+                                type: 'bullet-list',
+                                content: lesson.resources?.map(resource => ({
+                                    id: uuidv4(),
+                                    type: 'list-item',
+                                    content: resource,
+                                    properties: {}
+                                })) || []
                             }
                         ])
                     }])
@@ -876,6 +994,78 @@ export default function TopicClient({ initialData }) {
                                         className="w-full p-2 border rounded h-24"
                                         disabled={isGeneratingLessonPlan}
                                     />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium mb-1 text-gray-700">
+                                        Upload Resources (optional)
+                                    </label>
+                                    <div className="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
+                                        <div className="space-y-1 text-center">
+                                            <svg
+                                                className="mx-auto h-12 w-12 text-gray-400"
+                                                stroke="currentColor"
+                                                fill="none"
+                                                viewBox="0 0 48 48"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02"
+                                                    strokeWidth={2}
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                />
+                                            </svg>
+                                            <div className="flex text-sm text-gray-600">
+                                                <label
+                                                    htmlFor="file-upload"
+                                                    className="relative cursor-pointer bg-white rounded-md font-medium text-purple-600 hover:text-purple-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-purple-500"
+                                                >
+                                                    <span>Upload files</span>
+                                                    <input
+                                                        id="file-upload"
+                                                        name="file-upload"
+                                                        type="file"
+                                                        className="sr-only"
+                                                        multiple
+                                                        onChange={handleFileUpload}
+                                                        accept=".pdf,.doc,.docx,.txt,.rtf"
+                                                        disabled={isGeneratingLessonPlan || isUploading}
+                                                    />
+                                                </label>
+                                                <p className="pl-1">or drag and drop</p>
+                                            </div>
+                                            <p className="text-xs text-gray-500">PDF, DOC, DOCX, TXT up to 10MB each</p>
+                                        </div>
+                                    </div>
+
+                                    {/* Display uploaded files */}
+                                    {lessonPlanParams.uploadedFiles.length > 0 && (
+                                        <div className="mt-4">
+                                            <h4 className="text-sm font-medium text-gray-700 mb-2">Uploaded Files:</h4>
+                                            <div className="space-y-2">
+                                                {lessonPlanParams.uploadedFiles.map((file, index) => (
+                                                    <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded-md">
+                                                        <div className="flex items-center">
+                                                            <svg className="h-5 w-5 text-gray-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                                                                <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
+                                                            </svg>
+                                                            <span className="text-sm text-gray-600">{file.name}</span>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => handleRemoveFile(file)}
+                                                            className="text-red-500 hover:text-red-700"
+                                                            disabled={isGeneratingLessonPlan || isUploading}
+                                                        >
+                                                            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                                            </svg>
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

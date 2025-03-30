@@ -89,12 +89,13 @@ function generatePrompt(userInput) {
 User Message: "${userInput}"
 
 Your task:
-1. Identify the intent (e.g., create, update, generate).
-2. Determine the entity (e.g., topic, course, exam).
-3. Extract relevant details (names, titles, IDs, dates).
-4. Handle synonyms, typos, and variations.
-5. Support complex requests.
-6. If uncertain, rank top 2 possible intents with confidence scores.
+1. Check if the user input is a question that can be answered by a RAG, prioritize this.
+2. Identify the intent (e.g., create, update, generate, RAG).
+3. Determine the entity (e.g., topic, course, exam).
+4. Extract relevant details (names, titles, IDs, dates).
+5. Handle synonyms, typos, and variations.
+6. Support complex requests.
+7. If uncertain, rank top 2 possible intents with confidence scores.
 
 Respond strictly in this JSON format without any additional text or explanations:
 {

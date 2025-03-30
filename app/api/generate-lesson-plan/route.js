@@ -35,7 +35,7 @@ export async function POST(request) {
       subject,
       level = 'intermediate', // beginner, intermediate, advanced
       numberOfLessons = 5,
-      additionalInstructions = ''
+      additionalInstructions = '',
     } = await request.json();
 
     // Validate required fields
