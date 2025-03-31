@@ -40,41 +40,47 @@ export default async function ExamPage({ params }) {
 
         if (examError) throw examError;
 
-        // Fetch topics that have this exam in their exam_list
-        const { data: topicsData, error: topicsError } = await supabase
-            .from("topics")
-            .select("id, title, course_id")
-            .filter('exam_list', 'cs', `[{"id": "${examData.id}"}]`);
+        // Fetch topics with their courses through topic_exams
+        const { data: topicExams, error: topicExamsError } = await supabase
+            .from('topic_exams')
+            .select(`
+                topics!inner (
+                    id,
+                    title,
+                    course_id,
+                    courses (
+                        id,
+                        title
+                    )
+                )
+            `)
+            .eq('exam_id', id);
 
-        if (topicsError) throw topicsError;
+        if (topicExamsError) {
+            console.error('Error fetching topics:', topicExamsError);
+            throw topicExamsError;
+        }
 
-        // Fetch all unique courses for these topics
-        const courseIds = [...new Set(topicsData.map(t => t.course_id))];
-        const { data: coursesData, error: coursesError } = await supabase
-            .from("courses")
-            .select("id, title")
-            .in("id", courseIds);
-
-        if (coursesError) throw coursesError;
+        // Transform the data to match the expected format
+        const topics = topicExams.map(te => ({
+            ...te.topics,
+            course: te.topics.courses
+        }));
 
         // Fetch lessons for all related topics
         const { data: lessonsData, error: lessonsError } = await supabase
             .from("lessons")
             .select("id, title, content, status, topic_id, shared_list")
-            .in("topic_id", topicsData.map(t => t.id))
+            .in("topic_id", topics.map(t => t.id))
             .or(`uid.eq.${session.user.id},shared_list.cs.{${session.user.id}},exam_id.eq.${id}`);
 
         if (lessonsError) throw lessonsError;
 
-        const user_id = session.user.id;
         const initialData = {
             exam: {
                 ...examData,
-                topics: topicsData.map(topic => ({
-                    ...topic,
-                    course: coursesData.find(c => c.id === topic.course_id)
-                })),
-                user_id: user_id
+                topics,
+                user_id: session.user.id
             },
             lessons: lessonsData || []
         };

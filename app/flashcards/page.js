@@ -59,6 +59,7 @@ function FlashcardsContent() {
               easeFactor: q.easeFactor || 2.5,
               repetitions: q.repetitions || 0,
               lastReviewed: q.lastReviewed || null,
+              nextReview: q.nextReview || null,
               source: "lesson",
               sourceId: lesson.id,
               lessonTitle: `${lesson.title} (${topicTitle})`
@@ -69,14 +70,20 @@ function FlashcardsContent() {
       } else if (examId) {
         // Fetch topics for the exam
         const { data: topicsData, error: topicsError } = await supabase
-          .from('topics')
-          .select('id, title, exam_list')
-          .filter('exam_list', 'cs', JSON.stringify([{id: examId}]));
+          .from('topic_exams')
+          .select(`
+            topic:topic_id (
+              id,
+              title
+            )
+          `)
+          .eq('exam_id', examId);
         
         if (topicsError) throw topicsError;
         
         if (topicsData && topicsData.length > 0) {
-          const topicIds = topicsData.map(topic => topic.id);
+          const topics = topicsData.map(item => item.topic);
+          const topicIds = topics.map(topic => topic.id);
           
           // Fetch lessons with practice questions for these topics
           const { data: lessonsData, error: lessonsError } = await supabase
@@ -88,7 +95,7 @@ function FlashcardsContent() {
           if (lessonsError) throw lessonsError;
           
           lessonsData?.forEach(lesson => {
-            const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
+            const parentTopic = topics.find(topic => topic.id === lesson.topic_id);
             const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
             
             if (lesson.practice_question?.questions) {
@@ -104,6 +111,7 @@ function FlashcardsContent() {
                 easeFactor: q.easeFactor || 2.5,
                 repetitions: q.repetitions || 0,
                 lastReviewed: q.lastReviewed || null,
+                nextReview: q.nextReview || null,
                 source: "lesson",
                 sourceId: lesson.id,
                 lessonTitle: `${lesson.title} (${topicTitle})`

@@ -154,6 +154,8 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
     const [sortBy, setSortBy] = useState('default');
     const { user } = useUser();
     const isSharedUser = user?.is_shared_user || false;
+    const [examIds, setExamIds] = useState([]);
+    const [error, setError] = useState(null);
     
     useEffect(() => {
         if (examId || topicId) {
@@ -188,86 +190,90 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
     }, [flashcards]);
 
     const fetchFlashcards = async () => {
-        setLoading(true);
-        
         try {
-            let cards = [];
+            setLoading(true);
+            setError(null);
             
-            // First try to fetch from examId if available
-            if (examId) {
+            if (topicId) {
+                // Get the topic-exam relationships
+                const { data: topicExams, error: topicExamsError } = await supabase
+                    .from("topic_exams")
+                    .select(`
+                        exam:exam_id (
+                            id,
+                            title,
+                            flashcards
+                        )
+                    `)
+                    .eq("topic_id", topicId);
+                    
+                if (topicExamsError) throw topicExamsError;
+                
+                if (!topicExams || topicExams.length === 0) {
+                    // No exams found for this topic
+                    setFlashcards([]);
+                    return;
+                }
+                
+                // Extract exam data and combine flashcards
+                const allFlashcards = [];
+                topicExams.forEach(te => {
+                    if (te.exam?.flashcards?.questions && Array.isArray(te.exam.flashcards.questions)) {
+                        allFlashcards.push(...te.exam.flashcards.questions.map(q => ({
+                            ...q,
+                            examTitle: te.exam.title,
+                            examId: te.exam.id,
+                            nextReview: q.nextReview ? new Date(q.nextReview) : new Date()
+                        })));
+                    }
+                });
+                
+                setFlashcards(allFlashcards);
+                setExamIds(topicExams.map(te => te.exam.id));
+                
+                // Calculate due cards
+                const now = new Date();
+                const dueCards = allFlashcards.filter(card => {
+                    const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+                    return reviewDate && reviewDate <= now;
+                });
+                
+                setDueCardsCount(dueCards.length);
+                
+            } else if (examId) {
+                // Fetch flashcards directly from the exam
                 const { data: examData, error: examError } = await supabase
                     .from("exams")
-                    .select("flashcards")
+                    .select("flashcards, title")
                     .eq("id", examId)
                     .single();
-    
-                if (examError) {
-                    if (examError.code !== 'PGRST116') { // Not found error
-                        throw examError;
-                    }
-                } else if (examData && examData.flashcards && examData.flashcards.questions) {
-                    const now = new Date();
-                    cards = examData.flashcards.questions.map(card => ({
-                        ...card,
-                        nextReview: card.nextReview ? new Date(card.nextReview) : now
-                    }));
-                }
-            }
-            
-            // If there's a topicId, also fetch from related exams
-            if (topicId && (!examId || cards.length === 0)) {
-                // First get the topic's exam_list
-                const { data: topicData, error: topicError } = await supabase
-                    .from("topics")
-                    .select("exam_list")
-                    .eq("id", topicId)
-                    .single();
-                
-                if (topicError) {
-                    if (topicError.code !== 'PGRST116') { // Not found error
-                        throw topicError;
-                    }
-                } else if (topicData && topicData.exam_list && topicData.exam_list.length > 0) {
-                    // Get all exam IDs from the topic
-                    const examIds = topicData.exam_list.map(exam => exam.id);
                     
-                    // Fetch flashcards from all these exams
-                    if (examIds.length > 0) {
-                        const { data: examsData, error: examsError } = await supabase
-                            .from("exams")
-                            .select("id, flashcards")
-                            .in("id", examIds);
-                            
-                        if (examsError) throw examsError;
-                        
-                        const now = new Date();
-                        // Combine flashcards from all exams
-                        examsData.forEach(exam => {
-                            if (exam.flashcards && exam.flashcards.questions) {
-                                const examCards = exam.flashcards.questions.map(card => ({
-                                    ...card,
-                                    examId: exam.id, // Track which exam this card belongs to
-                                    nextReview: card.nextReview ? new Date(card.nextReview) : now
-                                }));
-                                cards = [...cards, ...examCards];
-                            }
-                        });
-                    }
+                if (examError) throw examError;
+                
+                if (examData?.flashcards?.questions) {
+                    const flashcardsWithMeta = examData.flashcards.questions.map(q => ({
+                        ...q,
+                        examTitle: examData.title,
+                        examId: examId,
+                        nextReview: q.nextReview ? new Date(q.nextReview) : new Date()
+                    }));
+                    
+                    setFlashcards(flashcardsWithMeta);
+                    setExamIds([examId]);
+                    
+                    // Calculate due cards
+                    const now = new Date();
+                    const dueCards = flashcardsWithMeta.filter(card => {
+                        const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
+                        return reviewDate && reviewDate <= now;
+                    });
+                    
+                    setDueCardsCount(dueCards.length);
                 }
             }
-            
-            // Calculate due cards
-            const now = new Date();
-            const dueCards = cards.filter(card => {
-                const reviewDate = card.nextReview ? new Date(card.nextReview) : null;
-                return reviewDate && reviewDate <= now;
-            });
-
-            setDueCardsCount(dueCards.length);
-            setFlashcards(cards);
         } catch (err) {
             console.error("Error fetching flashcards:", err);
-            toast.error("Failed to load flashcards. Please try again.");
+            setError("Failed to load flashcards. Please try again.");
         } finally {
             setLoading(false);
         }

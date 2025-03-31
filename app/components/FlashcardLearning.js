@@ -142,16 +142,16 @@ export default function FlashcardLearning({
       
       // Fetch cards based on topicId
       else if (topicId) {
-        const { data: topic, error: topicError } = await supabase
-          .from("topics")
-          .select("exam_list")
-          .eq("id", topicId)
-          .single();
+        // Get exam IDs from topic_exams junction table
+        const { data: topicExams, error: topicExamsError } = await supabase
+          .from("topic_exams")
+          .select("exam_id")
+          .eq("topic_id", topicId);
           
-        if (topicError) throw topicError;
+        if (topicExamsError) throw topicExamsError;
         
-        if (topic?.exam_list?.length > 0) {
-          const examIds = topic.exam_list.map(e => e.id);
+        if (topicExams?.length > 0) {
+          const examIds = topicExams.map(te => te.exam_id);
           
           const { data: relatedExams, error: relatedExamsError } = await supabase
             .from("exams")

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../../../utils/supabase/client";
 import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdSort } from "react-icons/md";
 import Link from "next/link";
+import { toast } from "react-hot-toast";
 
 export default function FlashcardsList({ topicId, alwaysExpanded = false, onCountUpdate = null }) {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -14,6 +15,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
     const [error, setError] = useState(null);
     const [examIds, setExamIds] = useState([]);
     const [sortBy, setSortBy] = useState('default');
+    const [exams, setExams] = useState([]);
 
     useEffect(() => {
         if (topicId) {
@@ -37,40 +39,32 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
         setError(null);
         
         try {
-            // Get the topic with its exam_list
-            const { data: topic, error: topicError } = await supabase
-                .from("topics")
-                .select("exam_list")
-                .eq("id", topicId)
-                .single();
+            // Get exams from topic_exams junction table
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
+                .select(`
+                    exam:exam_id (
+                        id,
+                        title,
+                        flashcards
+                    )
+                `)
+                .eq('topic_id', topicId);
                 
-            if (topicError) {
-                throw topicError;
+            if (topicExamsError) {
+                throw topicExamsError;
             }
             
-            if (!topic?.exam_list || topic.exam_list.length === 0) {
+            if (!topicExams || topicExams.length === 0) {
                 // No exams found for this topic
                 setFlashcards([]);
                 return;
             }
             
-            // Extract examIds from exam_list
-            const examIds = topic.exam_list.map(exam => exam.id);
-            
-            // Fetch flashcards from all related exams
-            const { data: relatedExams, error: relatedExamsError } = await supabase
-                .from("exams")
-                .select("id, title, flashcards")
-                .in("id", examIds)
-                .not("flashcards", "is", null);
-                
-            if (relatedExamsError) {
-                throw relatedExamsError;
-            }
-            
             // Combine flashcards from all exams
             const allFlashcards = [];
-            relatedExams?.forEach(exam => {
+            topicExams.forEach(te => {
+                const exam = te.exam;
                 if (exam.flashcards?.questions && Array.isArray(exam.flashcards.questions)) {
                     allFlashcards.push(...exam.flashcards.questions.map(q => ({
                         ...q,
@@ -84,7 +78,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
             setFlashcards(allFlashcards);
             
             // Store exam IDs for later use with View All and Learning Mode
-            setExamIds(examIds);
+            setExamIds(topicExams.map(te => te.exam.id));
             
             // Calculate due cards
             const now = new Date();
@@ -102,6 +96,41 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
             setLoading(false);
         }
     };
+
+    const fetchExams = async () => {
+        try {
+            // Fetch exams associated with this topic through topic_exams
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
+                .select(`
+                    exam:exam_id (
+                        id,
+                        title,
+                        flashcards
+                    )
+                `)
+                .eq('topic_id', topicId);
+
+            if (topicExamsError) throw topicExamsError;
+
+            // Transform the data to match the expected format
+            const exams = topicExams
+                .map(te => te.exam)
+                .filter(exam => exam.flashcards?.questions?.length > 0);
+
+            setExamIds(exams.map(exam => exam.id));
+            setLoading(false);
+
+        } catch (error) {
+            console.error('Error fetching exams:', error);
+            toast.error('Failed to fetch exams');
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchExams();
+    }, [topicId]);
 
     // Function to format date in a readable way with days
     const formatDate = (date) => {

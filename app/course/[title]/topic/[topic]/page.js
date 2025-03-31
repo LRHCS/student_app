@@ -80,10 +80,30 @@ export default async function TopicPage({ params }) {
 
         if (assignmentsError) throw assignmentsError;
 
-        // Format the exams data from exam_list
-        const formattedExams = (topic.exam_list || []).map(exam => ({
-            ...exam,
-            formattedDate: exam.date ? new Date(exam.date).toLocaleDateString() : '',
+        // Fetch topic with its exams through topic_exams
+        const { data: topicExams, error: topicExamsError } = await supabase
+            .from('topic_exams')
+            .select(`
+                exam:exam_id (
+                    id,
+                    title,
+                    date,
+                    updated_at
+                )
+            `)
+            .eq('topic_id', topic.id);
+
+        if (topicExamsError) {
+            console.error('Error fetching topic exams:', topicExamsError);
+            throw topicExamsError;
+        }
+
+        // Transform the data to match the expected format
+        const exams = topicExams.map(te => ({
+            id: te.exam.id,
+            title: te.exam.title,
+            date: te.exam.date,
+            created_at: te.exam.updated_at
         }));
 
         // Format dates for assignments
@@ -99,7 +119,7 @@ export default async function TopicPage({ params }) {
             assignments: formattedAssignments,
             courseTitle,
             topicTitle,
-            relatedExams: formattedExams
+            relatedExams: exams
         };
 
         return <TopicClient initialData={initialData} />;

@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabase/client';
-import { FaRobot, FaLightbulb, FaArrowRight } from 'react-icons/fa';
+import { FaLightbulb, FaArrowRight } from 'react-icons/fa';
 import { MdRefresh } from 'react-icons/md';
+import Image from 'next/image';
+import Feynman from "../../public/characters/Feynman.png"
 
 export default function FeynmanAI({ examId, topicId }) {
     const [conversation, setConversation] = useState([]);
@@ -26,9 +28,7 @@ export default function FeynmanAI({ examId, topicId }) {
             try {
                 const { data, error } = await supabase
                     .from('exams')
-                    .select(`
-                        *,
-                    `)
+                    .select('*')
                     .eq('id', examId)
                     .single();
 
@@ -114,56 +114,77 @@ export default function FeynmanAI({ examId, topicId }) {
     };
 
     return (
-        <div className="w-full max-w-4xl mx-auto p-4 bg-white rounded-lg shadow-lg">
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center">
-                    <FaRobot className="text-blue-500 text-2xl mr-2" />
-                    <h2 className="text-xl font-bold text-gray-800">Mr. Feynman AI</h2>
-                </div>
-                {currentConcept && (
-                    <div className="flex items-center text-sm text-gray-600">
-                        <FaLightbulb className="mr-2 text-yellow-500" />
-                        <span>Exploring: {currentConcept}</span>
+        <div className="w-full max-w-4xl mx-auto p-3 sm:p-6 bg-white rounded-lg shadow-lg">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0 mb-4 sm:mb-6">
+                <div className="flex items-center gap-3">
+                    <div className="relative w-10 h-10 sm:w-12 sm:h-12">
+                        <Image
+                            src={Feynman}
+                            alt="Feynman character"
+                            width={48}
+                            height={48}
+                            className="object-contain"
+                        />
                     </div>
-                )}
-                <button
-                    onClick={handleReset}
-                    className="text-gray-600 hover:text-gray-800 transition-colors"
-                    title="Start Over"
-                >
-                    <MdRefresh className="text-xl" />
-                </button>
+                    <div>
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-800">Mr. Feynman</h2>
+                        <p className="text-xs sm:text-sm text-gray-600">Your Learning Companion</p>
+                    </div>
+                </div>
+                <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-4">
+                    {currentConcept && (
+                        <div className="flex items-center text-xs sm:text-sm text-gray-600 truncate max-w-[200px] sm:max-w-none">
+                            <FaLightbulb className="mr-2 text-yellow-500 flex-shrink-0" />
+                            <span className="truncate">Exploring: {currentConcept}</span>
+                        </div>
+                    )}
+                    <button
+                        onClick={handleReset}
+                        className="text-gray-600 hover:text-gray-800 transition-colors p-2 rounded-full hover:bg-gray-100 flex-shrink-0"
+                        title="Start Over"
+                    >
+                        <MdRefresh className="text-xl" />
+                    </button>
+                </div>
             </div>
 
             {examData && (
-                <div className="mb-4 p-3 bg-blue-50 rounded-lg text-sm text-blue-800">
-                    <p>We're discussing concepts from: <strong>{examData.title}</strong></p>
+                <div className="mb-4 p-3 sm:p-4 bg-blue-50 rounded-lg text-xs sm:text-sm text-blue-800 border border-blue-100">
+                    <p className="font-medium truncate">We're discussing: <strong>{examData.title}</strong></p>
                     {examData.topics && examData.topics.length > 0 && (
-                        <p className="mt-1">Topics: {examData.topics.map(t => t.title).join(', ')}</p>
+                        <p className="mt-1 truncate">Topics: {examData.topics.map(t => t.title).join(', ')}</p>
                     )}
                 </div>
             )}
 
-            <div className="h-96 overflow-y-auto mb-4 p-4 bg-gray-50 rounded-lg">
+            <div className="h-[60vh] sm:h-96 overflow-y-auto mb-4 sm:mb-6 p-3 sm:p-4 bg-gray-50 rounded-lg border border-gray-100">
                 {conversation.map((message, index) => (
                     <div
                         key={index}
-                        className={`mb-4 ${
+                        className={`mb-3 sm:mb-4 ${
                             message.role === 'assistant'
-                                ? 'bg-blue-50 p-3 rounded-lg'
-                                : 'bg-green-50 p-3 rounded-lg ml-4'
+                                ? 'bg-blue-50 p-3 sm:p-4 rounded-lg border-l-4 border-blue-400'
+                                : 'bg-green-50 p-3 sm:p-4 rounded-lg ml-2 sm:ml-4 border-l-4 border-green-400'
                         }`}
                     >
-                        <div className="flex items-start">
+                        <div className="flex items-start gap-2 sm:gap-3">
                             {message.role === 'assistant' && (
-                                <FaRobot className="text-blue-500 mt-1 mr-2" />
+                                <div className="relative w-16 h-16 sm:w-20 sm:h-20 mt-1 flex-shrink-0">
+                                    <Image
+                                        src={Feynman}
+                                        alt="Feynman character"
+                                        width={80}
+                                        height={80}
+                                        className="object-contain"
+                                    />
+                                </div>
                             )}
-                            <div className="flex-1">
-                                <p className={`${
+                            <div className="flex-1 min-w-0">
+                                <p className={`text-sm sm:text-base ${
                                     message.role === 'assistant'
                                         ? 'text-gray-800'
                                         : 'text-gray-700'
-                                }`}>
+                                } break-words`}>
                                     {message.content}
                                 </p>
                             </div>
@@ -172,27 +193,27 @@ export default function FeynmanAI({ examId, topicId }) {
                 ))}
                 {isLoading && (
                     <div className="flex items-center justify-center p-4">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                        <div className="animate-spin rounded-full h-6 w-6 sm:h-8 sm:w-8 border-b-2 border-blue-500"></div>
                     </div>
                 )}
             </div>
 
-            <form onSubmit={handleSubmit} className="flex gap-2">
+            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2 sm:gap-3">
                 <input
                     type="text"
                     value={userInput}
                     onChange={(e) => setUserInput(e.target.value)}
-                    placeholder="Explain the concept in your own words..."
-                    className="flex-1 p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Explain in your own words..."
+                    className="flex-1 p-3 sm:p-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 text-sm sm:text-base"
                     disabled={isLoading}
                 />
                 <button
                     type="submit"
                     disabled={isLoading || !userInput.trim()}
-                    className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full sm:w-auto bg-blue-600 text-white px-4 py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm sm:text-base"
                 >
                     Send
-                    <FaArrowRight />
+                    <FaArrowRight className="text-sm" />
                 </button>
             </form>
         </div>

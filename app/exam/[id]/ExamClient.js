@@ -18,11 +18,14 @@ import { FaBookOpen, FaRobot } from 'react-icons/fa';
 import { MdAutoAwesome } from 'react-icons/md';
 import FeynmanAI from "../../components/FeynmanAI";
 import FeynmanModal from '../../components/FeynmanModal';
+import { toast } from 'react-hot-toast';
 const STATUS_LABELS = {
     0: "Not Started",
     1: "In Progress",
     2: "Completed",
 };
+import Feynman from "../../../public/characters/Feynman.png";
+import Image from "next/image";
 
 // Helper function to calculate days until a date
 const getDaysUntil = (date) => {
@@ -392,6 +395,10 @@ export default function ExamClient({ initialData }) {
     const [isGeneratingExam, setIsGeneratingExam] = useState(false);
     const [isFeynmanOpen, setIsFeynmanOpen] = useState(false);
     const router = useRouter();
+    const [selectedCourse, setSelectedCourse] = useState(null);
+    const [courses, setCourses] = useState([]);
+    const [topics, setTopics] = useState([]);
+
     // Add useEffect to get current user and ensure topic data is loaded
     useEffect(() => {
         const getCurrentUser = async () => {
@@ -412,27 +419,30 @@ export default function ExamClient({ initialData }) {
         
         const fetchTopicData = async () => {
             try {
-                // Get topics for this exam with properly joined course data
-                const { data: topics, error: topicsError } = await supabase
-                    .from('topics')
+                // Get topics for this exam through topic_exams with properly joined course data
+                const { data: topicExams, error: topicExamsError } = await supabase
+                    .from('topic_exams')
                     .select(`
-                        *,
-                        course:courses!topics_course_id_fkey (
+                        topic:topic_id (
                             id,
-                            title
+                            title,
+                            course:courses!inner (
+                                id,
+                                title
+                            )
                         )
                     `)
-                    .filter('exam_list', 'cs', `[{"id": "${initialData.exam.id}"}]`);
+                    .eq('exam_id', initialData.exam.id);
 
-                if (topicsError) throw topicsError;
+                if (topicExamsError) throw topicExamsError;
 
-                // Update exam data with topics and properly map course data
+                // Transform the data to match the expected format
+                const topics = topicExams.map(te => te.topic);
+
+                // Update exam data with topics
                 setExam(prev => ({
                     ...prev,
-                    topics: (topics || []).map(topic => ({
-                        ...topic,
-                        course: topic.course // This will now be properly populated
-                    }))
+                    topics
                 }));
 
                 // Get lessons for these topics
@@ -699,86 +709,75 @@ export default function ExamClient({ initialData }) {
         }
     };
 
-    const handleAddTopic = async (title) => {
+    const fetchTopics = async () => {
         try {
-            // First get the course_id from the first existing topic (if any)
-            let courseId = null;
-            if (exam.topics && exam.topics.length > 0) {
-                courseId = exam.topics[0].course_id;
-            }
-
-            // If no existing topics, we need to get the course_id from the exam's topic
-            if (!courseId && exam.topic) {
-                courseId = exam.topic.course_id;
-            }
-
-            if (!courseId) {
-                throw new Error('No course found for this exam');
-            }
-
-            // Insert the new topic with the course_id
-            const { data: newTopic, error: topicError } = await supabase
-                .from('topics')
-                .insert({
-                    title: title,
-                    exam_list: [{ id: exam.id }],
-                    course_id: courseId,
-                    uid: currentUser?.id
-                })
+            // Fetch topics associated with this exam through topic_exams
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
                 .select(`
-                    *,
-                    course:courses!topics_course_id_fkey (
+                    topic:topic_id (
                         id,
-                        title
+                        title,
+                        course:courses!inner (
+                            id,
+                            title
+                        )
                     )
                 `)
-                .single();
+                .eq('exam_id', initialData.exam.id);
 
-            if (topicError) throw topicError;
+            if (topicExamsError) throw topicExamsError;
 
-            // Update the exam state with the new topic
-            setExam(prev => ({
-                ...prev,
-                topics: [...(prev.topics || []), newTopic]
-            }));
+            // Transform the data to match the expected format
+            const topics = topicExams.map(te => te.topic);
+            setTopics(topics);
+
+        } catch (error) {
+            console.error('Error fetching topics:', error);
+            toast.error('Failed to fetch topics');
+        }
+    };
+
+    const handleAddTopic = async (topicData) => {
+        try {
+            // Create relationship in topic_exams
+            const { error: relationError } = await supabase
+                .from('topic_exams')
+                .insert({
+                    topic_id: topicData.id,
+                    exam_id: initialData.exam.id
+                });
+
+            if (relationError) throw relationError;
+
+            // Fetch updated topics
+            await fetchTopics();
+            toast.success('Topic added successfully');
 
         } catch (error) {
             console.error('Error adding topic:', error);
-            throw new Error(error.message || 'Failed to add topic');
+            toast.error('Failed to add topic');
         }
     };
 
     const handleRemoveTopic = async (topicId) => {
         try {
-            // Get the current topic data
-            const { data: topicData, error: fetchError } = await supabase
-                .from('topics')
-                .select('exam_list')
-                .eq('id', topicId)
-                .single();
+            // Delete relationship from topic_exams
+            const { error: deleteError } = await supabase
+                .from('topic_exams')
+                .delete()
+                .eq('topic_id', topicId)
+                .eq('exam_id', initialData.exam.id);
 
-            if (fetchError) throw fetchError;
+            if (deleteError) throw deleteError;
 
-            // Remove this exam from the exam_list array
-            const updatedExamList = (topicData.exam_list || []).filter(e => e.id !== exam.id);
-
-            // Update the topic with the new exam_list
-            const { error: updateError } = await supabase
-                .from('topics')
-                .update({ exam_list: updatedExamList })
-                .eq('id', topicId);
-
-            if (updateError) throw updateError;
-
-            // Update local state
-            setExam(prev => ({
-                ...prev,
-                topics: prev.topics.filter(t => t.id !== topicId)
-            }));
+            // Fetch updated topics
+            await fetchTopics();
+            toast.success('Topic removed successfully');
 
         } catch (error) {
             console.error('Error removing topic:', error);
-            throw new Error(error.message || 'Failed to remove topic');
+            toast.error('Failed to remove topic');
         }
     };
 
@@ -912,9 +911,9 @@ export default function ExamClient({ initialData }) {
                             </button>
                             <button
                                 onClick={() => setIsFeynmanOpen(true)}
-                                className="flex items-center justify-center flex-1 sm:flex-none px-3 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors min-w-[120px]"
+                                className="flex items-center justify-center flex-1 sm:flex-none px-3 py-2 text-sm bg-yellow-700 text-white rounded-md hover:bg-yellow-800 font-medium transition-colors min-w-[120px]"
                             >
-                                <FaRobot className="mr-2" /> 
+                                <Image src={Feynman} alt="Feynman" width={20} height={20} className="mr-2"/>
                                 <span>Talk with Feynman</span>
                             </button>
                             <button
@@ -977,7 +976,7 @@ export default function ExamClient({ initialData }) {
                         </div>
                         {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
                             <div className="text-gray-700 w-full sm:w-auto">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center">
                                     <p className="whitespace-nowrap">Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
                                     <button
                                         onClick={() => setShowTopicDialog(true)}

@@ -78,7 +78,7 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
             if (topicId) {
                 const { data: lessonsData, error: lessonsError } = await supabase
                     .from('lessons')
-                    .select('id, title, topic_id, practice_question')
+                    .select('id, title, practice_question')
                     .eq('topic_id', topicId)
                     .not('practice_question', 'is', null);
                     
@@ -104,26 +104,27 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
             }
             
             if (examId) {
-                // Fetch topics where the exam_list jsonb array contains the examId
-                console.log('Searching for examId:', examId);
-                
+                // Fetch topics that have this exam through the junction table
                 const { data: topicsData, error: topicsError } = await supabase
-                    .from('topics')
-                    .select('id, title, exam_list')
-                    .filter('exam_list', 'cs', JSON.stringify([{id: examId}]));
+                    .from('topic_exams')
+                    .select(`
+                        topic:topic_id (
+                            id,
+                            title
+                        )
+                    `)
+                    .eq('exam_id', examId);
                 
                 if (topicsError) throw topicsError;
-                
-                console.log('topics data:', topicsData);
                 
                 if (!topicsData || topicsData.length === 0) {
                     setQuestions([]);
                     return;
                 }
                 
-                // Get all topic IDs
-                const topicIds = topicsData.map(topic => topic.id);
-                console.log('Topic IDs:', topicIds);
+                // Transform the data to match the expected format
+                const topics = topicsData.map(item => item.topic);
+                const topicIds = topics.map(topic => topic.id);
                 
                 // Fetch lessons with practice questions for these topics
                 const { data: lessonsData, error: lessonsError } = await supabase
@@ -134,21 +135,15 @@ export default function PracticeQuestionsList({ examId, topicId, alwaysExpanded 
                     
                 if (lessonsError) throw lessonsError;
                 
-                console.log('Lessons data:', lessonsData);
-                
-                // Process practice questions from each lesson
                 let allQuestions = [];
-                
                 lessonsData.forEach(lesson => {
-                    // Find the parent topic for this lesson
-                    const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
+                    const parentTopic = topics.find(topic => topic.id === lesson.topic_id);
                     const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
                     
                     const processedQuestions = processQuestions(lesson, topicTitle);
                     allQuestions = [...allQuestions, ...processedQuestions];
                 });
                 
-                console.log('Processed questions:', allQuestions);
                 setQuestions(allQuestions);
             }
         } catch (error) {

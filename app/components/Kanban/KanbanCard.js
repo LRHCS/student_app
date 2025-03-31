@@ -46,7 +46,7 @@ const KanbanCard = ({ task, onEdit, onDelete }) => {
         dueDay.setHours(0, 0, 0, 0);
         
         const diffTime = dueDay - today;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
         
         if (diffDays < 0) {
             return "Overdue";

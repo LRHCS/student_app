@@ -6,7 +6,7 @@ export default function FeynmanModal({ isOpen, setIsOpen, examId, topicId }) {
 
     return (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center">
-            <div className="relative w-full max-w-4xl mx-4 bg-white rounded-lg shadow-xl animate-fadeIn">
+            <div className="relative w-full max-w-3xl mx-4 bg-white rounded-lg shadow-xl animate-fadeIn">
                 <div className="absolute right-0 top-0 pr-4 pt-4">
                     <button
                         onClick={() => setIsOpen(false)}

@@ -98,9 +98,17 @@ export default async function CoursePage(props) {
         // Filter exams that are associated with the course's topics
         const courseExams = exams.filter(exam => 
             topics.some(topic => 
-                (topic.exam_list || []).some(e => e.id === exam.id)
+                topicIds.includes(topic.id)
             )
         );
+
+        // Get the topic-exam relationships
+        const { data: topicExams, error: topicExamsError } = await supabase
+            .from("topic_exams")
+            .select("topic_id, exam_id")
+            .in("topic_id", topicIds);
+
+        if (topicExamsError) throw topicExamsError;
 
         // Process assignments to get only upcoming ones
         const today = new Date();

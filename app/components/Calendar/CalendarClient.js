@@ -183,27 +183,45 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
     // Define fetchRelationships outside useEffect so it can be called from anywhere
     const fetchRelationships = async () => {
         try {
-            if (!exam?.id) return;
+            // Get all exam IDs that we need to fetch relationships for
+            const examIds = exams.map(exam => exam.id).filter(Boolean);
             
-            // Fetch topics that contain this exam in their exam_list
-            const { data: topics, error: topicsError } = await supabase
-                .from('topics')
+            if (examIds.length === 0) return;
+
+            // Fetch topic_exams with their related topics and courses
+            const { data: examRelations, error: examError } = await supabase
+                .from('topic_exams')
                 .select(`
-                    id,
-                    title,
-                    courses (
+                    exam_id,
+                    topic:topics!inner (
                         id,
-                        title
+                        title,
+                        course:courses!inner (
+                            id,
+                            title
+                        )
                     )
                 `)
-                .contains('exam_list', [{ id: exam.id }]);
+                .in('exam_id', examIds);
 
-            if (topicsError) {
-                console.error('Error fetching topics:', topicsError);
-                return;
-            }
+            if (examError) throw examError;
 
-            setTopics(topics || []);
+            // Create a map of exam_id to topic and course info
+            const examTopicMapping = {};
+            examRelations?.forEach(relation => {
+                examTopicMapping[relation.exam_id] = {
+                    topic: relation.topic,
+                    course: relation.topic.course
+                };
+            });
+
+            setExamTopicMap(examTopicMapping);
+            
+            // Update topics state with unique topics
+            const uniqueTopics = [...new Map(
+                examRelations?.map(relation => [relation.topic.id, relation.topic]) || []
+            ).values()];
+            setTopics(prev => [...prev, ...uniqueTopics]);
 
         } catch (error) {
             console.error('Error fetching relationships:', error);
@@ -212,19 +230,20 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
 
     // NEW: Fetch relationships between exams, topics, and courses
     useEffect(() => {
-        fetchRelationships();
-    }, [exam?.id]); // Only re-run when exam.id changes
+        if (exams.length > 0) {
+            fetchRelationships();
+        }
+    }, [exams]); // Run when exams array changes
 
     // Helper function to get course name for an item
     const getCourseName = (item, itemType) => {
         if (itemType === 'exam') {
-            const topic = topics.find(t => t.exam_list?.some(e => e.id === item.id));
-            return topic?.courses?.title || 'Unknown Course';
-        } else if (itemType === 'assignment') {
-            const topic = topics.find(t => t.id === item.topic_id);
-            return topic?.courses?.title || 'Unknown Course';
+            const examRelation = examTopicMap[item.id];
+            return examRelation?.course?.title || 'Unknown Course';
         }
-        return 'Unknown Course';
+        // For assignments
+        const topic = topics.find(t => t.id === item.topic_id);
+        return topic?.course?.title || 'Unknown Course';
     };
 
     // For handling add modal for exam/assignment
@@ -421,46 +440,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 .single();
 
             if (!error && data) {
-                // Add exam to topics' exam_list
+                // Add exam to topics' topic_exams
                 if (newExam.topic_ids && newExam.topic_ids.length > 0) {
-                    const examData = {
-                        id: data.id,
-                        title: data.title,
-                        date: data.date,
-                        created_at: data.created_at
-                    };
-
-                    // First, get current exam_list for each topic
-                    const { data: currentTopics, error: fetchError } = await supabase
-                        .from('topics')
-                        .select('id, exam_list')
-                        .in('id', newExam.topic_ids);
-
-                    if (fetchError) {
-                        console.error('Error fetching topics:', fetchError);
-                        toast.error('Failed to update topics');
-                        return;
-                    }
-
-                    // Update each topic's exam_list
-                    const updatePromises = currentTopics.map(topic => {
-                        const currentList = topic.exam_list || [];
-                        const newList = [...currentList, examData];
-                        
-                        return supabase
-                            .from('topics')
-                            .update({ exam_list: newList })
-                            .eq('id', topic.id);
-                    });
-
-                    const results = await Promise.all(updatePromises);
-                    const updateError = results.find(r => r.error);
-                    
-                    if (updateError) {
-                        console.error('Error updating topics:', updateError);
-                        toast.error('Failed to update topics');
-                        return;
-                    }
+                    await addExamToTopics(data.id, newExam.topic_ids);
                 }
                 
                 setExams(exams.map(exam => 
@@ -490,46 +472,9 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 .single();
 
             if (!error && data) {
-                // Add exam to topics' exam_list
+                // Add exam to topics' topic_exams
                 if (newExam.topic_ids && newExam.topic_ids.length > 0) {
-                    const examData = {
-                        id: data.id,
-                        title: data.title,
-                        date: data.date,
-                        created_at: data.created_at
-                    };
-
-                    // First, get current exam_list for each topic
-                    const { data: currentTopics, error: fetchError } = await supabase
-                        .from('topics')
-                        .select('id, exam_list')
-                        .in('id', newExam.topic_ids);
-
-                    if (fetchError) {
-                        console.error('Error fetching topics:', fetchError);
-                        toast.error('Failed to update topics');
-                        return;
-                    }
-
-                    // Update each topic's exam_list
-                    const updatePromises = currentTopics.map(topic => {
-                        const currentList = topic.exam_list || [];
-                        const newList = [...currentList, examData];
-                        
-                        return supabase
-                            .from('topics')
-                            .update({ exam_list: newList })
-                            .eq('id', topic.id);
-                    });
-
-                    const results = await Promise.all(updatePromises);
-                    const updateError = results.find(r => r.error);
-                    
-                    if (updateError) {
-                        console.error('Error updating topics:', updateError);
-                        toast.error('Failed to update topics');
-                        return;
-                    }
+                    await addExamToTopics(data.id, newExam.topic_ids);
                 }
                 
                 setExams([...exams, data]);
@@ -722,7 +667,7 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             const { data } = await supabase
                 .from("topics")
                 .select("id")
-                .contains('exam_list', [{ id: examId }]);
+                .contains('topic_exams', [{ exam_id: examId }]);
             
             return data ? data.map(topic => topic.id) : [];
         };
@@ -901,6 +846,50 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             )}
         </div>
     );
+
+    // Add exam to topics
+    const addExamToTopics = async (examId, topicIds) => {
+        try {
+            // Create relationships in topic_exams
+            const relationships = topicIds.map(topicId => ({
+                topic_id: topicId,
+                exam_id: examId
+            }));
+
+            const { error: relationError } = await supabase
+                .from('topic_exams')
+                .insert(relationships);
+
+            if (relationError) throw relationError;
+
+            // Fetch updated relationships
+            await fetchRelationships();
+
+        } catch (error) {
+            console.error('Error adding exam to topics:', error);
+            throw error;
+        }
+    };
+
+    // Remove exam from topics
+    const removeExamFromTopics = async (examId, topicIds) => {
+        try {
+            const { error: deleteError } = await supabase
+                .from('topic_exams')
+                .delete()
+                .eq('exam_id', examId)
+                .in('topic_id', topicIds);
+
+            if (deleteError) throw deleteError;
+
+            // Fetch updated relationships
+            await fetchRelationships();
+
+        } catch (error) {
+            console.error('Error removing exam from topics:', error);
+            throw error;
+        }
+    };
 
     if (loading) {
         return (

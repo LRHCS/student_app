@@ -91,37 +91,56 @@ export default function CourseClient({ initialData }) {
         try {
             if (!currentUser?.id) return;
             
-            // Fetch exams and lessons
-            const [
-                { data: examData, error: examError },
-                { data: lessonsData, error: lessonsError }
-            ] = await Promise.all([
-                supabase
-                    .from("exams")
-                    .select("*")
-                    .eq("uid", currentUser.id),
-                supabase
-                    .from("lessons")
-                    .select("*")
-                    .eq("uid", currentUser.id)
-            ]);
+            // Fetch topics with their exams through topic_exams
+            const { data: topicsWithExams, error: topicsError } = await supabase
+                .from('topics')
+                .select(`
+                    id,
+                    title,
+                    course_id,
+                    topic_exams (
+                        exam:exam_id (
+                            id,
+                            title,
+                            date,
+                            created_at,
+                            uid
+                        )
+                    )
+                `)
+                .eq('course_id', courseId);
 
-            if (examError) throw examError;
+            if (topicsError) throw topicsError;
+
+            // Transform the data to match the expected format
+            const transformedTopics = topicsWithExams.map(topic => ({
+                ...topic,
+                exams: topic.topic_exams
+                    .map(te => te.exam)
+                    .filter(exam => exam.uid === currentUser.id)
+            }));
+
+            setTopics(transformedTopics);
+
+            // Get all exam IDs from the topics
+            const examIds = transformedTopics
+                .flatMap(topic => topic.exams)
+                .map(exam => exam.id);
+
+            // Fetch lessons for these exams
+            const { data: lessonsData, error: lessonsError } = await supabase
+                .from('lessons')
+                .select('*')
+                .eq('uid', currentUser.id)
+                .in('topic_id', transformedTopics.map(t => t.id));
+
             if (lessonsError) throw lessonsError;
 
-            // Filter exams to only those in topics' exam_list
-            const validTopicIds = topics.map(topic => topic.id);
-            const filteredExamData = examData.filter(exam => 
-                topics.some(topic => 
-                    (topic.exam_list || []).some(e => e.id === exam.id)
-                )
-            );
-
-            // Group lessons by exam using topics' exam_list
+            // Group lessons by exam
             const groupedLessons = {};
-            filteredExamData.forEach(exam => {
-                const examTopics = topics.filter(topic => 
-                    (topic.exam_list || []).some(e => e.id === exam.id)
+            examIds.forEach(examId => {
+                const examTopics = transformedTopics.filter(topic => 
+                    topic.exams.some(e => e.id === examId)
                 );
                 
                 const examLessons = lessonsData.filter(lesson => 
@@ -129,28 +148,25 @@ export default function CourseClient({ initialData }) {
                 );
                 
                 if (examLessons.length > 0) {
-                    groupedLessons[exam.id] = examLessons;
+                    groupedLessons[examId] = examLessons;
                 }
             });
 
-            setExams(filteredExamData);
             setExamLessons(groupedLessons);
 
             // Fetch assignments
             const { data: assignmentData, error: assignmentError } = await supabase
-                .from("assignments")
-                .select("*")
-                .eq("uid", currentUser.id);
+                .from('assignments')
+                .select('*')
+                .eq('uid', currentUser.id)
+                .in('topic_id', transformedTopics.map(t => t.id));
 
             if (assignmentError) throw assignmentError;
-            // Filter assignments to only those with topic_id in the current course topics
-            const filteredAssignmentData = assignmentData.filter(assignment => 
-                validTopicIds.includes(assignment.topic_id)
-            );
-            setAssignments(filteredAssignmentData);
+            setAssignments(assignmentData);
 
         } catch (error) {
-            console.error("Error fetching updated data:", error);
+            console.error('Error fetching updated data:', error);
+            toast.error('Failed to fetch updated data');
         }
     };
     
@@ -193,7 +209,7 @@ export default function CourseClient({ initialData }) {
     // Helper function to get topics for an exam
     const getExamTopics = (examId) => {
         return topics.filter(topic => 
-            (topic.exam_list || []).some(exam => exam.id === examId)
+            (topic.exams || []).some(exam => exam.id === examId)
         );
     };
 
@@ -357,7 +373,7 @@ export default function CourseClient({ initialData }) {
                     supabase
                         .from("topics")
                         .update({
-                            exam_list: (topics.find(t => t.id === topic_id)?.exam_list || []).concat({
+                            exams: (topics.find(t => t.id === topic_id)?.exams || []).concat({
                                 id: examData[0].id,
                                 title: examData[0].title,
                                 description: examData[0].description,
@@ -544,7 +560,7 @@ export default function CourseClient({ initialData }) {
 
             // Find all exams that have this topic
             const relevantExamIds = exams
-                .filter(exam => (exam.exam_list || []).some(e => e.id === newNoteData.topic_id))
+                .filter(exam => (exam.exams || []).some(e => e.id === newNoteData.topic_id))
                 .map(exam => exam.id);
 
             // Update examLessons state for each relevant exam
@@ -583,35 +599,26 @@ export default function CourseClient({ initialData }) {
     // Add topic to exam
     const addTopicToExam = async (examId, topicId) => {
         try {
-            const topic = topics.find(t => t.id === topicId);
-            if (!topic) return;
+            // Create relationship in topic_exams
+            const { error: relationError } = await supabase
+                .from('topic_exams')
+                .insert({
+                    topic_id: topicId,
+                    exam_id: examId
+                });
 
-            const examToAdd = exams.find(e => e.id === examId);
-            if (!examToAdd) return;
+            if (relationError) throw relationError;
 
-            const newExamList = [...(topic.exam_list || []), {
-                id: examId,
-                title: examToAdd.title,
-                description: examToAdd.description,
-                created_at: examToAdd.created_at
-            }];
-
-            const { error } = await supabase
-                .from('topics')
-                .update({ exam_list: newExamList })
-                .eq('id', topicId);
-
-            if (error) throw error;
-            
             // Update local state
-            setTopics(prevTopics => prevTopics.map(t => 
-                t.id === topicId 
-                    ? { ...t, exam_list: newExamList }
-                    : t
-            ));
+            setTopics(currentTopics => 
+                currentTopics.map(topic => 
+                    topic.id === topicId
+                        ? { ...topic, exams: [...(topic.exams || []), { id: examId }] }
+                        : topic
+                )
+            );
 
-            toast.success('Topic added to exam successfully');
-            await fetchUpdatedData();
+            toast.success('Topic added to exam successfully!');
         } catch (error) {
             console.error('Error adding topic to exam:', error);
             toast.error('Failed to add topic to exam');
@@ -621,27 +628,25 @@ export default function CourseClient({ initialData }) {
     // Remove topic from exam
     const removeTopicFromExam = async (examId, topicId) => {
         try {
-            const topic = topics.find(t => t.id === topicId);
-            if (!topic) return;
+            // Remove relationship from topic_exams
+            const { error: deleteError } = await supabase
+                .from('topic_exams')
+                .delete()
+                .eq('topic_id', topicId)
+                .eq('exam_id', examId);
 
-            const newExamList = (topic.exam_list || []).filter(exam => exam.id !== examId);
+            if (deleteError) throw deleteError;
 
-            const { error } = await supabase
-                .from('topics')
-                .update({ exam_list: newExamList })
-                .eq('id', topicId);
-
-            if (error) throw error;
-            
             // Update local state
-            setTopics(prevTopics => prevTopics.map(t => 
-                t.id === topicId 
-                    ? { ...t, exam_list: newExamList }
-                    : t
-            ));
+            setTopics(currentTopics => 
+                currentTopics.map(topic => 
+                    topic.id === topicId
+                        ? { ...topic, exams: (topic.exams || []).filter(e => e.id !== examId) }
+                        : topic
+                )
+            );
 
-            toast.success('Topic removed from exam successfully');
-            await fetchUpdatedData();
+            toast.success('Topic removed from exam successfully!');
         } catch (error) {
             console.error('Error removing topic from exam:', error);
             toast.error('Failed to remove topic from exam');
@@ -679,7 +684,7 @@ export default function CourseClient({ initialData }) {
                 const { error: examTopicsError } = await supabase
                     .from("topics")
                     .update({
-                        exam_list: (topics.find(t => t.id === itemToDelete)?.exam_list || []).filter(e => e.id !== itemToDelete)
+                        exams: (topics.find(t => t.id === itemToDelete)?.exams || []).filter(e => e.id !== itemToDelete)
                     })
                     .eq("id", itemToDelete);
                 

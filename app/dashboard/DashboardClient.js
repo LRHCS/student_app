@@ -112,6 +112,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
     const [itemToDelete, setItemToDelete] = useState(null);
     const [deleteType, setDeleteType] = useState(null); // 'course', 'exam', or 'assignment'
+    const [loading, setLoading] = useState(true);
 
     const router = useRouter();
 
@@ -151,7 +152,6 @@ export default function DashboardClient({ initialData, calendarData }) {
                     .select(`
                         id,
                         title,
-                        exam_list,
                         courses (
                             id,
                             title
@@ -173,7 +173,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
                 // Filter out hidden exams and add topic/course info
                 const visibleExams = sharedExams?.map(exam => {
-                    const topic = topics.find(t => t.exam_list?.some(e => e.id === exam.id));
+                    const topic = topics.find(t => t.courses?.some(c => c.id === exam.id));
                     return {
                         ...exam,
                         topics: topic ? [topic] : []
@@ -748,6 +748,68 @@ export default function DashboardClient({ initialData, calendarData }) {
         });
     };
 
+    const fetchTopicsAndExams = async () => {
+        try {
+            // Fetch topics with their courses
+            const { data: topics, error: topicsError } = await supabase
+                .from('topics')
+                .select(`
+                    id,
+                    title,
+                    courses (
+                        id,
+                        title
+                    )
+                `);
+
+            if (topicsError) throw topicsError;
+
+            // Fetch all topic-exam relationships
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
+                .select(`
+                    topic_id,
+                    exam:exam_id (
+                        id,
+                        title,
+                        date,
+                        created_at
+                    )
+                `);
+
+            if (topicExamsError) throw topicExamsError;
+
+            // Group exams by topic
+            const topicExamsMap = topicExams.reduce((acc, te) => {
+                if (!acc[te.topic_id]) {
+                    acc[te.topic_id] = [];
+                }
+                if (te.exam) {
+                    acc[te.topic_id].push(te.exam);
+                }
+                return acc;
+            }, {});
+
+            // Add exams to each topic
+            const topicsWithExams = topics.map(topic => ({
+                ...topic,
+                exams: topicExamsMap[topic.id] || []
+            }));
+
+            setTopics(topicsWithExams);
+            setLoading(false);
+
+        } catch (error) {
+            console.error('Error fetching topics and exams:', error);
+            toast.error('Failed to fetch topics and exams');
+            setLoading(false);
+        }
+    };
+
+    const getTopicForExam = (exam) => {
+        return topics.find(t => t.exams?.some(e => e.id === exam.id));
+    };
+
     return (
         <div className="p-4 relative">
             <div className="flex flex-col gap-4 mb-8">
@@ -758,6 +820,9 @@ export default function DashboardClient({ initialData, calendarData }) {
                     exams={exams} 
                     lessons={lessons} 
                 />
+            </div>
+            <div className="mb-8">
+                
             </div>
 
             </div>

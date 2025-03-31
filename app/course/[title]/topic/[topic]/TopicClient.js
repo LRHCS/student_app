@@ -50,50 +50,49 @@ export default function TopicClient({ initialData }) {
     useEffect(() => {
         const fetchRelatedExamIds = async () => {
             try {
-                // Get exams from the topic's exam_list
-                const examsList = initialData.topic.exam_list || [];
+                // Get exams from topic_exams junction table
+                const { data: topicExams, error: topicExamsError } = await supabase
+                    .from('topic_exams')
+                    .select(`
+                        exam:exam_id (
+                            id,
+                            title,
+                            updated_at,
+                            flashcards
+                        )
+                    `)
+                    .eq('topic_id', initialData.topic.id);
+
+                if (topicExamsError) throw topicExamsError;
                 
-                if (examsList.length > 0) {
+                if (topicExams.length > 0) {
                     // Set the first exam ID for the flashcard component
-                    setFirstExamId(examsList[0].id);
+                    setFirstExamId(topicExams[0].exam.id);
                     
-                    // Fetch complete exam data for each exam in the list
-                    const { data: examsData, error: examsError } = await supabase
-                        .from("exams")
-                        .select("*")
-                        .in("id", examsList.map(exam => exam.id));
-
-                    if (examsError) throw examsError;
-
-                    // Format the exams data with dates and set it to state
-                    const formattedExams = examsData.map(exam => ({
-                        ...exam,
-                        formattedDate: exam.created_at ? new Date(exam.created_at).toLocaleDateString() : null
+                    // Format the exams data with dates
+                    const formattedExams = topicExams.map(te => ({
+                        ...te.exam,
+                        formattedDate: te.exam.updated_at ? new Date(te.exam.updated_at).toLocaleDateString() : null
                     }));
                     
                     setRelatedExams(formattedExams);
                     
                     // Count flashcards across all related exams
-                    const { data: exams } = await supabase
-                        .from("exams")
-                        .select("flashcards")
-                        .in("id", examsList.map(exam => exam.id))
-                        .not("flashcards", "is", null);
-                    
                     let count = 0;
-                    exams?.forEach(exam => {
-                        count += exam.flashcards?.questions?.length || 0;
+                    topicExams.forEach(te => {
+                        count += te.exam.flashcards?.questions?.length || 0;
                     });
                     
                     setFlashcardCount(count);
                 }
             } catch (err) {
                 console.error("Error in fetchRelatedExamIds:", err);
+                toast.error("Failed to fetch exam data");
             }
         };
         
         fetchRelatedExamIds();
-    }, [initialData.topic.id, initialData.topic.exam_list]);
+    }, [initialData.topic.id]);
     
     // Setup realtime subscriptions
     useEffect(() => {
@@ -162,22 +161,45 @@ export default function TopicClient({ initialData }) {
             })
             .subscribe();
         
-        // Create subscription for topics to watch exam_list changes
-        const topicsSubscription = supabase
-            .channel('topics-changes')
+        // Create subscription for topic_exams to watch exam relationship changes
+        const topicExamsSubscription = supabase
+            .channel('topic-exams-changes')
             .on('postgres_changes', {
-                event: 'UPDATE',
+                event: '*',
                 schema: 'public',
-                table: 'topics',
-                filter: `id=eq.${topicId}`
-            }, (payload) => {
-                const { new: newRecord } = payload;
-                if (newRecord.exam_list) {
-                    const formattedExams = newRecord.exam_list.map(exam => ({
-                        ...exam,
-                        formattedDate: exam.created_at ? new Date(exam.created_at).toLocaleDateString() : null
-                    }));
+                table: 'topic_exams',
+                filter: `topic_id=eq.${topicId}`
+            }, async (payload) => {
+                try {
+                    // Fetch updated exam data
+                    const { data: topicExams, error: topicExamsError } = await supabase
+                        .from('topic_exams')
+                        .select(`
+                            exam:exam_id (
+                                id,
+                                title,
+                                date,
+                                created_at
+                            )
+                        `)
+                        .eq('topic_id', topicId);
+
+                    if (topicExamsError) throw topicExamsError;
+
+                    // Transform and update exams state
+                    const formattedExams = topicExams
+                        .map(te => ({
+                            id: te.exam.id,
+                            title: te.exam.title,
+                            date: te.exam.date,
+                            created_at: te.exam.created_at,
+                            formattedDate: te.exam.created_at ? new Date(te.exam.created_at).toLocaleDateString() : null
+                        }))
+                        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
                     setRelatedExams(formattedExams);
+                } catch (error) {
+                    console.error('Error updating exams:', error);
                 }
             })
             .subscribe();
@@ -185,7 +207,7 @@ export default function TopicClient({ initialData }) {
         return () => {
             supabase.removeChannel(lessonsSubscription);
             supabase.removeChannel(assignmentsSubscription);
-            supabase.removeChannel(topicsSubscription);
+            supabase.removeChannel(topicExamsSubscription);
         };
     }, [initialData?.topic?.id]);
     
@@ -663,6 +685,126 @@ export default function TopicClient({ initialData }) {
             setCreatingLessons(false);
         }
     };
+
+    const fetchExams = async () => {
+        try {
+            // Fetch exams associated with this topic through topic_exams
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
+                .select(`
+                    exam:exam_id (
+                        id,
+                        title,
+                        date,
+                        created_at
+                    )
+                `)
+                .eq('topic_id', initialData.topic.id);
+
+            if (topicExamsError) throw topicExamsError;
+
+            // Transform the data to match the expected format
+            const formattedExams = topicExams
+                .map(te => ({
+                    id: te.exam.id,
+                    title: te.exam.title,
+                    date: te.exam.date,
+                    created_at: te.exam.created_at
+                }))
+                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+            setRelatedExams(formattedExams);
+
+        } catch (error) {
+            console.error('Error fetching exams:', error);
+            toast.error('Failed to fetch exams');
+        }
+    };
+
+    const handleAddExam = async (examData) => {
+        try {
+            // Create relationship in topic_exams
+            const { error: relationError } = await supabase
+                .from('topic_exams')
+                .insert({
+                    topic_id: initialData.topic.id,
+                    exam_id: examData.id
+                });
+
+            if (relationError) throw relationError;
+
+            // Fetch updated exams
+            await fetchExams();
+            toast.success('Exam added successfully');
+
+        } catch (error) {
+            console.error('Error adding exam:', error);
+            toast.error('Failed to add exam');
+        }
+    };
+
+    const handleRemoveExam = async (examId) => {
+        try {
+            // Delete relationship from topic_exams
+            const { error: deleteError } = await supabase
+                .from('topic_exams')
+                .delete()
+                .eq('topic_id', initialData.topic.id)
+                .eq('exam_id', examId);
+
+            if (deleteError) throw deleteError;
+
+            // Fetch updated exams
+            await fetchExams();
+            toast.success('Exam removed successfully');
+
+        } catch (error) {
+            console.error('Error removing exam:', error);
+            toast.error('Failed to remove exam');
+        }
+    };
+
+    useEffect(() => {
+        // Format initial exams data
+        const formatExams = async () => {
+            try {
+                // Fetch exams associated with this topic through topic_exams
+                const { data: topicExams, error: topicExamsError } = await supabase
+                    .from('topic_exams')
+                    .select(`
+                        exam:exam_id (
+                            id,
+                            title,
+                            date,
+                            status
+                        )
+                    `)
+                    .eq('topic_id', initialData.topic.id);
+
+                if (topicExamsError) throw topicExamsError;
+
+                // Transform the data to match the expected format
+                const formattedExams = topicExams
+                    .map(te => ({
+                        id: te.exam.id,
+                        title: te.exam.title,
+                        date: te.exam.date,
+                        created_at: te.exam.created_at
+                    }))
+                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+                setRelatedExams(formattedExams);
+
+            } catch (error) {
+                console.error('Error formatting exams:', error);
+                toast.error('Failed to format exams');
+            }
+        };
+
+        formatExams();
+    }, [initialData.topic.id]);
+
+    
 
     return (
         <div className="mx-auto p-4 sm:p-6 relative">

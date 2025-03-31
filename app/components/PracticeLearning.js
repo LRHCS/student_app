@@ -92,98 +92,83 @@ export default function PracticeLearning({
     try {
       let allQuestions = [];
 
-      if (topicId) {
-        // Fetch questions for a specific topic
-        const { data: lessonsData, error: lessonsError } = await supabase
-          .from('lessons')
-          .select('id, title, practice_question')
-          .eq('topic_id', topicId)
-          .not('practice_question', 'is', null);
-          
-        if (lessonsError) throw lessonsError;
-        
-        const { data: topicData } = await supabase
-          .from('topics')
-          .select('title')
-          .eq('id', topicId)
+      // Fetch questions based on examId
+      if (examId) {
+        const { data: examData, error: examError } = await supabase
+          .from("exams")
+          .select("practice_questions")
+          .eq("id", examId)
           .single();
-        
-        const topicTitle = topicData?.title || 'Unknown Topic';
-        
-        lessonsData?.forEach(lesson => {
-          if (lesson.practice_question?.questions) {
-            const questions = lesson.practice_question.questions.map(q => ({
-              id: q.id || Date.now().toString(),
-              state: q.state || "new",
-              question: q.question,
-              answer: q.answer,
-              lapses: q.lapses || 0,
-              rating: q.rating || "New",
-              starred: q.starred || false,
-              interval: q.interval || 0,
-              easeFactor: q.easeFactor || 2.5,
-              repetitions: q.repetitions || 0,
-              lastReviewed: q.lastReviewed || null,
-              source: "lesson",
-              sourceId: lesson.id,
-              lessonTitle: `${lesson.title} (${topicTitle})`
-            }));
-            allQuestions.push(...questions);
-          }
-        });
-      } else if (examId) {
-        // Fetch topics for the exam
-        const { data: topicsData, error: topicsError } = await supabase
-          .from('topics')
-          .select('id, title, exam_list')
-          .filter('exam_list', 'cs', JSON.stringify([{id: examId}]));
-        
-        if (topicsError) throw topicsError;
-        
-        if (topicsData && topicsData.length > 0) {
-          const topicIds = topicsData.map(topic => topic.id);
+
+        if (examError) throw examError;
+
+        if (examData?.practice_questions?.questions) {
+          allQuestions = examData.practice_questions.questions.map(question => ({
+            ...question,
+            source: "exam",
+            sourceId: examId
+          }));
+        }
+      }
+      
+      // Fetch questions based on topicId
+      else if (topicId) {
+        // Get exam IDs from topic_exams junction table
+        const { data: topicExams, error: topicExamsError } = await supabase
+          .from("topic_exams")
+          .select("exam_id")
+          .eq("topic_id", topicId);
           
-          // Fetch lessons with practice questions for these topics
-          const { data: lessonsData, error: lessonsError } = await supabase
-            .from('lessons')
-            .select('id, title, topic_id, practice_question')
-            .in('topic_id', topicIds)
-            .not('practice_question', 'is', null);
-            
-          if (lessonsError) throw lessonsError;
+        if (topicExamsError) throw topicExamsError;
+        
+        if (topicExams?.length > 0) {
+          const examIds = topicExams.map(te => te.exam_id);
           
-          lessonsData?.forEach(lesson => {
-            const parentTopic = topicsData.find(topic => topic.id === lesson.topic_id);
-            const topicTitle = parentTopic ? parentTopic.title : 'Unknown Topic';
+          const { data: relatedExams, error: relatedExamsError } = await supabase
+            .from("exams")
+            .select("id, practice_questions")
+            .in("id", examIds)
+            .not("practice_questions", "is", null);
             
-            if (lesson.practice_question?.questions) {
-              const questions = lesson.practice_question.questions.map(q => ({
-                id: q.id || Date.now().toString(),
-                state: q.state || "new",
-                question: q.question,
-                answer: q.answer,
-                lapses: q.lapses || 0,
-                rating: q.rating || "New",
-                starred: q.starred || false,
-                interval: q.interval || 0,
-                easeFactor: q.easeFactor || 2.5,
-                repetitions: q.repetitions || 0,
-                lastReviewed: q.lastReviewed || null,
-                source: "lesson",
-                sourceId: lesson.id,
-                lessonTitle: `${lesson.title} (${topicTitle})`
-              }));
-              allQuestions.push(...questions);
+          if (relatedExamsError) throw relatedExamsError;
+          
+          relatedExams?.forEach(exam => {
+            if (exam.practice_questions?.questions) {
+              allQuestions.push(...exam.practice_questions.questions.map(question => ({
+                ...question,
+                source: "exam",
+                sourceId: exam.id
+              })));
             }
           });
         }
+      }
+      
+      // Fetch questions based on multiple examIds
+      else if (examIds.length > 0) {
+        const { data: relatedExams, error: relatedExamsError } = await supabase
+          .from("exams")
+          .select("id, practice_questions")
+          .in("id", examIds)
+          .not("practice_questions", "is", null);
+          
+        if (relatedExamsError) throw relatedExamsError;
+        
+        relatedExams?.forEach(exam => {
+          if (exam.practice_questions?.questions) {
+            allQuestions.push(...exam.practice_questions.questions.map(question => ({
+              ...question,
+              source: "exam",
+              sourceId: exam.id
+            })));
+          }
+        });
       }
 
       prepareQuestions(allQuestions);
     } catch (err) {
       console.error("Error fetching practice questions:", err);
       toast.error("Failed to load practice questions");
-    } finally {
       setLoading(false);
     }
   };

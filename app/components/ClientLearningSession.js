@@ -7,13 +7,14 @@ import Link from "next/link";
 import { useTimerContext } from "../contexts/TimerContext";
 import Header from "./Header";
 import { supabase } from "../utils/supabase/client";
-import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion, FaEdit, FaBrain, FaPlus, FaCheckSquare, FaCheck } from "react-icons/fa";
+import { FaBook, FaClipboardCheck, FaGraduationCap, FaChevronDown, FaChevronRight, FaBars, FaPlayCircle, FaQuestion, FaEdit, FaBrain, FaPlus, FaCheckSquare, FaCheck, FaComments } from "react-icons/fa";
 import { IoMdFlashlight } from "react-icons/io";
 import { MdMergeType, MdRefresh, MdTimer, MdCheck, MdClose, MdArrowBack, MdHelp, MdPlayArrow, MdInfo, MdFullscreen, MdFullscreenExit, MdGames } from "react-icons/md";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import PracticeQuestionsList from './PracticeQuestionsList';
 import DeleteModal from './DeleteModal';
+import FeynmanModal from './FeynmanModal';
 
 const ClientLearningSession = ({ initialData }) => {
     const [sessionStarted, setSessionStarted] = useState(false);
@@ -59,6 +60,8 @@ const ClientLearningSession = ({ initialData }) => {
     const [newLessonTitle, setNewLessonTitle] = useState('');
     const [currentUser, setCurrentUser] = useState(null);
     const [gameMenuOpen, setGameMenuOpen] = useState(false);
+    const [feynmanModalOpen, setFeynmanModalOpen] = useState(false);
+    const [selectedExamForFeynman, setSelectedExamForFeynman] = useState(null);
 
     const handleTimerStart = () => {
         setSessionStarted(true);
@@ -1533,7 +1536,18 @@ const ClientLearningSession = ({ initialData }) => {
                                                     </div>
                                                     
                                                     {selectedExam === exam.id && (
-                                                        <div className="p-4 bg-gray-50 border-t flex justify-end">
+                                                        <div className="p-4 bg-gray-50 border-t flex justify-end gap-2 items-center">
+                                                            <button
+                                                                onClick={() => {
+                                                                    setSelectedExamForFeynman(exam);
+                                                                    setFeynmanModalOpen(true);
+                                                                }}
+                                                                className="px-4 py-2 bg-green-600 text-white rounded font-medium transition flex items-center hover:bg-green-700"
+                                                            >
+                                                                <FaComments className="mr-2" />
+                                                                Talk with Feynman
+                                                            </button>
+                                                            
                                                             <button
                                                                 onClick={() => handleStartPracticeExam(exam)}
                                                                 disabled={loadingExamId === exam.id}
@@ -1897,6 +1911,14 @@ const ClientLearningSession = ({ initialData }) => {
                 )}
 
             </div>
+
+            {/* Add Feynman Modal at the end of the component, just before the final closing div */}
+            <FeynmanModal 
+                isOpen={feynmanModalOpen}
+                setIsOpen={setFeynmanModalOpen}
+                examId={selectedExamForFeynman?.id}
+                topicId={selectedExamForFeynman?.topic_id}
+            />
         </div>
     );
 };

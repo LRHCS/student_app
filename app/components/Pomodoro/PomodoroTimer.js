@@ -573,7 +573,7 @@ const PomodoroTimer = ({
             <>
                 {streakCelebrationComponent}
                 
-                <div className={`fixed bottom-4 right-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
+                <div className={`fixed bottom-4 left-4 z-50 transition-all duration-500 ease-in-out text-black hidden md:block ${
                     inline && transitionState === 'transitioning' ? 
                     'opacity-0 transform scale-150 -translate-y-16' : 
                     'opacity-100 transform scale-100'

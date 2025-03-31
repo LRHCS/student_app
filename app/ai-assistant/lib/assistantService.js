@@ -1311,22 +1311,17 @@ class AssistantService {
 
       if (examError) throw examError;
 
-      // Add exam to topics' exam_list
-      const examData = {
-        id: exam.id,
-        title: exam.title,
-        description: exam.description,
-        created_at: exam.created_at
-      };
+      // Create relationships in topic_exams table
+      const topicExamRelations = params.topicIds.map(topicId => ({
+        topic_id: topicId,
+        exam_id: exam.id
+      }));
 
-      const { error: topicsError } = await this.supabase
-        .from('topics')
-        .update({
-          exam_list: this.supabase.raw(`coalesce(exam_list, '[]'::jsonb) || '${JSON.stringify([examData])}'::jsonb`)
-        })
-        .in('id', params.topicIds);
+      const { error: relationError } = await this.supabase
+        .from('topic_exams')
+        .insert(topicExamRelations);
 
-      if (topicsError) throw topicsError;
+      if (relationError) throw relationError;
 
       return {
         message: `Created exam "${exam.title}" successfully`,
@@ -1344,29 +1339,37 @@ class AssistantService {
   async handleReadExam(params) {
     try {
       const { examId } = params;
-      
+
       // Get exam details
       const { data: exam, error: examError } = await this.supabase
         .from('exams')
         .select('*')
         .eq('id', examId)
         .single();
-        
+
       if (examError) throw examError;
 
-      // Get topics that contain this exam
-      const { data: topics, error: topicsError } = await this.supabase
-        .from('topics')
-        .select('*, courses(title)')
-        .contains('exam_list', [{ id: examId }]);
+      // Get topics that are associated with this exam through topic_exams
+      const { data: topicExams, error: topicExamsError } = await this.supabase
+        .from('topic_exams')
+        .select(`
+          topic:topic_id (
+            id,
+            title,
+            courses (
+              title
+            )
+          )
+        `)
+        .eq('exam_id', examId);
 
-      if (topicsError) throw topicsError;
+      if (topicExamsError) throw topicExamsError;
 
       // Format response
-      const formattedTopics = topics.map(topic => ({
-        id: topic.id,
-        title: topic.title,
-        courseName: topic.courses?.title || 'Unknown Course'
+      const formattedTopics = topicExams.map(te => ({
+        id: te.topic.id,
+        title: te.topic.title,
+        courseName: te.topic.courses?.title || 'Unknown Course'
       }));
 
       return {
@@ -1398,44 +1401,40 @@ class AssistantService {
       if (examError) throw examError;
 
       if (newTopicIds && newTopicIds.length > 0) {
-        // Get current topics that have this exam
-        const { data: currentTopics } = await this.supabase
-          .from('topics')
-          .select('id, exam_list')
-          .contains('exam_list', [{ id: examId }]);
+        // Get current topic-exam relationships
+        const { data: currentTopicExams } = await this.supabase
+          .from('topic_exams')
+          .select('topic_id')
+          .eq('exam_id', examId);
 
-        // Remove exam from topics that are no longer associated
-        const topicsToRemoveFrom = currentTopics
-          .filter(topic => !newTopicIds.includes(topic.id))
-          .map(topic => topic.id);
+        const currentTopicIds = currentTopicExams.map(te => te.topic_id);
 
-        if (topicsToRemoveFrom.length > 0) {
+        // Remove relationships that are no longer needed
+        const topicIdsToRemove = currentTopicIds.filter(id => !newTopicIds.includes(id));
+        if (topicIdsToRemove.length > 0) {
           const { error: removeError } = await this.supabase
-            .from('topics')
-            .update({
-              exam_list: this.supabase.raw(`exam_list - '${examId}'::jsonb`)
-            })
-            .in('id', topicsToRemoveFrom);
+            .from('topic_exams')
+            .delete()
+            .eq('exam_id', examId)
+            .in('topic_id', topicIdsToRemove);
 
           if (removeError) throw removeError;
         }
 
-        // Add exam to new topics
-        const { data: examData } = await this.supabase
-          .from('exams')
-          .select('id, title, description, created_at')
-          .eq('id', examId)
-          .single();
+        // Add new relationships
+        const topicIdsToAdd = newTopicIds.filter(id => !currentTopicIds.includes(id));
+        if (topicIdsToAdd.length > 0) {
+          const newRelations = topicIdsToAdd.map(topicId => ({
+            topic_id: topicId,
+            exam_id: examId
+          }));
 
-        const { error: addError } = await this.supabase
-          .from('topics')
-          .update({
-            exam_list: this.supabase.raw(`coalesce(exam_list, '[]'::jsonb) || '${JSON.stringify([examData])}'::jsonb`)
-          })
-          .in('id', newTopicIds)
-          .not('exam_list', '@>', `[{"id": "${examId}"}]`);
+          const { error: addError } = await this.supabase
+            .from('topic_exams')
+            .insert(newRelations);
 
-        if (addError) throw addError;
+          if (addError) throw addError;
+        }
       }
 
       return {
@@ -1455,34 +1454,26 @@ class AssistantService {
     try {
       const { examId } = params;
 
-      // First remove exam from all topics' exam_list
-      const { error: topicsError } = await this.supabase
-        .from('topics')
-        .update({
-          exam_list: this.supabase.raw(`exam_list - '${examId}'::jsonb`)
-        })
-        .contains('exam_list', [{ id: examId }]);
+      // First remove all relationships from topic_exams
+      const { error: deleteRelationsError } = await this.supabase
+        .from('topic_exams')
+        .delete()
+        .eq('exam_id', examId);
 
-      if (topicsError) throw topicsError;
+      if (deleteRelationsError) throw deleteRelationsError;
 
-      // Then delete the exam itself
-      const { error: examError } = await this.supabase
+      // Then delete the exam
+      const { error: deleteExamError } = await this.supabase
         .from('exams')
         .delete()
         .eq('id', examId);
 
-      if (examError) throw examError;
+      if (deleteExamError) throw deleteExamError;
 
-      return {
-        success: true,
-        message: 'Exam deleted successfully'
-      };
+      return { success: true };
     } catch (error) {
-      console.error('Error in handleDeleteExam:', error);
-      return {
-        success: false,
-        error: 'Failed to delete exam'
-      };
+      console.error('Error deleting exam:', error);
+      throw error;
     }
   }
 
@@ -1496,22 +1487,14 @@ class AssistantService {
 
       if (examsError) throw examsError;
 
-      // For each exam, get the topics that contain it in their exam_list
-      const examPromises = exams.map(async exam => {
-        const { data: topics, error: topicsError } = await this.supabase
-          .from('topics')
-          .select('id, title')
-          .contains('exam_list', [{ id: exam.id }]);
-
-        if (topicsError) throw topicsError;
-
+      // For each exam, get its topics through topic_exams
+      const examsWithTopics = await Promise.all(exams.map(async exam => {
+        const topics = await this.getTopicsForExam(exam.id);
         return {
           ...exam,
-          topics: topics || []
+          topics
         };
-      });
-
-      const examsWithTopics = await Promise.all(examPromises);
+      }));
 
       return {
         message: `Found ${exams.length} exams`,
@@ -1845,6 +1828,142 @@ class AssistantService {
       lowConfidence: true,
       detectedIntent: intent
     };
+  }
+
+  async addExamToTopics(examId, topicIds) {
+    try {
+      // Create relationships in topic_exams
+      const relationships = topicIds.map(topicId => ({
+        topic_id: topicId,
+        exam_id: examId
+      }));
+
+      const { error: relationError } = await this.supabase
+        .from('topic_exams')
+        .insert(relationships);
+
+      if (relationError) throw relationError;
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error adding exam to topics:', error);
+      throw error;
+    }
+  }
+
+  async removeExamFromTopics(examId, topicIds) {
+    try {
+      const { error: deleteError } = await this.supabase
+        .from('topic_exams')
+        .delete()
+        .eq('exam_id', examId)
+        .in('topic_id', topicIds);
+
+      if (deleteError) throw deleteError;
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error removing exam from topics:', error);
+      throw error;
+    }
+  }
+
+  async getTopicsForExam(examId) {
+    try {
+      const { data: topicExams, error: topicExamsError } = await this.supabase
+        .from('topic_exams')
+        .select(`
+          topic:topic_id (
+            id,
+            title,
+            course:courses!inner (
+              id,
+              title
+            )
+          )
+        `)
+        .eq('exam_id', examId);
+
+      if (topicExamsError) throw topicExamsError;
+
+      return topicExams.map(te => te.topic);
+    } catch (error) {
+      console.error('Error getting topics for exam:', error);
+      throw error;
+    }
+  }
+
+  async getExamsForTopic(topicId) {
+    try {
+      const { data: topicExams, error: topicExamsError } = await this.supabase
+        .from('topic_exams')
+        .select(`
+          exam:exam_id (
+            id,
+            title,
+            date,
+            created_at
+          )
+        `)
+        .eq('topic_id', topicId);
+
+      if (topicExamsError) throw topicExamsError;
+
+      return topicExams.map(te => te.exam);
+    } catch (error) {
+      console.error('Error getting exams for topic:', error);
+      throw error;
+    }
+  }
+
+  async deleteExam(examId) {
+    try {
+      // First remove all relationships from topic_exams
+      const { error: deleteRelationsError } = await this.supabase
+        .from('topic_exams')
+        .delete()
+        .eq('exam_id', examId);
+
+      if (deleteRelationsError) throw deleteRelationsError;
+
+      // Then delete the exam
+      const { error: deleteExamError } = await this.supabase
+        .from('exams')
+        .delete()
+        .eq('id', examId);
+
+      if (deleteExamError) throw deleteExamError;
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error deleting exam:', error);
+      throw error;
+    }
+  }
+
+  async getExamsWithTopics() {
+    try {
+      // Get all exams
+      const { data: exams, error: examsError } = await this.supabase
+        .from('exams')
+        .select('id, title, date, created_at');
+
+      if (examsError) throw examsError;
+
+      // For each exam, get its topics through topic_exams
+      const examsWithTopics = await Promise.all(exams.map(async exam => {
+        const topics = await this.getTopicsForExam(exam.id);
+        return {
+          ...exam,
+          topics
+        };
+      }));
+
+      return examsWithTopics;
+    } catch (error) {
+      console.error('Error getting exams with topics:', error);
+      throw error;
+    }
   }
 }
 
