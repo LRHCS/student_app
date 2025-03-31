@@ -174,7 +174,7 @@ const StatusColumn = ({ status, lessons, moveLesson, exam, addLesson, deleteLess
     return (
         <div 
             ref={drop} 
-            className={`w-full md:w-1/4 p-4 bg-gray-100 rounded-md ${isOver ? "bg-gray-200" : ""}
+            className={`w-full p-4 bg-gray-100 rounded-md ${isOver ? "bg-gray-200" : ""}
                 mb-4 md:mb-0 md:mr-4 last:mr-0`}
         >
             <div className="flex items-center justify-between mb-4">
@@ -378,6 +378,8 @@ export default function ExamClient({ initialData }) {
     const [lessons, setLessons] = useState(initialData.lessons);
     const [isEditingDate, setIsEditingDate] = useState(false);
     const [editedDate, setEditedDate] = useState(initialData.exam.date || '');
+    const [isEditingTitle, setIsEditingTitle] = useState(false);
+    const [editedTitle, setEditedTitle] = useState(initialData.exam.title || '');
     const [currentUser, setCurrentUser] = useState(null);
     const [topicId, setTopicId] = useState(initialData.exam.topic?.id || null);
     const [showShareDialog, setShowShareDialog] = useState(false);
@@ -629,6 +631,29 @@ export default function ExamClient({ initialData }) {
         }
     };
 
+    const handleTitleUpdate = async () => {
+        try {
+            if (!editedTitle.trim()) {
+                return;
+            }
+
+            const { error } = await supabase
+                .from("exams")
+                .update({ title: editedTitle.trim() })
+                .eq("id", exam.id);
+            
+            if (error) throw error;
+            
+            setExam(prev => ({
+                ...prev,
+                title: editedTitle.trim()
+            }));
+            setIsEditingTitle(false);
+        } catch (error) {
+            console.error("Error updating title:", error);
+        }
+    };
+
     const handleShareClick = () => {
         setShowShareDialog(true);
     };
@@ -795,9 +820,56 @@ export default function ExamClient({ initialData }) {
                 </div>
                 <ProfileLink />
                 <div className="mb-6">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4 mb-5">
-                            <h1 className="text-3xl font-bold ">{exam.title}</h1>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+                        <div className="flex items-center gap-4">
+                            {isEditingTitle ? (
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={editedTitle}
+                                        onChange={(e) => setEditedTitle(e.target.value)}
+                                        className="text-2xl sm:text-3xl font-bold p-1 border rounded"
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                handleTitleUpdate();
+                                            } else if (e.key === 'Escape') {
+                                                setIsEditingTitle(false);
+                                                setEditedTitle(exam.title);
+                                            }
+                                        }}
+                                    />
+                                    <div className="flex gap-1">
+                                        <button
+                                            onClick={handleTitleUpdate}
+                                            className="text-green-600 hover:text-green-800 p-1"
+                                            title="Save title"
+                                        >
+                                            <MdCheck size={20} />
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setIsEditingTitle(false);
+                                                setEditedTitle(exam.title);
+                                            }}
+                                            className="text-red-600 hover:text-red-800 p-1"
+                                            title="Cancel"
+                                        >
+                                            <MdClose size={20} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex items-center">
+                                    <h1 className="text-2xl sm:text-3xl font-bold">{exam.title}</h1>
+                                    <button
+                                        onClick={() => setIsEditingTitle(true)}
+                                        className="text-gray-500 hover:text-gray-700 p-2"
+                                        title="Edit title"
+                                    >
+                                        <MdEdit size={20} />
+                                    </button>
+                                </div>
+                            )}
                             <select
                                 value={examStatus}
                                 onChange={async (e) => {
@@ -819,7 +891,7 @@ export default function ExamClient({ initialData }) {
                                         console.error("Error updating exam status:", error);
                                     }
                                 }}
-                                className={`px-3 py-1 text-sm border rounded-md ${
+                                className={`px-2 sm:px-3 py-1 text-sm border rounded-md ${
                                     examStatus === 0 ? 'bg-gray-200 text-gray-800' : 
                                     examStatus === 1 ? 'bg-blue-200 text-blue-800' : 
                                     'bg-green-200 text-green-800'
@@ -830,53 +902,53 @@ export default function ExamClient({ initialData }) {
                                 <option value="2" className="text-green-800 bg-green-200">Completed</option>
                             </select>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setIsFeynmanOpen(true)}
-                                className="inline-flex items-center bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap"
-                            >
-                                <FaRobot className="mr-2" /> AI Tutor
-                            </button>
-                            
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 onClick={handleCreatePracticeExam}
-                                className={`inline-flex items-center bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition-colors whitespace-nowrap`}
+                                className="flex items-center justify-center flex-1 sm:flex-none px-3 py-2 text-sm bg-violet-600 text-white rounded-md hover:bg-violet-700 font-medium transition-colors min-w-[120px]"
                             >
-                                <MdAutoAwesome className="mr-2" /> Create Practice Exam
+                                <MdAutoAwesome className="mr-2" /> 
+                                <span>Create Practice Exam</span>
                             </button>
-
+                            <button
+                                onClick={() => setIsFeynmanOpen(true)}
+                                className="flex items-center justify-center flex-1 sm:flex-none px-3 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors min-w-[120px]"
+                            >
+                                <FaRobot className="mr-2" /> 
+                                <span>Talk with Feynman</span>
+                            </button>
                             <button
                                 onClick={handleShareClick}
-                                className="flex items-center px-3 py-1 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors py-2 px-4"
+                                className="flex items-center justify-center flex-1 sm:flex-none px-3 py-2 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors min-w-[120px]"
                             >
-                                <MdShare className="mr-1" />
-                                Share
+                                <MdShare className="mr-2" />
+                                <span>Share</span>
                             </button>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <div className="text-gray-600 flex items-center">
-                            <span>Date: </span>
+                    <div className="flex flex-col  items-start gap-4 mb-4">
+                        <div className="text-gray-600 flex items-center w-full sm:w-auto">
+                            <span className="whitespace-nowrap">Date: </span>
                             {isEditingDate ? (
-                                <div className="flex items-center">
+                                <div className="flex items-center flex-1 sm:flex-none">
                                     <input
                                         type="date"
                                         value={editedDate || ''}
                                         onChange={(e) => setEditedDate(e.target.value)}
-                                        className="p-1 border rounded"
+                                        className="p-2 border rounded flex-1 sm:flex-none"
                                         min={new Date().toISOString().split('T')[0]}
                                     />
                                     <div className="flex ml-2">
                                         <button
                                             onClick={handleDateUpdate}
-                                            className="text-green-600 hover:text-green-800 mr-2"
+                                            className="text-green-600 hover:text-green-800 mr-2 p-2"
                                             title="Save date"
                                         >
                                             <MdCheck size={20} />
                                         </button>
                                         <button
                                             onClick={() => setIsEditingDate(false)}
-                                            className="text-red-600 hover:text-red-800"
+                                            className="text-red-600 hover:text-red-800 p-2"
                                             title="Cancel"
                                         >
                                             <MdClose size={20} />
@@ -884,8 +956,8 @@ export default function ExamClient({ initialData }) {
                                     </div>
                                 </div>
                             ) : (
-                                <>
-                                    <span className="ml-2">
+                                <div className="flex items-center flex-1 sm:flex-none">
+                                    <span className="">
                                         {exam.date 
                                             ? formatDaysUntil(getDaysUntil(exam.date)+1) 
                                             : 'No date set'}
@@ -895,74 +967,74 @@ export default function ExamClient({ initialData }) {
                                             setEditedDate(exam.date || '');
                                             setIsEditingDate(true);
                                         }}
-                                        className="ml-2 text-gray-500 hover:text-gray-700"
+                                        className="text-gray-500 hover:text-gray-700 p-2"
                                         title="Edit date"
                                     >
                                         <MdEdit size={18} />
                                     </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                    {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
-                        <div className="text-gray-700">
-                            <div className="flex items-center gap-2">
-                                <p>Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
-                                <button
-                                    onClick={() => setShowTopicDialog(true)}
-                                    className="text-gray-500 hover:text-gray-700"
-                                    title="Add new topic"
-                                >
-                                    <MdAdd size={20} />
-                                </button>
-                            </div>
-                            {exam.topics && exam.topics.length > 0 ? (
-                                <div className="inline">
-                                    {exam.topics.map((topic, index) => (
-                                        <div key={topic.id} className="inline-flex items-center group">
-                                            <span className="mx-1">•</span>
-                                            <Link 
-                                                href={`/course/${encodeURIComponent(topic.course?.title || '')}/topic/${encodeURIComponent(topic.title || '')}`}
-                                                className="text-blue-600 hover:underline"
-                                            >
-                                                {topic.title}
-                                            </Link>
-                                            <button
-                                                onClick={async () => {
-                                                    if (window.confirm(`Are you sure you want to remove "${topic.title}" from this exam?`)) {
-                                                        try {
-                                                            await handleRemoveTopic(topic.id);
-                                                        } catch (error) {
-                                                            alert('Failed to remove topic: ' + error.message);
-                                                        }
-                                                    }
-                                                }}
-                                                className="ml-1 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity"
-                                                title="Remove topic"
-                                            >
-                                                <MdDelete size={16} />
-                                            </button>
-                                        </div>
-                                    ))}
                                 </div>
-                            ) : (
-                                <Link 
-                                    href={`/course/${encodeURIComponent(exam.topic?.course?.title || '')}/topic/${encodeURIComponent(exam.topic?.title || '')}`}
-                                    className="text-blue-600 hover:underline"
-                                >
-                                    {exam.topic?.title}
-                                </Link>
                             )}
                         </div>
-                    )}
+                        {(exam.topic || (exam.topics && exam.topics.length > 0)) && (
+                            <div className="text-gray-700 w-full sm:w-auto">
+                                <div className="flex items-center gap-2">
+                                    <p className="whitespace-nowrap">Topic{exam.topics && exam.topics.length > 1 ? 's' : ''}: </p>
+                                    <button
+                                        onClick={() => setShowTopicDialog(true)}
+                                        className="text-gray-500 hover:text-gray-700 p-2"
+                                        title="Add new topic"
+                                    >
+                                        <MdAdd size={20} />
+                                    </button>
+                                </div>
+                                {exam.topics && exam.topics.length > 0 ? (
+                                    <div className="inline">
+                                        {exam.topics.map((topic, index) => (
+                                            <div key={topic.id} className="inline-flex items-center group">
+                                                <span className="mx-1">•</span>
+                                                <Link 
+                                                    href={`/course/${encodeURIComponent(topic.course?.title || '')}/topic/${encodeURIComponent(topic.title || '')}`}
+                                                    className="text-blue-600 hover:underline"
+                                                >
+                                                    {topic.title}
+                                                </Link>
+                                                <button
+                                                    onClick={async () => {
+                                                        if (window.confirm(`Are you sure you want to remove "${topic.title}" from this exam?`)) {
+                                                            try {
+                                                                await handleRemoveTopic(topic.id);
+                                                            } catch (error) {
+                                                                alert('Failed to remove topic: ' + error.message);
+                                                            }
+                                                        }
+                                                    }}
+                                                    className="ml-1 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                    title="Remove topic"
+                                                >
+                                                    <MdDelete size={16} />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <Link 
+                                        href={`/course/${encodeURIComponent(exam.topic?.course?.title || '')}/topic/${encodeURIComponent(exam.topic?.title || '')}`}
+                                        className="text-blue-600 hover:underline"
+                                    >
+                                        {exam.topic?.title}
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Study Materials Section (combines Flashcards and Practice Questions) */}
                 <StudyMaterialsSection topicId={topicId} examId={exam?.id} flashcardCount={flashcardCount}/>
 
                 <h2 className="text-xl font-semibold mt-8 mb-4">Lessons</h2>
-                <div className="flex flex-col md:flex-row md:space-x-4">
-                    {[0, 1, 2, 3].map((status) => {
+                <div className="flex flex-col lg:flex-row md:space-x justify-between">
+                    {[0, 1, 2].map((status) => {
                         const filteredLessons = lessons.filter((lesson) => lesson?.status === status);
                         return (
                             <StatusColumn

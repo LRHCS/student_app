@@ -856,7 +856,7 @@ const Header = () => {
 
   return (
     <>
-      <header className="absolute right-4 top-2 z-50 p-4 bg-transparent">
+      <header className="absolute right-4 top-0 z-50 p-4 bg-transparent">
         <div className="flex items-center gap-3 rounded-lg px-3 py-2">
           {/* Desktop-only buttons */}
           <button
@@ -985,27 +985,38 @@ const Header = () => {
                 {showMobileMenu && (
                   <div 
                     ref={mobileMenuRef}
-                    className="absolute top-10 right-[-10px] bg-white shadow-lg rounded-lg p-2 w-48 z-50 md:hidden border border-black backdrop-blur-md"
+                    className="fixed inset-0 bg-white z-50 md:hidden overflow-y-auto"
                   >
-                    <div className="py-1">
+                    {/* Mobile Menu Header */}
+                    <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between">
+                      <h2 className="text-lg font-semibold">Menu</h2>
+                      <button
+                        onClick={() => setShowMobileMenu(false)}
+                        className="p-2 rounded-full hover:bg-gray-100"
+                      >
+                        <RxCross1 className="w-6 h-6" />
+                      </button>
+                    </div>
+
+                    <div className="p-4">
                       {/* XP Level in mobile menu */}
-                      <div className="flex items-center px-4 py-2 border-b border-gray-200 mb-1">
-                        <div className="relative h-10 w-10 mr-3">
+                      <div className="flex items-center px-4 py-3 border-b border-gray-200 mb-2">
+                        <div className="relative h-12 w-12 mr-3">
                           <Image
                             src={user.avatar} 
                             alt="Profile" 
-                            className="h-10 w-10 rounded-full object-cover"
+                            className="h-12 w-12 rounded-full object-cover"
                             fill={true}
                           />
                         </div>
-                        <div>
+                        <div className="flex-1">
                           <div className="flex items-center">
                             <p className="font-medium mr-2">{user.display_name}</p>
                             <span className={`${getLevelColor(userLevel)} text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center`}>
                               {userLevel}
                             </span>
                           </div>
-                          <p className="text-sm">{user.email}</p>
+                          <p className="text-sm text-gray-600">{user.email}</p>
                           <div className="w-full bg-gray-200 rounded-full h-2 mt-1">
                             <div 
                               className={`${getLevelColor(userLevel)} h-2 rounded-full`} 
@@ -1015,117 +1026,115 @@ const Header = () => {
                         </div>
                       </div>
                       
-                      {/* Search button in mobile menu */}
-                      <button
-                        onClick={() => {
-                          toggleSearch();
-                          setShowMobileMenu(false);
-                        }}
-                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                      >
-                        <RiSearchLine className="w-4 h-4 mr-3" />
-                        Search
-                      </button>
-                      
-                      {/* Daily Tasks Progress in mobile menu */}
-                      <Link
-                        href="/tasks"
-                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                        onClick={() => setShowMobileMenu(false)}
-                      >
-                        <RiTaskLine className="w-4 h-4 mr-3 text-green-600" />
-                        <span className="ml-1">Tasks</span>
-                        <div className="ml-auto flex items-center">
-                          <div className="w-10 bg-gray-200 rounded-full h-2 overflow-hidden mr-1">
-                            <div 
-                              className="bg-green-500 h-2 rounded-full" 
-                              style={{ width: `${dailyTasksProgress}%` }}
-                            ></div>
+                      {/* Mobile Menu Items */}
+                      <div className="space-y-1">
+                        <button
+                          onClick={() => {
+                            toggleSearch();
+                            setShowMobileMenu(false);
+                          }}
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                        >
+                          <RiSearchLine className="w-5 h-5 mr-3" />
+                          Search
+                        </button>
+                        
+                        <Link
+                          href="/tasks"
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <RiTaskLine className="w-5 h-5 mr-3 text-green-600" />
+                          <span>Tasks</span>
+                          <div className="ml-auto flex items-center">
+                            <div className="w-16 bg-gray-200 rounded-full h-2 overflow-hidden mr-2">
+                              <div 
+                                className="bg-green-500 h-2 rounded-full" 
+                                style={{ width: `${dailyTasksProgress}%` }}
+                              ></div>
+                            </div>
+                            <span className="text-sm text-gray-600">{dailyClaimedTasks ? dailyClaimedTasks.length : 0}/{dailyTaskCount}</span>
                           </div>
-                          <span className="text-xs text-gray-600">{dailyClaimedTasks ? dailyClaimedTasks.length : 0}/{dailyTaskCount}</span>
-                        </div>
-                      </Link>
-                      
-                      {/* Tasks Streak in mobile menu */}
-                      <Link
-                        href="/tasks"
-                        className={`w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded ${isTaskStreakMaintained && tasksStreak > 0 ? 'bg-orange-50' : ''}`}
-                        onClick={() => setShowMobileMenu(false)}
-                      >
-                        <FaTasks className="w-4 h-4 mr-3 text-purple-600" />
-                        <span>Tasks Streak</span>
-                        <div className="ml-auto flex items-center text-purple-700">
-                          <span className={`font-medium ${isTaskStreakMaintained && tasksStreak > 0 ? 'text-orange-600' : ''}`}>
-                            {tasksStreak}
-                            {isTaskStreakMaintained && tasksStreak > 0 && (
-                              <span className="ml-1 text-orange-500" title="Streak maintained from yesterday">
-                                <RiTimeLine className="inline-block w-3 h-3" />
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </Link>
-                      
-                      <button
-                        onClick={() => {
-                          toggleDarkMode();
-                          setShowMobileMenu(false);
-                        }}
-                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                      >
-                        {isDarkMode ? <SunIcon /> : <MoonIcon />}
-                        <span className="ml-2">{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
-                      </button>
-                      
-                      <Link 
-                        href="/lsession" 
-                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                        onClick={() => setShowMobileMenu(false)}
-                      >
-                        <RiFocus2Line className="w-5 h-5" />
-                        <span className="ml-2">Learning Session</span>
-                      </Link>
-                      
-                      <Link 
-                        href="/tasks" 
-                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded relative"
-                        onClick={() => setShowMobileMenu(false)}
-                      >
-                        <FaTasks className="w-5 h-5" />
-                        <span className="ml-2">Tasks</span>
-                        {unclaimedTasks > 0 && (
-                          <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-0.5">
-                            {unclaimedTasks}
-                          </span>
-                        )}
-                      </Link>
+                        </Link>
+                        
+                        <Link
+                          href="/tasks"
+                          className={`w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg ${isTaskStreakMaintained && tasksStreak > 0 ? 'bg-orange-50' : ''}`}
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <FaTasks className="w-5 h-5 mr-3 text-purple-600" />
+                          <span>Tasks Streak</span>
+                          <div className="ml-auto flex items-center text-purple-700">
+                            <span className={`font-medium ${isTaskStreakMaintained && tasksStreak > 0 ? 'text-orange-600' : ''}`}>
+                              {tasksStreak}
+                              {isTaskStreakMaintained && tasksStreak > 0 && (
+                                <span className="ml-1 text-orange-500" title="Streak maintained from yesterday">
+                                  <RiTimeLine className="inline-block w-4 h-4" />
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        </Link>
+                        
+                        <button
+                          onClick={() => {
+                            toggleDarkMode();
+                            setShowMobileMenu(false);
+                          }}
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                        >
+                          {isDarkMode ? <SunIcon /> : <MoonIcon />}
+                          <span className="ml-3">{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                        </button>
+                        
+                        <Link 
+                          href="/lsession" 
+                          className="flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <RiFocus2Line className="w-5 h-5 mr-3" />
+                          <span>Learning Session</span>
+                        </Link>
+                        
+                        <Link 
+                          href="/tasks" 
+                          className="flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg relative"
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <FaTasks className="w-5 h-5 mr-3" />
+                          <span>Tasks</span>
+                          {unclaimedTasks > 0 && (
+                            <span className="ml-auto bg-red-500 text-white text-sm rounded-full px-2.5 py-0.5">
+                              {unclaimedTasks}
+                            </span>
+                          )}
+                        </Link>
 
-                      {/* Add Friends link to mobile menu */}
-                      <Link 
-                        href="/friends" 
-                        className="flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                        onClick={() => setShowMobileMenu(false)}
-                      >
-                        <FiUsers className="w-5 h-5" />
-                        <span className="ml-2">Friends</span>
-                      </Link>
+                        <Link 
+                          href="/friends" 
+                          className="flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <FiUsers className="w-5 h-5 mr-3" />
+                          <span>Friends</span>
+                        </Link>
 
-                      {/* Add Shared Items option to mobile menu after Friends */}
-                      <button
-                        onClick={() => {
-                          openSharedItemsModal();
-                          setShowMobileMenu(false);
-                        }}
-                        className="w-full text-left flex items-center px-4 py-2 text-sm hover:bg-gray-100 rounded"
-                      >
-                        <FiShare2 className="w-4 h-4 mr-3 text-purple-600" />
-                        <span>Shared Items</span>
-                        {sharingUsers.length > 0 && (
-                          <span className="ml-auto bg-purple-100 text-purple-800 text-xs font-medium px-2 py-0.5 rounded-full">
-                            {sharingUsers.length}
-                          </span>
-                        )}
-                      </button>
+                        <button
+                          onClick={() => {
+                            openSharedItemsModal();
+                            setShowMobileMenu(false);
+                          }}
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                        >
+                          <FiShare2 className="w-5 h-5 mr-3 text-purple-600" />
+                          <span>Shared Items</span>
+                          {sharingUsers.length > 0 && (
+                            <span className="ml-auto bg-purple-100 text-purple-800 text-sm font-medium px-2.5 py-0.5 rounded-full">
+                              {sharingUsers.length}
+                            </span>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
