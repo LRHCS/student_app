@@ -241,9 +241,13 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
             const examRelation = examTopicMap[item.id];
             return examRelation?.course?.title || 'Unknown Course';
         }
-        // For assignments
+        // For assignments - find the topic and get its course
         const topic = topics.find(t => t.id === item.topic_id);
-        return topic?.course?.title || 'Unknown Course';
+        if (!topic) return 'Unknown Course';
+        
+        // Find the course for this topic
+        const course = courses.find(c => c.id === topic.course_id);
+        return course?.title || 'Unknown Course';
     };
 
     // For handling add modal for exam/assignment
@@ -1416,6 +1420,8 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                     const { data } = await supabase.from("topics").select("*").eq("course_id", courseId);
                                     if (data) setTopics(data);
                                     setNewAssignment({ ...newAssignment, topic_id: "" });
+                                    setNewTopicTitle("");
+                                    setTopicCreationError("");
                                 }}
                                 className="w-full p-2 border rounded"
                                 required
@@ -1428,22 +1434,50 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                                 ))}
                             </select>
                         </label>
-                        <label className="block mb-2">
-                            Topic:
-                            <select
-                                value={newAssignment.topic_id}
-                                onChange={(e) => setNewAssignment({ ...newAssignment, topic_id: e.target.value })}
-                                className="w-full p-2 border rounded"
-                                required
-                                disabled={!selectedCourse}
-                            >
-                                <option value="">Select a topic</option>
-                                {topics.map((topic) => (
-                                    <option key={topic.id} value={topic.id}>
-                                        {topic.title}
-                                    </option>
-                                ))}
-                            </select>
+                        <label className="block mb-4">
+                            <span className="block mb-1">Topic:</span>
+                            <div className="space-y-2">
+                                <select
+                                    value={newAssignment.topic_id}
+                                    onChange={(e) => setNewAssignment({ ...newAssignment, topic_id: e.target.value })}
+                                    className="w-full p-2 border rounded"
+                                    required
+                                    disabled={!selectedCourse}
+                                >
+                                    <option value="">Select a topic</option>
+                                    {[...new Map(topics.map(topic => [topic.id, topic])).values()]
+                                        .filter(topic => topic.course_id === selectedCourse)
+                                        .map((topic) => (
+                                            <option key={topic.id} value={topic.id}>
+                                                {topic.title}
+                                            </option>
+                                        ))}
+                                </select>
+                                
+                                {selectedCourse && (
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={newTopicTitle}
+                                            onChange={(e) => setNewTopicTitle(e.target.value)}
+                                            placeholder="New topic title"
+                                            className="flex-1 p-2 border rounded"
+                                            disabled={isCreatingTopic}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleCreateTopic}
+                                            disabled={!newTopicTitle.trim() || isCreatingTopic}
+                                            className="px-3 py-1 bg-green-500 text-white rounded hover:bg-green-600 transition disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                        >
+                                            {isCreatingTopic ? 'Creating...' : 'Create New Topic'}
+                                        </button>
+                                    </div>
+                                )}
+                                {topicCreationError && (
+                                    <p className="text-sm text-red-500">{topicCreationError}</p>
+                                )}
+                            </div>
                         </label>
                         <div className="flex justify-between mt-4">
                             <button type="submit" className="px-4 py-2 border rounded" title="Add Assignment">

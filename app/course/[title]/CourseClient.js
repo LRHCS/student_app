@@ -79,12 +79,7 @@ export default function CourseClient({ initialData }) {
         }
     }, [currentUser]);
 
-    // Add console.log to debug the initial data
-    useEffect(() => {
-        console.log("Initial Data:", initialData);
-        console.log("Exams:", exams);
-        console.log("assignments:", assignments);
-    }, [initialData, exams, assignments]);
+
 
     // Extract fetchUpdatedData function outside useEffect so it can be called from other functions
     const fetchUpdatedData = async () => {
@@ -103,7 +98,6 @@ export default function CourseClient({ initialData }) {
                             id,
                             title,
                             date,
-                            created_at,
                             uid
                         )
                     )
