@@ -690,15 +690,42 @@ const Header = () => {
     
     setIsSearching(true);
     try {
-      // Search in lessons
-      const { data: lessonResults, error: lessonError } = await supabase
+      // Search in lessons - first try to get via topic_id join
+      let lessonResults = [];
+      const { data: lessonsJoinResults, error: joinError } = await supabase
         .from('lessons')
-        .select('id, title, content, summary, updated_at')
+        .select(`
+          id, title, content, summary, updated_at, topic_id,
+          topics!inner(
+            id, title,
+            courses!inner(id, title)
+          )
+        `)
         .or(`title.ilike.%${query}%,content.ilike.%${query}%,summary.ilike.%${query}%`)
         .order('updated_at', { ascending: false })
         .limit(5);
       
-      if (lessonError) throw lessonError;
+      if (!joinError && lessonsJoinResults) {
+        // Transform results to include course_title and topic_title
+        lessonResults = lessonsJoinResults.map(lesson => ({
+          ...lesson,
+          topic_title: lesson.topics?.title || 'unknown',
+          course_title: lesson.topics?.courses?.title || 'unknown'
+        }));
+      } else {
+        // Fallback to simple query
+        console.error('Error performing join query:', joinError);
+        const { data: fallbackResults, error: fallbackError } = await supabase
+          .from('lessons')
+          .select('id, title, content, summary, updated_at')
+          .or(`title.ilike.%${query}%,content.ilike.%${query}%,summary.ilike.%${query}%`)
+          .order('updated_at', { ascending: false })
+          .limit(5);
+        
+        if (!fallbackError) {
+          lessonResults = fallbackResults || [];
+        }
+      }
       
       // Search in courses
       const { data: courseResults, error: courseError } = await supabase
@@ -710,15 +737,24 @@ const Header = () => {
       
       if (courseError) throw courseError;
       
-      // Search in topics
+      // Search in topics with related course info
       const { data: topicResults, error: topicError } = await supabase
         .from('topics')
-        .select('id, title, updated_at')
+        .select(`
+          id, title, updated_at, course_id,
+          courses(id, title)
+        `)
         .ilike('title', `%${query}%`)
         .order('updated_at', { ascending: false })
         .limit(5);
       
       if (topicError) throw topicError;
+      
+      // Transform topic results to include course_title
+      const transformedTopics = topicResults?.map(topic => ({
+        ...topic,
+        course_title: topic.courses?.title || 'unknown'
+      })) || [];
       
       // Search in exams
       const { data: examResults, error: examError } = await supabase
@@ -733,7 +769,7 @@ const Header = () => {
       setSearchResults({
         lessons: lessonResults || [],
         courses: courseResults || [],
-        topics: topicResults || [],
+        topics: transformedTopics || [],
         exams: examResults || []
       });
     } catch (error) {
@@ -782,15 +818,44 @@ const Header = () => {
     
     setLoadingRecent(true);
     try {
-      // Fetch recent lessons
-      const { data: recentLessons, error: lessonsError } = await supabase
+      // Fetch recent lessons with related topic and course info
+      let recentLessons = [];
+      const { data: lessonsJoinResults, error: joinError } = await supabase
         .from('lessons')
-        .select('id, title, summary, updated_at')
+        .select(`
+          id, title, summary, updated_at, topic_id,
+          topics!inner(
+            id, title,
+            courses!inner(id, title)
+          )
+        `)
         .eq('uid', user.id)
         .order('updated_at', { ascending: false })
         .limit(3);
       
-      if (lessonsError) throw lessonsError;
+      if (!joinError && lessonsJoinResults) {
+        // Transform results to include course_title and topic_title
+        recentLessons = lessonsJoinResults.map(lesson => ({
+          ...lesson,
+          topic_title: lesson.topics?.title || 'unknown',
+          course_title: lesson.topics?.courses?.title || 'unknown'
+        }));
+      } else {
+        // Fallback to simple query if join fails
+        console.error('Error performing join query for recent lessons:', joinError);
+        const { data: fallbackResults, error: fallbackError } = await supabase
+          .from('lessons')
+          .select('id, title, summary, updated_at')
+          .eq('uid', user.id)
+          .order('updated_at', { ascending: false })
+          .limit(3);
+        
+        if (!fallbackError) {
+          recentLessons = fallbackResults || [];
+        } else {
+          throw fallbackError;
+        }
+      }
       
       // Fetch recent courses
       const { data: recentCourses, error: coursesError } = await supabase
@@ -802,15 +867,24 @@ const Header = () => {
       
       if (coursesError) throw coursesError;
       
-      // Fetch recent topics
+      // Fetch recent topics with course information
       const { data: recentTopics, error: topicsError } = await supabase
         .from('topics')
-        .select('id, title, updated_at')
+        .select(`
+          id, title, updated_at, course_id,
+          courses(id, title)
+        `)
         .eq('uid', user.id)
         .order('updated_at', { ascending: false })
         .limit(3);
       
       if (topicsError) throw topicsError;
+      
+      // Transform topic results to include course_title
+      const transformedTopics = recentTopics?.map(topic => ({
+        ...topic,
+        course_title: topic.courses?.title || 'unknown'
+      })) || [];
       
       // Fetch recent exams
       const { data: recentExams, error: examsError } = await supabase
@@ -825,7 +899,7 @@ const Header = () => {
       setRecentItems({
         lessons: recentLessons || [],
         courses: recentCourses || [],
-        topics: recentTopics || [],
+        topics: transformedTopics || [],
         exams: recentExams || []
       });
     } catch (error) {
@@ -1286,7 +1360,7 @@ const Header = () => {
                           <ul className="space-y-1">
                             {recentItems.lessons.map(lesson => (
                               <li key={`recent-lesson-${lesson.id}`}>
-                                <Link href={`/lessons/${lesson.id}`}>
+                                <Link href={`/course/${lesson.course_title || 'unknown'}/topic/${lesson.topic_title || 'unknown'}/notes/${lesson.id}`}>
                                   <div 
                                     className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
                                     onClick={() => {
@@ -1297,6 +1371,12 @@ const Header = () => {
                                     <p className="font-medium truncate">{lesson.title}</p>
                                     {lesson.summary && (
                                       <p className="text-sm truncate">{lesson.summary}</p>
+                                    )}
+                                    {/* Show course and topic info if available */}
+                                    {lesson.course_title && lesson.topic_title && (
+                                      <p className="text-xs text-blue-600">
+                                        {lesson.course_title} / {lesson.topic_title}
+                                      </p>
                                     )}
                                     <p className="text-xs text-gray-500 mt-1">
                                       {new Date(lesson.updated_at).toLocaleDateString()}
@@ -1343,7 +1423,7 @@ const Header = () => {
                           <ul className="space-y-1">
                             {recentItems.topics.map(topic => (
                               <li key={`recent-topic-${topic.id}`}>
-                                <Link href={`/course/${topic.course_title || 'unknown'}/topic/${topic.title}`}>
+                                <Link href={`/course/${topic.course_title || 'unknown'}/topic/${topic.title || 'unknown'}`}>
                                   <div 
                                     className="w-full text-left px-3 py-2 rounded-md transition-colors duration-150 hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30"
                                     onClick={() => {
@@ -1409,7 +1489,7 @@ const Header = () => {
                       <ul className="space-y-1">
                         {searchResults.lessons.map(lesson => (
                           <li key={`lesson-${lesson.id}`}>
-                            <Link href={`/lessons/${lesson.id}`}>
+                            <Link href={`/course/${lesson.course_title || 'unknown'}/topic/${lesson.topic_title || 'unknown'}/notes/${lesson.id}`}>
                               <div 
                                 className="w-full text-left px-3 py-2 rounded-md hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30 transition-colors duration-150"
                                 onClick={() => {
@@ -1420,6 +1500,12 @@ const Header = () => {
                                 <p className="font-medium truncate">{lesson.title}</p>
                                 {lesson.summary && (
                                   <p className="text-sm truncate">{lesson.summary}</p>
+                                )}
+                                {/* Show course and topic info if available */}
+                                {lesson.course_title && lesson.topic_title && (
+                                  <p className="text-xs text-blue-600">
+                                    {lesson.course_title} / {lesson.topic_title}
+                                  </p>
                                 )}
                                 <p className="text-xs text-gray-500 mt-1">
                                   {new Date(lesson.updated_at).toLocaleDateString()}
@@ -1466,7 +1552,7 @@ const Header = () => {
                       <ul className="space-y-1">
                         {searchResults.topics.map(topic => (
                           <li key={`topic-${topic.id}`}>
-                            <Link href={`/course/${topic.course_title}/topic/${topic.title}`}>
+                            <Link href={`/course/${topic.course_title || 'unknown'}/topic/${topic.title || 'unknown'}`}>
                               <div 
                                 className="w-full text-left px-3 py-2 rounded-md transition-colors duration-150 hover:bg-white hover:bg-opacity-30 dark:hover:bg-black dark:hover:bg-opacity-30"
                                 onClick={() => {
@@ -1475,6 +1561,12 @@ const Header = () => {
                                 }}
                               >
                                 <p className="font-medium truncate overflow-hidden">{topic.title}</p>
+                                {/* Show course info if available */}
+                                {topic.course_title && topic.course_title !== 'unknown' && (
+                                  <p className="text-xs text-blue-600">
+                                    {topic.course_title}
+                                  </p>
+                                )}
                                 <p className="text-xs text-gray-500 mt-1">
                                   {new Date(topic.updated_at).toLocaleDateString()}
                                 </p>

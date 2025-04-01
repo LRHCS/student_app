@@ -74,48 +74,61 @@ const ClientLearningSession = ({ initialData }) => {
             try {
                 // Get the current date
                 const today = new Date();
-                
+
                 // Get date from 7 days ago for finished lessons
                 const sevenDaysAgo = new Date(today);
                 sevenDaysAgo.setDate(today.getDate() - 7);
                 sevenDaysAgo.setHours(0, 0, 0, 0);
-                
-                // Convert to ISO string for Supabase query
-                const sevenDaysAgoStr = sevenDaysAgo.toISOString();
-                
-                // Fetch all lessons for status 0 and 1, and only last 7 days for status 2
+
+                // Fetch lessons with exam information including status
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("*, topics(title, courses(title))");
-                
+                    .select("*, topics(title, courses(title)), exams(date, title, status)"); // Added exams.status
+
                 if (error) throw error;
-                
-                // Filter lessons based on status and date
+
+                // Filter lessons based on status and exam status
                 const filteredLessons = lessonsData.filter(lesson => {
                     // For status 0 and 1, include all lessons regardless of date
                     if (lesson.status === 0 || lesson.status === 1) {
                         return true;
                     }
-                    // For status 2 (finished), only include lessons created within 7 days
+                    // For status 2 (finished), only include lessons where the exam is not yet completed
                     else if (lesson.status === 2) {
-                        const lessonDate = new Date(lesson.created_at);
-                        return lessonDate >= sevenDaysAgo;
+                        // If the lesson doesn't have an exam, use the 7-day creation date filter
+                        if (!lesson.exams) {
+                            const lessonDate = new Date(lesson.created_at);
+                            return lessonDate >= sevenDaysAgo;
+                        }
+
+                        // Check if the exam status indicates it's not completed (assuming status 2 means completed)
+                        // Also check if the exam date is in the future as a secondary check (optional but safer)
+                        const examStatus = lesson.exams.status;
+                        const examDate = lesson.exams.date ? new Date(lesson.exams.date) : null;
+                        
+                        // Keep the lesson if the exam is not marked as completed (status != 2)
+                        // AND (optionally) if the exam date is still in the future
+                        return examStatus !== 2 && (examDate ? examDate > today : true); 
                     }
                     // Include all other statuses (though this shouldn't typically happen)
                     return true;
                 });
-                
+
                 // Process the lessons to include course and topic info
                 const processedLessons = filteredLessons.map(lesson => ({
                     ...lesson,
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
+                    exam_date: lesson.exams?.date,
+                    exam_title: lesson.exams?.title,
+                    exam_status: lesson.exams?.status, // Added exam_status
                     type: "lesson"
                 }));
-                
+
                 setTodayLessons(processedLessons);
             } catch (error) {
                 console.error("Error fetching lessons:", error);
+                toast.error("Failed to load lessons with updated filters.");
             } finally {
                 setIsLoading(false);
             }
@@ -169,7 +182,7 @@ const ClientLearningSession = ({ initialData }) => {
                 setPracticeQuestionsLoading(true);
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title), created_at, status")
+                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title, status), created_at, status")
                     .not('practice_question', 'is', null);
                 
                 if (error) throw error;
@@ -186,6 +199,7 @@ const ClientLearningSession = ({ initialData }) => {
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
                     exam_name: lesson.exams?.title || "No Exam",
+                    exam_status: lesson.exams?.status || 0,
                     questionCount: lesson.practice_question?.questions?.length || 0,
                     status: lesson.status || 0 // Ensure status is set
                 }));
@@ -199,6 +213,7 @@ const ClientLearningSession = ({ initialData }) => {
                 lessonsWithPracticeQuestions.forEach(lesson => {
                     const courseName = lesson.course_name;
                     const examName = lesson.exam_name;
+                    const examStatus = lesson.exam_status;  
                     
                     if (!grouped[courseName]) {
                         grouped[courseName] = {};

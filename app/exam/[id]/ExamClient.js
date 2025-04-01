@@ -47,6 +47,7 @@ const getDaysUntil = (date) => {
 
 // Helper function to format days until text
 const formatDaysUntil = (daysUntil) => {
+    daysUntil = daysUntil -1;
     if (daysUntil === null) return 'No date set';
     if (daysUntil < 0) return `${Math.abs(daysUntil)} days ago`;
     if (daysUntil === 0) return 'Today';

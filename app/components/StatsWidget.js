@@ -6,14 +6,17 @@ import { motion } from 'framer-motion';
 import { MdOutlineAssignment, MdOutlineEvent } from 'react-icons/md';
 import { FaBook, FaArrowRight } from 'react-icons/fa';
 import { FiClock } from 'react-icons/fi';
+import { FaRegClock, FaRegCalendarAlt, FaRegLightbulb } from 'react-icons/fa';
 
 const StatsWidget = ({ assignments, exams, lessons }) => {
   const [dueAssignmentsCount, setDueAssignmentsCount] = useState(0);
   const [upcomingExamsCount, setUpcomingExamsCount] = useState(0);
   const [weeklyLessonsCount, setWeeklyLessonsCount] = useState(0);
+  const [prioritizedActions, setPrioritizedActions] = useState([]);
 
   useEffect(() => {
     calculateCounts();
+    calculatePrioritizedActions();
   }, [assignments, exams, lessons]);
 
   const calculateCounts = () => {
@@ -70,20 +73,86 @@ const StatsWidget = ({ assignments, exams, lessons }) => {
     setWeeklyLessonsCount(weeklyLessons);
   };
 
+  const calculatePrioritizedActions = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let actions = [];
+
+    // Process lessons from today or past
+    const pastOrTodayLessons = lessons?.filter(lesson => {
+      if (!lesson.created_at) return false;
+      const lessonDate = new Date(lesson.created_at);
+      lessonDate.setHours(0, 0, 0, 0);
+      return lessonDate <= today && lesson.status !== 2;
+    }).map(lesson => ({
+      ...lesson,
+      type: 'lesson',
+      priority: 1,
+      icon: <FaBook className="text-green-600" />,
+      link: `/course/${lesson.course_id}/topic/${lesson.topic_id}/notes/${lesson.id}`,
+      date: new Date(lesson.created_at)
+    })) || [];
+
+    // Process assignments
+    const dueAssignments = assignments?.filter(assignment => {
+      if (assignment.status === 2) return false;
+      if (!assignment.date) return true;
+      const dueDate = new Date(assignment.date);
+      dueDate.setHours(0, 0, 0, 0);
+      return dueDate >= today;
+    }).map(assignment => ({
+      ...assignment,
+      type: 'assignment',
+      priority: 2,
+      icon: <MdOutlineAssignment className="text-blue-600" />,
+      link: `/lsession?tab=tasks`,
+      date: assignment.date ? new Date(assignment.date) : new Date('9999-12-31')
+    })) || [];
+
+    // Process exams
+    const upcomingExams = exams?.filter(exam => {
+      if (!exam.date) return false;
+      const examDate = new Date(exam.date);
+      examDate.setHours(0, 0, 0, 0);
+      return examDate >= today;
+    }).map(exam => ({
+      ...exam,
+      type: 'exam',
+      priority: 2,
+      icon: <MdOutlineEvent className="text-purple-600" />,
+      link: `/lsession?tab=practiceexams`,
+      date: new Date(exam.date)
+    })) || [];
+
+    // Combine all actions
+    actions = [...pastOrTodayLessons, ...dueAssignments, ...upcomingExams];
+
+    // Sort actions by priority and date
+    actions.sort((a, b) => {
+      if (a.priority !== b.priority) {
+        return a.priority - b.priority;
+      }
+      return a.date - b.date;
+    });
+
+    setPrioritizedActions(actions.slice(0, 3));
+  };
+
   return (
     <div className="bg-white rounded-xl shadow-md overflow-hidden mt-2">
       <div className="p-4">
-          <div className="flex gap-4   items-center mb-6">
+        <div className="flex gap-4 items-center mb-6">
           <h2 className="text-xl font-bold text-gray-800">Study Overview</h2>
-            <Link 
-              href="/lsession" 
-              className="hidden md:flex text-blue-600 hover:text-blue-800 items-center gap-2 text-sm font-medium"
-            >
-              Learning Session <FaArrowRight className="ml-1" />
-            </Link>
+          <Link 
+            href="/lsession" 
+            className="hidden md:flex text-blue-600 hover:text-blue-800 items-center gap-2 text-sm font-medium"
+          >
+            Learning Session <FaArrowRight className="ml-1" />
+          </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           {/* Due Assignments */}
           <Link href="/lsession?tab=tasks">
             <motion.div 
@@ -127,6 +196,53 @@ const StatsWidget = ({ assignments, exams, lessons }) => {
           </Link>
         </div>
 
+        {/* Recommended Actions */}
+        <div className="mt-8">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-lg font-semibold text-gray-800">Recommended Actions</h3>
+            <Link 
+              href="/lsession" 
+              className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"
+            >
+              View all <FaArrowRight className="text-xs" />
+            </Link>
+          </div>
+          <div className="space-y-3">
+            {prioritizedActions.map((action, index) => (
+              <Link key={action.id} href={action.link}>
+                <div 
+                  className={`p-4 rounded-lg border border-gray-100 hover:border-gray-200 transition-all cursor-pointer
+                    ${index === 2 ? 'opacity-50' : ''}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-full bg-gray-50">
+                      {action.icon}
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="font-medium text-gray-900">{action.title}</h4>
+                      <p className="text-sm text-gray-500">
+                        {action.type === 'lesson' ? 'Continue learning' :
+                         action.type === 'assignment' ? 'Due assignment' :
+                         'Upcoming exam'}
+                      </p>
+                    </div>
+                    <div className="text-sm text-gray-500">
+                      {action.date ? new Date(action.date).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric'
+                      }) : 'No date'}
+                    </div>
+                  </div>
+                </div>
+              </Link>
+            ))}
+            {prioritizedActions.length === 0 && (
+              <div className="text-center py-6 text-gray-500">
+                <p>No actions needed at the moment</p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

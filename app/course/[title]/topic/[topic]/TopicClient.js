@@ -58,7 +58,8 @@ export default function TopicClient({ initialData }) {
                             id,
                             title,
                             updated_at,
-                            flashcards
+                            flashcards,
+                            status
                         )
                     `)
                     .eq('topic_id', initialData.topic.id);
@@ -72,7 +73,8 @@ export default function TopicClient({ initialData }) {
                     // Format the exams data with dates
                     const formattedExams = topicExams.map(te => ({
                         ...te.exam,
-                        formattedDate: te.exam.updated_at ? new Date(te.exam.updated_at).toLocaleDateString() : null
+                        formattedDate: te.exam.updated_at ? new Date(te.exam.updated_at).toLocaleDateString() : null,
+                        status: te.exam.status || 0
                     }));
                     
                     setRelatedExams(formattedExams);
@@ -179,7 +181,8 @@ export default function TopicClient({ initialData }) {
                                 id,
                                 title,
                                 date,
-                                created_at
+                                created_at,
+                                status
                             )
                         `)
                         .eq('topic_id', topicId);
@@ -193,7 +196,8 @@ export default function TopicClient({ initialData }) {
                             title: te.exam.title,
                             date: te.exam.date,
                             created_at: te.exam.created_at,
-                            formattedDate: te.exam.created_at ? new Date(te.exam.created_at).toLocaleDateString() : null
+                            formattedDate: te.exam.created_at ? new Date(te.exam.created_at).toLocaleDateString() : null,
+                            status: te.exam.status || 0
                         }))
                         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
