@@ -21,9 +21,10 @@ import CalendarWrapper from "../components/Calendar/CalendarWrapper";
 import { MdOutlineGroupAdd } from '../config/icons'
 import { FaTrophy } from 'react-icons/fa';
 import { MdEdit, MdClose } from 'react-icons/md';
-import { FiSun, FiMoon } from 'react-icons/fi';
+import { FiSun, FiMoon, FiBookOpen } from 'react-icons/fi';
 import StatsWidget from '../components/StatsWidget';
 import { toast } from 'react-hot-toast';
+import Image from "next/image";
 
 const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -115,6 +116,64 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [loading, setLoading] = useState(true);
 
     const router = useRouter();
+
+    // Function to get a daily quote based on the current date
+    const getDailyQuote = () => {
+        const quotes = [
+            "Success is not final, failure is not fatal: It is the courage to continue that counts.",
+            "Education is the passport to the future, for tomorrow belongs to those who prepare for it today.",
+            "The beautiful thing about learning is that no one can take it away from you.",
+            "The only person you should try to be better than is the person you were yesterday.",
+            "Believe you can and you're halfway there.",
+            "Your attitude, not your aptitude, will determine your altitude.",
+            "The expert in anything was once a beginner.",
+            "The more that you read, the more things you will know. The more that you learn, the more places you'll go.",
+            "Don't let what you cannot do interfere with what you can do.",
+            "You don't have to be great to start, but you have to start to be great.",
+            "The difference between ordinary and extraordinary is that little extra.",
+            "The secret of success is to do the common things uncommonly well.",
+            "The only way to do great work is to love what you do.",
+            "It always seems impossible until it's done.",
+        ];
+        
+        // Use the day of the year to select a quote
+        const now = new Date();
+        const start = new Date(now.getFullYear(), 0, 0);
+        const diff = now - start;
+        const oneDay = 1000 * 60 * 60 * 24;
+        const dayOfYear = Math.floor(diff / oneDay);
+        
+        return quotes[dayOfYear % quotes.length];
+    };
+    
+    // Function to get a daily tip based on the current date
+    const getDailyTip = () => {
+        const tips = [
+            "Review your upcoming exams and plan your study schedule accordingly.",
+            "Create flashcards for key concepts you're struggling with.",
+            "Try the Pomodoro Technique: 25 minutes of focused study followed by a 5-minute break.",
+            "Study in short, regular sessions rather than cramming the night before.",
+            "Teach what you've learned to someone else to reinforce your understanding.",
+            "Take regular breaks to keep your mind fresh.",
+            "Stay hydrated and get enough sleep for optimal brain function.",
+            "Create mind maps to visualize connections between different concepts.",
+            "Find a study buddy to help keep you accountable.",
+            "Organize your study materials by topic and priority.",
+            "Eliminate distractions during your study sessions.",
+            "Test yourself regularly instead of just re-reading your notes.",
+            "Start with the most challenging subjects when your energy is highest.",
+            "Use different colored pens for different types of information in your notes.",
+        ];
+        
+        // Use the day of the year to select a tip
+        const now = new Date();
+        const start = new Date(now.getFullYear(), 0, 0);
+        const diff = now - start;
+        const oneDay = 1000 * 60 * 60 * 24;
+        const dayOfYear = Math.floor(diff / oneDay);
+        
+        return tips[dayOfYear % tips.length];
+    };
 
     useEffect(() => {
         if (!initialData) {
@@ -812,6 +871,33 @@ export default function DashboardClient({ initialData, calendarData }) {
 
     return (
         <div className="p-4 relative">
+            {/* Librarian Welcome Section */}
+            <div className="mb-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 shadow-sm">
+                <div className="flex flex-col md:flex-row items-center gap-6">
+                    <div className="relative w-32 h-32 flex-shrink-0">
+                        <Image 
+                            src="/characters/Librarian.png" 
+                            alt="Librarian character" 
+                            width={128} 
+                            height={128}
+                            className="object-contain"
+                        />
+                    </div>
+                    <div className="flex-1">
+                        <h2 className="text-2xl font-bold text-gray-800 mb-2">
+                            Welcome to your Study Dashboard, {user?.display_name || user?.email?.split('@')[0] || 'Student'}
+                        </h2>
+                        <p className="text-gray-700">
+                            "{getDailyQuote()}"
+                        </p>
+                        <div className="mt-4 flex items-center text-blue-600">
+                            <FiBookOpen className="mr-2" />
+                            <span className="text-sm font-medium">Today's Tip: {getDailyTip()}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div className="flex flex-col gap-4 mb-8">
             {/* Stats Widget - Shows due assignments, exams, and weekly lessons counts */}
             <div className="mb-8">
@@ -824,7 +910,6 @@ export default function DashboardClient({ initialData, calendarData }) {
             <div className="mb-8">
                 
             </div>
-
             </div>
 
             <div className="flex items-center justify-between">

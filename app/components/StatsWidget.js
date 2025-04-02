@@ -7,17 +7,63 @@ import { MdOutlineAssignment, MdOutlineEvent } from 'react-icons/md';
 import { FaBook, FaArrowRight } from 'react-icons/fa';
 import { FiClock } from 'react-icons/fi';
 import { FaRegClock, FaRegCalendarAlt, FaRegLightbulb } from 'react-icons/fa';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 
 const StatsWidget = ({ assignments, exams, lessons }) => {
   const [dueAssignmentsCount, setDueAssignmentsCount] = useState(0);
   const [upcomingExamsCount, setUpcomingExamsCount] = useState(0);
   const [weeklyLessonsCount, setWeeklyLessonsCount] = useState(0);
   const [prioritizedActions, setPrioritizedActions] = useState([]);
+  const [topicsWithCourses, setTopicsWithCourses] = useState({});
+  const supabase = createClientComponentClient();
 
   useEffect(() => {
     calculateCounts();
-    calculatePrioritizedActions();
+    fetchTopicsWithCourses();
   }, [assignments, exams, lessons]);
+
+  useEffect(() => {
+    if (Object.keys(topicsWithCourses).length > 0) {
+      calculatePrioritizedActions();
+    }
+  }, [assignments, exams, lessons, topicsWithCourses]);
+
+  // Fetch topics with their course information
+  const fetchTopicsWithCourses = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('topics')
+        .select(`
+          id,
+          title,
+          course_id,
+          courses:course_id (
+            id,
+            title
+          )
+        `);
+      
+      if (error) {
+        console.error('Error fetching topics with courses:', error);
+        return;
+      }
+
+      // Create a map of topic_id to {topic data with course info}
+      const topicMap = {};
+      data.forEach(topic => {
+        topicMap[topic.id] = {
+          id: topic.id,
+          title: topic.title,
+          course_id: topic.course_id,
+          course: topic.courses || null
+        };
+      });
+
+      setTopicsWithCourses(topicMap);
+    } catch (error) {
+      console.error('Error in fetchTopicsWithCourses:', error);
+    }
+  };
 
   const calculateCounts = () => {
     // Get the current date
@@ -77,63 +123,114 @@ const StatsWidget = ({ assignments, exams, lessons }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const oneWeekFromToday = new Date(today);
+    oneWeekFromToday.setDate(today.getDate() + 7);
+
     let actions = [];
 
-    // Process lessons from today or past
+    // Process lessons from today or past (Priority 2)
     const pastOrTodayLessons = lessons?.filter(lesson => {
       if (!lesson.created_at) return false;
       const lessonDate = new Date(lesson.created_at);
       lessonDate.setHours(0, 0, 0, 0);
-      return lessonDate <= today && lesson.status !== 2;
-    }).map(lesson => ({
-      ...lesson,
-      type: 'lesson',
-      priority: 1,
-      icon: <FaBook className="text-green-600" />,
-      link: `/course/${lesson.course_id}/topic/${lesson.topic_id}/notes/${lesson.id}`,
-      date: new Date(lesson.created_at)
-    })) || [];
+      // Consider lessons not marked as finished
+      return lessonDate <= today && lesson.status !== 2; 
+    }).map(lesson => {
+      // Get the topic and course info for this lesson
+      const topic = topicsWithCourses[lesson.topic_id];
+      const courseTitle = topic?.course?.title || 'unknown-course';
+      const topicTitle = topic?.title || 'unknown-topic';
+      
+      return {
+        ...lesson,
+        type: 'lesson',
+        priority: 2, // Lower priority than urgent tasks
+        icon: <FaBook className="text-green-600" />,
+        // Use safe URL encoding for the course and topic in the path
+        link: `/course/${encodeURIComponent(courseTitle)}/topic/${encodeURIComponent(topicTitle)}/notes/${lesson.id}`,
+        date: new Date(lesson.created_at),
+        courseName: courseTitle,
+        topicName: topicTitle
+      };
+    }) || [];
 
     // Process assignments
     const dueAssignments = assignments?.filter(assignment => {
+      // Filter out finished assignments
       if (assignment.status === 2) return false;
-      if (!assignment.date) return true;
+      // Include assignments with no date or due today/future
+      if (!assignment.date) return true; 
       const dueDate = new Date(assignment.date);
       dueDate.setHours(0, 0, 0, 0);
       return dueDate >= today;
-    }).map(assignment => ({
-      ...assignment,
-      type: 'assignment',
-      priority: 2,
-      icon: <MdOutlineAssignment className="text-blue-600" />,
-      link: `/lsession?tab=tasks`,
-      date: assignment.date ? new Date(assignment.date) : new Date('9999-12-31')
-    })) || [];
+    }).map(assignment => {
+      const dueDate = assignment.date ? new Date(assignment.date) : null;
+      let priority = 3; // Default priority for assignments
+      if (dueDate) {
+        dueDate.setHours(0, 0, 0, 0);
+        if (dueDate < oneWeekFromToday) {
+          priority = 1; // Highest priority if due within a week
+        }
+      }
+
+      // Get topic info if available
+      const topic = topicsWithCourses[assignment.topic_id];
+      
+      return {
+        ...assignment,
+        type: 'assignment',
+        priority: priority,
+        icon: <MdOutlineAssignment className="text-blue-600" />,
+        link: `/lsession?tab=tasks`,
+        // Use a far future date for sorting assignments without a date
+        date: dueDate || new Date('9999-12-31'),
+        courseName: topic?.course?.title,
+        topicName: topic?.title
+      };
+    }) || [];
 
     // Process exams
     const upcomingExams = exams?.filter(exam => {
+      // Filter out finished exams
+      if (exam.status === 2) return false;
+      // Only include exams with a date that is today or in the future
       if (!exam.date) return false;
       const examDate = new Date(exam.date);
       examDate.setHours(0, 0, 0, 0);
       return examDate >= today;
-    }).map(exam => ({
-      ...exam,
-      type: 'exam',
-      priority: 2,
-      icon: <MdOutlineEvent className="text-purple-600" />,
-      link: `/lsession?tab=practiceexams`,
-      date: new Date(exam.date)
-    })) || [];
+    }).map(exam => {
+      const examDate = new Date(exam.date);
+      examDate.setHours(0, 0, 0, 0);
+      let priority = 3; // Default priority for exams
+      if (examDate < oneWeekFromToday) {
+        priority = 1; // Highest priority if due within a week
+      }
+
+      // Get topic info if available
+      const topic = topicsWithCourses[exam.topic_id];
+      
+      return {
+        ...exam,
+        type: 'exam',
+        priority: priority,
+        icon: <MdOutlineEvent className="text-purple-600" />,
+        link: `/lsession?tab=practiceexams`,
+        date: examDate,
+        courseName: topic?.course?.title,
+        topicName: topic?.title
+      };
+    }) || [];
 
     // Combine all actions
     actions = [...pastOrTodayLessons, ...dueAssignments, ...upcomingExams];
 
-    // Sort actions by priority and date
+    // Sort actions: 1. Priority (lower is better), 2. Date (earlier is better)
     actions.sort((a, b) => {
       if (a.priority !== b.priority) {
         return a.priority - b.priority;
       }
-      return a.date - b.date;
+      // For items with the same priority, sort by date (earliest first)
+      return a.date - b.date; 
     });
 
     setPrioritizedActions(actions.slice(0, 3));
