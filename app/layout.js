@@ -13,6 +13,7 @@ import { sharedMetadata } from './config/metadata';
 import dynamic from 'next/dynamic';
 import { Analytics } from "@vercel/analytics/react"
 import { SpeedInsights } from "@vercel/speed-insights/next"
+import JsonLd from './components/JsonLd';
 
 // Dynamically import the AssistantButton with no SSR
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
@@ -22,8 +23,11 @@ const inter = Inter({ subsets: ["latin"] });
 export { viewport };
 
 export const metadata = {
-  ...sharedMetadata,
-  title: 'Learnindoo - Student All-in-One Note Taking App',
+  metadataBase: new URL('https://learnindoo.com'),
+  title: {
+    default: 'Learnindoo - Student All-in-One Note Taking App',
+    template: '%s | Learnindoo'
+  },
   description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
   keywords: 'student app, note taking, study planner, pomodoro timer, flashcards, active recall, spaced repetition, exam preparation, study groups, education app, student all-in-one app, learnindoo, learnindoo app, learnindoo note taking app, learnindoo study planner, learnindoo pomodoro timer, learnindoo flashcards, learnindoo active recall',
   manifest: '/manifest.json',
@@ -39,7 +43,10 @@ export const metadata = {
     ],
   },
   openGraph: {
-    ...sharedMetadata.openGraph,
+    type: 'website',
+    locale: 'en_US',
+    url: 'https://learnindoo.com',
+    siteName: 'Learnindoo',
     title: 'Learnindoo - Student All-in-One Note Taking App',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: [
@@ -52,7 +59,9 @@ export const metadata = {
     ],
   },
   twitter: {
-    ...sharedMetadata.twitter,
+    card: 'summary_large_image',
+    site: '@learnindoo',
+    creator: '@learnindoo',
     title: 'Learnindoo - Student All-in-One Note Taking App',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: ['https://learnindoo.com/og-image.png'],
@@ -66,18 +75,30 @@ export const metadata = {
       'en-US': 'https://learnindoo.com',
     },
   },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'default',
-    title: 'Learnindoo',
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
   },
+  other: {
+    'darkreader-lock': 'true',
+    'darkreader': 'disable',
+    'color-scheme': 'light only',
+    'theme-color': '#ffffff'
+  }
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-
+        <JsonLd />
         
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>
@@ -97,33 +118,33 @@ export default function RootLayout({ children }) {
           <DarkModeProvider>
             <TimerProvider>
               <CollaborationProvider>
-                <AchievementService>
-                  <main className="">
-                    {children}
-                  </main>
-                  <CollaborationIndicators />
-                  <TimerContainer />
-                  <AssistantButton />
-                  <Toaster 
-                    position="bottom-right"
-                    toastOptions={{
-                      duration: 2000,
-                    }}
-                    containerStyle={{
-                      bottom: 40,
-                      right: 40,
-                      fontSize: '14px'
-                    }}
-                    gutter={8}
-                  />
-                </AchievementService>
+                <Toaster />
+                <CollaborationIndicators />
+                <TimerContainer />
+                <AchievementService />
+                <main className="">
+                  {children}
+                </main>
+                <AssistantButton />
+                <Toaster 
+                  position="bottom-right"
+                  toastOptions={{
+                    duration: 2000,
+                  }}
+                  containerStyle={{
+                    bottom: 40,
+                    right: 40,
+                    fontSize: '14px'
+                  }}
+                  gutter={8}
+                />
+                <Analytics />
+                <SpeedInsights />
               </CollaborationProvider>
             </TimerProvider>
           </DarkModeProvider>
         </UserProvider>
       </body>
-      <Analytics />
-      <SpeedInsights />
     </html>
   );
 }
