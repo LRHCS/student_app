@@ -6,7 +6,6 @@ import { TimerProvider } from './contexts/TimerContext'
 import { CollaborationProvider } from './contexts/CollaborationContext'
 import CollaborationIndicators from './components/CollaborationIndicators'
 import TimerContainer from "./TimerContainer";
-import JsonLD from './components/JsonLD';
 import AchievementService from './components/AchievementService';
 import { Toaster } from 'react-hot-toast';
 import { viewport } from './config/viewport';
@@ -78,8 +77,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* JsonLD is still fine to include manually */}
-        <JsonLD />
+
         
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>
