@@ -17,7 +17,6 @@ import JsonLd from './components/JsonLd';
 
 // Dynamically import the AssistantButton with no SSR
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
-export const dynamic = 'force-static'
 const inter = Inter({ subsets: ["latin"] });
 
 export { viewport };

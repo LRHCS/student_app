@@ -2,7 +2,6 @@
 
 export default function JsonLd() {
   const jsonLd = {
-    '@context': 'https://schema.org',
     '@type': 'WebApplication',
     name: 'Learnindoo',
     applicationCategory: 'EducationalApplication',
