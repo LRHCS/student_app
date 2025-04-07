@@ -12,6 +12,7 @@ import { Toaster } from 'react-hot-toast';
 import { viewport } from './config/viewport';
 import { sharedMetadata } from './config/metadata';
 import dynamic from 'next/dynamic';
+import { Analytics } from "@vercel/analytics/react"
 
 // Dynamically import the AssistantButton with no SSR
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
@@ -122,6 +123,7 @@ export default function RootLayout({ children }) {
           </DarkModeProvider>
         </UserProvider>
       </body>
+      <Analytics />
     </html>
   );
 }
