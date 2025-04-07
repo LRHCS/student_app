@@ -59,7 +59,7 @@ export const metadata = {
     images: ['https://learnindoo.com/og-image.png'],
   },
   verification: {
-    google: 'your-google-site-verification-code', // Replace with your verification code
+    google: 'aBKapemCLOi8OG6vR1Z-9VneaAVFEK1_O2ZiasHKNgg',
   },
   alternates: {
     canonical: 'https://learnindoo.com',
