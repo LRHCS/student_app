@@ -13,6 +13,7 @@ import { viewport } from './config/viewport';
 import { sharedMetadata } from './config/metadata';
 import dynamic from 'next/dynamic';
 import { Analytics } from "@vercel/analytics/react"
+import { SpeedInsights } from "@vercel/speed-insights/next"
 
 // Dynamically import the AssistantButton with no SSR
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
@@ -124,6 +125,7 @@ export default function RootLayout({ children }) {
         </UserProvider>
       </body>
       <Analytics />
+      <SpeedInsights />
     </html>
   );
 }
