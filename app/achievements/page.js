@@ -14,7 +14,7 @@ import toast from "react-hot-toast";
 export default function AchievementsPage() {
     const router = useRouter();
     const { user } = useUser();
-    const { refreshAchievements, getAchievementProgress } = useAchievement();
+    const achievement = useAchievement();
     const [loading, setLoading] = useState(true);
     const [achievements, setAchievements] = useState([]);
     const [userAchievements, setUserAchievements] = useState([]);
@@ -23,12 +23,17 @@ export default function AchievementsPage() {
     const [viewTiers, setViewTiers] = useState({});
 
     useEffect(() => {
+        // Don't fetch if achievement context is not initialized
+        if (!achievement) {
+            return;
+        }
+
         async function fetchAchievementData() {
             if (user?.id) {
                 setLoading(true);
                 try {
                     // Refresh achievements when the page loads
-                    await refreshAchievements();
+                    await achievement.refreshAchievements();
                     
                     // Fetch profile data including achievements
                     const { data, error } = await supabase
@@ -140,6 +145,7 @@ export default function AchievementsPage() {
                     }
                 } catch (error) {
                     console.error("Error:", error);
+                    toast.error("Failed to load achievements");
                 } finally {
                     setLoading(false);
                 }
@@ -147,7 +153,7 @@ export default function AchievementsPage() {
         }
         
         fetchAchievementData();
-    }, [user, refreshAchievements]);
+    }, [user, achievement]);
 
     const getAchievementIcon = (icon, category) => {
         // Convert icon string to actual React icon component
@@ -345,11 +351,11 @@ export default function AchievementsPage() {
         
         try {
             // Refresh achievements
-            await refreshAchievements();
+            await achievement.refreshAchievements();
             toast.success("Achievement data refreshed successfully!");
             
             // Reload achievement data
-            const achievementProgress = await getAchievementProgress();
+            const achievementProgress = await achievement.getAchievementProgress();
             
             // Update the UI with the latest data
             const { data, error } = await supabase
