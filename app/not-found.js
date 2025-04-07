@@ -4,10 +4,6 @@ import { FaLeftLong } from 'react-icons/fa6'
 export const metadata = {
   title: 'Page Not Found - Learnindoo',
   description: 'Sorry, the page you are looking for does not exist. Return to Learnindoo, your student all-in-one note taking app.',
-  robots: {
-    index: false,
-    follow: true,
-  }
 };
 
 export default function NotFound() {

@@ -17,7 +17,7 @@ import JsonLd from './components/JsonLd';
 
 // Dynamically import the AssistantButton with no SSR
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
-
+export const dynamic = 'force-static'
 const inter = Inter({ subsets: ["latin"] });
 
 export { viewport };
@@ -59,7 +59,7 @@ export const metadata = {
     ],
   },
   twitter: {
-    card: 'summary_large_image',
+    card: '/icons/web-app-manifest-512x512.png',
     site: '@learnindoo',
     creator: '@learnindoo',
     title: 'Learnindoo - Student All-in-One Note Taking App',
@@ -73,17 +73,6 @@ export const metadata = {
     canonical: 'https://learnindoo.com',
     languages: {
       'en-US': 'https://learnindoo.com',
-    },
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
     },
   },
   other: {
