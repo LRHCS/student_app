@@ -26,14 +26,17 @@ export const metadata = {
   description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
   keywords: 'student app, note taking, study planner, pomodoro timer, flashcards, active recall, spaced repetition, exam preparation, study groups, education app, student all-in-one app, learnindoo, learnindoo app, learnindoo note taking app, learnindoo study planner, learnindoo pomodoro timer, learnindoo flashcards, learnindoo active recall',
   manifest: '/manifest.json',
-  robots: {
-    index: true,
-    follow: true,
-    'max-snippet': -1,
-    'max-image-preview': 'large',
-    'max-video-preview': -1,
+  icons: {
+    icon: [
+      { url: '/icons/web-app-manifest-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/web-app-manifest-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/icons/web-app-manifest-192x192.png',
+    apple: [
+      { url: '/icons/web-app-manifest-192x192.png' },
+      { url: '/icons/web-app-manifest-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
   },
-  canonical: 'https://learnindoo.com',
   openGraph: {
     ...sharedMetadata.openGraph,
     title: 'Learnindoo - Student All-in-One Note Taking App',
@@ -53,16 +56,6 @@ export const metadata = {
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: ['https://learnindoo.com/og-image.png'],
   },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'default',
-    title: 'Learnindoo',
-  },
-  icons: {
-    icon: '/icons/web-app-manifest-192x192.png',
-    shortcut: '/icons/web-app-manifest-192x192.png',
-    apple: '/icons/web-app-manifest-192x192.png',
-  },
   verification: {
     google: 'your-google-site-verification-code', // Replace with your verification code
   },
@@ -72,22 +65,20 @@ export const metadata = {
       'en-US': 'https://learnindoo.com',
     },
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Learnindoo',
+  },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" sizes="512x512" href="/icons/web-app-manifest-512x512.png" />
-        <link rel="icon" type="image/png" sizes="512x512" href="/icons/web-app-manifest-512x512.png" />
-        <link rel="icon" type="image/png" sizes="128x128" href="/icons/web-app-manifest-128x128.png" />
-        <link rel="shortcut icon" href="/favicon.ico" />
-        <link rel="canonical" href="https://learnindoo.com" />
-        <meta name="google-site-verification" content="your-google-site-verification-code" />
+        {/* JsonLD is still fine to include manually */}
+        <JsonLD />
         
-       
-
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>
         <script
@@ -100,7 +91,6 @@ export default function RootLayout({ children }) {
             `,
           }}
         />
-        <JsonLD />
       </head>
       <body className={inter.className}>
         <UserProvider>
@@ -118,8 +108,13 @@ export default function RootLayout({ children }) {
                     position="bottom-right"
                     toastOptions={{
                       duration: 2000,
-                      
                     }}
+                    containerStyle={{
+                      bottom: 40,
+                      right: 40,
+                      fontSize: '14px'
+                    }}
+                    gutter={8}
                   />
                 </AchievementService>
               </CollaborationProvider>

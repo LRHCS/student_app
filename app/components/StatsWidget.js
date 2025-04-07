@@ -279,7 +279,7 @@ const StatsWidget = ({ assignments, exams, lessons }) => {
           </Link>
           
           {/* This Week's Lessons */}
-          <Link href="/course/Physik/topic/Satz%20von%20Steiner/notes/c9f18592-15cb-4145-bf5c-74c13bd51866">
+          <Link href="/lsession?tab=lessons">
             <motion.div
               whileHover={{ scale: 1.03 }}
               className="flex flex-col items-center justify-center bg-green-50 p-4 rounded-lg border border-green-100 cursor-pointer"

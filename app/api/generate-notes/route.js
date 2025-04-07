@@ -11,6 +11,20 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Authentication error' }, { status: 401 });
     }
 
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+
+    // Get user basic info or empty object if not found
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     const { topic, subject, complexity, style, additionalInstructions, fileContent } = await request.json();
     if (!topic) {
       return NextResponse.json({ error: 'Missing topic parameter.' }, { status: 400 });
@@ -18,7 +32,22 @@ export async function POST(request) {
 
     const anthropic = new Anthropic({ apiKey: process.env.NEXT_PUBLIC_ANTHROPIC_API_KEY });
 
-    let prompt = `You are an expert tutor creating detailed study notes on "${topic}" in ${subject || 'a relevant subject'}. 
+    // Create a user info section
+    const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+      ? `
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the notes to be appropriate for this student's educational level and background.
+`
+      : '';
+
+    let prompt = `You are an expert tutor creating detailed study notes on "${topic}" in ${subject || 'a relevant subject'}.
+${userInfoSection}
 Generate a well-structured, comprehensive study guide using EXACT markdown formatting as follows:
 
 1. Use proper heading levels:
@@ -64,7 +93,11 @@ Complexity: ${complexity}
 Style: ${style}
 Additional Instructions: ${additionalInstructions || 'None'}
 
-Generate the notes now, following the exact formatting rules above:`;
+Generate the notes now, following the exact formatting rules above
+
+Only return the notes, no title or any other comments
+Let it just generate the useful specific things to this lesson and the users instructions , leave out everything else (no activity and no ressources)
+`;
 
     const response = await anthropic.messages.create({
       model: "claude-3-5-haiku-20241022",

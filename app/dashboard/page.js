@@ -1,5 +1,6 @@
 import { viewport } from '../config/viewport';
 import { sharedMetadata } from '../config/metadata';
+import InviteCodeWrapper from '../components/Login/InviteCodeWrapper';
 
 export { viewport };
 
@@ -42,12 +43,37 @@ export default async function DashboardPage() {
         redirect('/');
     }
 
+    // Check if user has a valid subscription or invite code
+    const { data: profile } = await supabase
+        .from('profiles')
+        .select('subscription_status')
+        .eq('id', user.id)
+        .single();
+
+    const { data: inviteData } = await supabase
+        .from('invite_code')
+        .select('used_by')
+        .contains('used_by', [user.id]);
+
+    // Verify user has either a subscription or invite code
+    const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code';
+    const hasInviteCode = inviteData && inviteData.length > 0;
+
+    // If user is not verified, show the invite code component instead of redirecting
+    if (!hasSubscription && !hasInviteCode) {
+        return (
+            <div className="min-h-screen">
+                <InviteCodeWrapper />
+            </div>
+        );
+    }
+
     const initialData = await loadDashboardData();
     const calendarData = await loadDashboardData();
     
     return (
         <div className="min-h-screen">
-                <DashboardClient initialData={initialData} calendarData={calendarData} useFallback={<LoadingCard />} />
+            <DashboardClient initialData={initialData} calendarData={calendarData} useFallback={<LoadingCard />} />
         </div>
     )
 } 

@@ -431,7 +431,9 @@ const Header = () => {
       
       if (error) throw error;
       
-      const claimedTasksToday = (data?.daily_claimed_tasks || {})[today] || [];
+      // Safely access daily_claimed_tasks with proper null checks
+      const dailyClaimedTasks = data?.daily_claimed_tasks;
+      const claimedTasksToday = dailyClaimedTasks && dailyClaimedTasks[today] ? dailyClaimedTasks[today] : [];
       setDailyClaimedTasks(claimedTasksToday);
       
       let unclaimedTasksCount = 0;

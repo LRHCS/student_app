@@ -1,27 +1,23 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { FiCpu } from 'react-icons/fi';
 import AssistantChat from '../ai-assistant/components/AssistantChat';
 
 const AssistantButton = () => {
-  const [showChat, setShowChat] = useState(false);
-  const router = useRouter();
+  const pathname = usePathname();
+  const [shouldShow, setShouldShow] = useState(false);
 
-  const toggleChat = () => {
-    setShowChat(prev => !prev);
-  };
+  useEffect(() => {
+    // Don't show on landing page or login page
+    const hiddenPaths = ['/', '/login', '/signup'];
+    setShouldShow(!hiddenPaths.includes(pathname));
+  }, [pathname]);
 
-  const navigateToAssistantPage = () => {
-    router.push('/ai-assistant');
-  };
+  if (!shouldShow) return null;
 
-  return (
-    <>
-<AssistantChat />
-    </>
-  );
+  return <AssistantChat />;
 };
 
 export default AssistantButton; 

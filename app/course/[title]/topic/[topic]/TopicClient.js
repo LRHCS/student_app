@@ -47,55 +47,74 @@ export default function TopicClient({ initialData }) {
     const [isUploading, setIsUploading] = useState(false);
 
     // Effect to find the first exam ID for the flashcards
-    useEffect(() => {
-        const fetchRelatedExamIds = async () => {
-            try {
-                // Get exams from topic_exams junction table
-                const { data: topicExams, error: topicExamsError } = await supabase
-                    .from('topic_exams')
-                    .select(`
-                        exam:exam_id (
-                            id,
-                            title,
-                            updated_at,
-                            flashcards,
-                            status
-                        )
-                    `)
-                    .eq('topic_id', initialData.topic.id);
+    const fetchRelatedExamIds = async () => {
+        try {
+            // Get exams from topic_exams junction table with fresh exam data
+            const { data: topicExams, error: topicExamsError } = await supabase
+                .from('topic_exams')
+                .select(`
+                    exam:exam_id (
+                        id,
+                        title,
+                        flashcards,
+                        status,
+                        date
+                    )
+                `)
+                .eq('topic_id', initialData.topic.id);
 
-                if (topicExamsError) throw topicExamsError;
+            if (topicExamsError) throw topicExamsError;
+            
+            if (topicExams.length > 0) {
+                // Set the first exam ID for the flashcard component
+                setFirstExamId(topicExams[0].exam.id);
                 
-                if (topicExams.length > 0) {
-                    // Set the first exam ID for the flashcard component
-                    setFirstExamId(topicExams[0].exam.id);
-                    
-                    // Format the exams data with dates
-                    const formattedExams = topicExams.map(te => ({
+                // Get current date at midnight for comparison
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                // Format and filter the exams data
+                const formattedExams = topicExams
+                    .map(te => ({
                         ...te.exam,
-                        formattedDate: te.exam.updated_at ? new Date(te.exam.updated_at).toLocaleDateString() : null,
-                        status: te.exam.status || 0
-                    }));
-                    
-                    setRelatedExams(formattedExams);
-                    
-                    // Count flashcards across all related exams
-                    let count = 0;
-                    topicExams.forEach(te => {
-                        count += te.exam.flashcards?.questions?.length || 0;
+                        formattedDate: te.exam.date ? new Date(te.exam.date).toLocaleDateString() : null
+                    }))
+                    .filter(exam => {
+                        // Include exam if it has no date or if the date is in the future/today
+                        if (!exam.date) return true;
+                        const examDate = new Date(exam.date);
+                        examDate.setHours(0, 0, 0, 0);
+                        return examDate >= today;
+                    })
+                    .sort((a, b) => {
+                        // Sort by date, putting undated exams at the end
+                        if (!a.date && !b.date) return 0;
+                        if (!a.date) return 1;
+                        if (!b.date) return -1;
+                        return new Date(a.date) - new Date(b.date);
                     });
-                    
-                    setFlashcardCount(count);
-                }
-            } catch (err) {
-                console.error("Error in fetchRelatedExamIds:", err);
-                toast.error("Failed to fetch exam data");
+                
+                setRelatedExams(formattedExams);
+                
+                // Count flashcards across all related exams
+                let count = 0;
+                topicExams.forEach(te => {
+                    count += te.exam.flashcards?.questions?.length || 0;
+                });
+                
+                setFlashcardCount(count);
             }
-        };
-        
+        } catch (err) {
+            console.error("Error in fetchRelatedExamIds:", err);
+            toast.error("Failed to fetch exam data");
+        }
+    };
+
+    // Call fetchRelatedExamIds on mount and whenever the topic ID changes
+    useEffect(() => {
         fetchRelatedExamIds();
     }, [initialData.topic.id]);
-    
+
     // Setup realtime subscriptions
     useEffect(() => {
         // Only set up realtime subscriptions if topic ID is available
@@ -115,16 +134,33 @@ export default function TopicClient({ initialData }) {
                 const { eventType, new: newRecord, old: oldRecord } = payload;
                 
                 if (eventType === 'INSERT') {
-                    setLessons(prev => [...prev, newRecord]);
-                    toast.success('New lesson added!');
+                    // Check if the lesson already exists to prevent duplication
+                    setLessons(prev => {
+                        const exists = prev.some(lesson => lesson.id === newRecord.id);
+                        if (exists) return prev;
+                        return [...prev, newRecord];
+                    });
                 } else if (eventType === 'UPDATE') {
                     setLessons(prev => prev.map(lesson => 
                         lesson.id === newRecord.id ? newRecord : lesson
                     ));
                 } else if (eventType === 'DELETE') {
                     setLessons(prev => prev.filter(lesson => lesson.id !== oldRecord.id));
-                    toast.success('Lesson removed');
                 }
+            })
+            .subscribe();
+
+        // Create subscription for exams status changes
+        const examsSubscription = supabase
+            .channel('exams-changes')
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'exams',
+                filter: `id=in.(${relatedExams.map(exam => exam.id).join(',')})`
+            }, () => {
+                // Refetch exam data when any changes occur
+                fetchRelatedExamIds();
             })
             .subscribe();
         
@@ -210,10 +246,11 @@ export default function TopicClient({ initialData }) {
 
         return () => {
             supabase.removeChannel(lessonsSubscription);
+            supabase.removeChannel(examsSubscription);
             supabase.removeChannel(assignmentsSubscription);
             supabase.removeChannel(topicExamsSubscription);
         };
-    }, [initialData?.topic?.id]);
+    }, [initialData?.topic?.id, relatedExams]);
     
     // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam"
     const [modalType, setModalType] = useState(null);
@@ -585,6 +622,11 @@ export default function TopicClient({ initialData }) {
             for (const index of selectedLessons) {
                 const lesson = generatedLessonPlan[index];
                 
+                // Ensure key points are properly formatted and extract just the strings
+                const keyPoints = Array.isArray(lesson.keyPoints) 
+                    ? lesson.keyPoints.map(point => typeof point === 'string' ? point : point.content || '')
+                    : [];
+                
                 // Create the lesson in the database
                 const { data, error } = await supabase
                     .from('lessons')
@@ -593,22 +635,12 @@ export default function TopicClient({ initialData }) {
                         topic_id: initialData.topic.id,
                         uid: user.id,
                         status: 0, // Default status "Not Started"
-                        key_points: lesson.keyPoints || [],
-                        activities: lesson.activities || [],
-                        resources: lesson.resources || [],
-                        // Create a basic content structure for the note
                         content: JSON.stringify([
                             {
                                 id: uuidv4(),
                                 type: 'heading',
                                 content: lesson.title,
                                 properties: { level: 'h1' }
-                            },
-                            {
-                                id: uuidv4(),
-                                type: 'text',
-                                content: lesson.description || '',
-                                properties: {}
                             },
                             // Add key points section
                             {
@@ -617,50 +649,13 @@ export default function TopicClient({ initialData }) {
                                 content: 'Key Points',
                                 properties: { level: 'h2' }
                             },
-                            {
+                            // Create individual bullet-list items for each key point
+                            ...keyPoints.map(point => ({
                                 id: uuidv4(),
                                 type: 'bullet-list',
-                                content: lesson.keyPoints?.map(point => ({
-                                    id: uuidv4(),
-                                    type: 'list-item',
-                                    content: point,
-                                    properties: {}
-                                })) || []
-                            },
-                            // Add activities section
-                            {
-                                id: uuidv4(),
-                                type: 'heading',
-                                content: 'Activities',
-                                properties: { level: 'h2' }
-                            },
-                            {
-                                id: uuidv4(),
-                                type: 'bullet-list',
-                                content: lesson.activities?.map(activity => ({
-                                    id: uuidv4(),
-                                    type: 'list-item',
-                                    content: activity,
-                                    properties: {}
-                                })) || []
-                            },
-                            // Add resources section if available
-                            {
-                                id: uuidv4(),
-                                type: 'heading',
-                                content: 'Resources',
-                                properties: { level: 'h2' }
-                            },
-                            {
-                                id: uuidv4(),
-                                type: 'bullet-list',
-                                content: lesson.resources?.map(resource => ({
-                                    id: uuidv4(),
-                                    type: 'list-item',
-                                    content: resource,
-                                    properties: {}
-                                })) || []
-                            }
+                                content: point,
+                                properties: { indent: 0 }
+                            }))
                         ])
                     }])
                     .select();
@@ -669,11 +664,22 @@ export default function TopicClient({ initialData }) {
                     throw new Error(`Error creating lesson "${lesson.title}": ${error.message}`);
                 }
                 
-                createdLessons.push(data[0]);
+                if (data && data[0]) {
+                    createdLessons.push(data[0]);
+                }
             }
             
-            // Update the lessons state with the newly created lessons
-            setLessons([...lessons, ...createdLessons]);
+            // Update the lessons state only once with all new lessons
+            setLessons(prev => {
+                const newLessons = [...prev];
+                createdLessons.forEach(newLesson => {
+                    // Only add if not already present
+                    if (!newLessons.some(lesson => lesson.id === newLesson.id)) {
+                        newLessons.push(newLesson);
+                    }
+                });
+                return newLessons;
+            });
             
             // Close the modal and show success message
             setShowLessonPlanResults(false);
@@ -869,23 +875,11 @@ export default function TopicClient({ initialData }) {
                                             <h3 className="font-medium text-lg group-hover:text-blue-600 transition-colors">
                                                 {exam.title}
                                             </h3>
-                                            <div className="px-2 py-1 text-xs font-medium rounded-full" 
-                                                style={{
-                                                    backgroundColor: exam.status === 0 ? "#f3f4f6" : 
-                                                                      exam.status === 1 ? "#dbeafe" : 
-                                                                      "#dcfce7",
-                                                    color: exam.status === 0 ? "#1f2937" : 
-                                                           exam.status === 1 ? "#1e40af" : 
-                                                           "#166534"
-                                                }}>
-                                                {exam.status === 0 ? "Not Started" : 
-                                                exam.status === 1 ? "In Progress" : 
-                                                "Completed"}
-                                            </div>
+
                                         </div>
                                         {exam.formattedDate && (
                                             <p className="text-sm text-gray-500 mt-2">
-                                                Date: {exam.formattedDate}
+                                                Due: {exam.formattedDate}
                                             </p>
                                         )}
                                         <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-2">
@@ -907,7 +901,7 @@ export default function TopicClient({ initialData }) {
                             ))}
                         </div>
                     ) : (
-                        <p className="text-gray-500">No exams are associated with this topic.</p>
+                        <p className="text-gray-500">No upcoming exams are associated with this topic.</p>
                     )}
                 </div>
             </div>

@@ -66,14 +66,12 @@ Your response must be formatted as a JSON array with this specific structure:
 [
   {
     "title": "Lesson 1 Title",
-    "keyPoints": ["Key point 1", "Key point 2", "Key point 3"],
-    "activities": ["Activity 1", "Activity 2"],
-    "resources": ["Resource 1", "Resource 2"]
+    "keyPoints": ["Key point 1", "Key point 2", "Key point 3"]
   },
   ...
 ]
 
-Make the lessons engaging, educational, and appropriate for the specified level. Ensure a coherent progression through the topic.`;
+Make the lessons engaging, educational, and appropriate for the specified level. Ensure a coherent progression through the topic. Focus on providing clear, concise key points that capture the essential concepts of each lesson.`;
 
     // Call the Claude API
     const response = await anthropic.messages.create({

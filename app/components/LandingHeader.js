@@ -93,7 +93,13 @@ const LandingHeader = () => {
           >
             AI Assistant
           </a>
-
+          <a 
+            href="#pricing" 
+            className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors cursor-pointer"
+            onClick={(e) => handleSmoothScroll(e, 'pricing')}
+          >
+            Pricing
+          </a>
 
           {user ? (
             <Link
@@ -161,6 +167,13 @@ const LandingHeader = () => {
               onClick={(e) => handleSmoothScroll(e, 'ai-assistant')}
             >
               AI Assistant
+            </a>
+            <a
+              href="#pricing"
+              className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+              onClick={(e) => handleSmoothScroll(e, 'pricing')}
+            >
+              Pricing
             </a>
 
             {user ? (

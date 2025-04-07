@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { FaGraduationCap, FaGlobe, FaLanguage, FaBook } from 'react-icons/fa';
+import { useRouter } from 'next/navigation';
 
 export default function UserBasicInfoForm({ userId, initialData = {} }) {
   const supabase = createClientComponentClient();
@@ -14,31 +15,26 @@ export default function UserBasicInfoForm({ userId, initialData = {} }) {
     language: initialData.language || '',
     educationProgram: initialData.educationProgram || '',
   });
+  const router = useRouter();
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
-
-  // Check if all form fields are empty
-  const isDataEmpty = Object.values(formData).every(value => value === '');
   
-  // Automatically show edit form when data is empty
+  // Determine if data is currently empty to decide initial edit state
+  const isDataEmpty = Object.values(initialData).every(value => !value);
   const [isEditing, setIsEditing] = useState(isDataEmpty);
 
   useEffect(() => {
-    if (initialData) {
-      const newFormData = {
-        grade: initialData.grade || '',
-        major: initialData.major || '',
-        country: initialData.country || '',
-        language: initialData.language || '',
-        educationProgram: initialData.educationProgram || '',
-      };
-      
-      setFormData(newFormData);
-      
-      // Set editing mode based on whether data is empty
-      const newIsEmpty = Object.values(newFormData).every(value => value === '');
-      setIsEditing(newIsEmpty);
-    }
+    // Update form data and editing state when initialData changes
+    const newFormData = {
+      grade: initialData.grade || '',
+      major: initialData.major || '',
+      country: initialData.country || '',
+      language: initialData.language || '',
+      educationProgram: initialData.educationProgram || '',
+    };
+    setFormData(newFormData);
+    const currentlyEmpty = Object.values(newFormData).every(value => !value);
+    setIsEditing(currentlyEmpty);
   }, [initialData]);
 
   const handleChange = (e) => {
@@ -53,32 +49,34 @@ export default function UserBasicInfoForm({ userId, initialData = {} }) {
     e.preventDefault();
     setIsSaving(true);
     setError(null);
-    
+
     try {
-      const { error } = await supabase
+      console.log('Saving profile data...');
+      const { error: updateError } = await supabase
         .from('profiles')
-        .update({
-          user_basic_info: formData
-        })
+        .update({ user_basic_info: formData })
         .eq('id', userId);
       
-      if (error) throw error;
+      if (updateError) throw updateError;
       
+      console.log('Profile data saved successfully');
       setSuccess(true);
-      setIsEditing(false);
-      
-      // Clear success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(false);
-      }, 3000);
+      setIsEditing(false); // Set editing to false after successful save
+
+      // Always attempt navigation after save, as per user's previous edit
+      router.push("/dashboard");
+      window.location.reload();
+
     } catch (err) {
+      console.error('Error saving profile:', err);
       setError(err.message);
-    } finally {
+      // Keep the form open in edit mode if save fails
       setIsSaving(false);
     }
   };
 
   if (!isEditing) {
+    // Display mode (unchanged)
     return (
       <div className="bg-white p-4 rounded-lg shadow">
         <div className="flex justify-between items-center mb-4">
@@ -150,6 +148,7 @@ export default function UserBasicInfoForm({ userId, initialData = {} }) {
     );
   }
 
+  // Edit mode
   return (
     <div className="bg-white p-4 rounded-lg shadow">
       <h3 className="text-lg font-medium text-gray-900 mb-4">Basic Information</h3>
@@ -254,7 +253,18 @@ export default function UserBasicInfoForm({ userId, initialData = {} }) {
           {!isDataEmpty && (
             <button
               type="button"
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                // Reset form to initial data and exit edit mode
+                setFormData({
+                  grade: initialData.grade || '',
+                  major: initialData.major || '',
+                  country: initialData.country || '',
+                  language: initialData.language || '',
+                  educationProgram: initialData.educationProgram || '',
+                });
+                setError(null);
+                setIsEditing(false);
+              }}
               disabled={isSaving}
               className="inline-flex justify-center py-2 px-4 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >

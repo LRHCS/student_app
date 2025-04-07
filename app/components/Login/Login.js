@@ -1,9 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
-import { useRouter } from 'next/navigation'
-import { FaGoogle, FaApple } from '../../config/icons'
+import { FaGoogle, FaApple } from 'react-icons/fa'
 import Captcha from './captcha'
 import { useUser } from '../../contexts/UserContext'
 import { createHash } from 'crypto'
@@ -23,69 +22,9 @@ export default function Login({ onAuthSuccess }) {
   const [error, setError] = useState(null)
   const [captchaToken, setCaptchaToken] = useState(null)
   const [isSignUp, setIsSignUp] = useState(false)
-  const [redirecting, setRedirecting] = useState(false)
-
-  const router = useRouter()
+  
   const supabase = createClientComponentClient()
   const { setUser } = useUser()
-
-  // Check if user is already authenticated on component mount
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session && !onAuthSuccess) {
-        setRedirecting(true)
-        router.push('/dashboard')
-      } else if (session && onAuthSuccess) {
-        // If we're in the AuthFlow, let it handle the redirect
-        onAuthSuccess(session.user)
-      }
-    }
-    
-    checkSession()
-    
-    // Clean up any ongoing authentication process on unmount
-    return () => {
-      if (window.authTimeoutId) {
-        clearTimeout(window.authTimeoutId)
-        window.authTimeoutId = null
-      }
-      // Remove the auth in progress flag
-      sessionStorage.removeItem('auth_in_progress')
-    }
-  }, [router, supabase, onAuthSuccess])
-
-  // Handle successful authentication
-  const handleAuthSuccess = async (userData) => {
-    try {
-      setRedirecting(true)
-      
-      // Set user in context
-      if (userData) {
-        setUser(userData)
-      }
-      
-      // If we're in the AuthFlow, let it handle the redirect
-      if (onAuthSuccess) {
-        onAuthSuccess(userData)
-        return
-      }
-      
-      // Otherwise, handle the redirect ourselves
-      // Add cache busting to prevent stale redirects
-      const dashboardUrl = new URL('/dashboard', getBaseUrl())
-      dashboardUrl.searchParams.set('ts', Date.now().toString())
-      dashboardUrl.searchParams.set('auth', 'true')
-      dashboardUrl.searchParams.set('_', Math.random().toString(36).substring(2, 15))
-      
-      // Force a hard navigation instead of client-side navigation
-      window.location.href = dashboardUrl.toString()
-    } catch (error) {
-      console.error('Redirection error:', error)
-      setError('Authentication successful but redirection failed. Please try again.')
-      setRedirecting(false)
-    }
-  }
 
   const handleEmailAuth = async (e) => {
     e.preventDefault()
@@ -110,7 +49,7 @@ export default function Login({ onAuthSuccess }) {
             password,
             options: {
               captchaToken,
-              emailRedirectTo: `${getBaseUrl()}/auth/callback?next=/dashboard`,
+              emailRedirectTo: `${getBaseUrl()}/auth/callback`,
             }
           })
         : await supabase.auth.signInWithPassword({
@@ -137,6 +76,7 @@ export default function Login({ onAuthSuccess }) {
               created_at: new Date().toISOString(),
               display_name: fullName,
               password: hashedPassword,
+              subscription_status: 'none',
               avatar_url: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
             })
 
@@ -147,49 +87,35 @@ export default function Login({ onAuthSuccess }) {
             return
           }
 
-          // Set user data for context
-          const userData = {
-            ...authResponse.data.user,
-            display_name: fullName,
-            avatar: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg',
-            password: hashedPassword
-          }
-          
           setError('Please check your email for the confirmation link')
           setLoading(false)
         }
       } else {
-        // For sign in, retrieve a secure user object
-        const { data: { user: secureUser }, error: userError } = await supabase.auth.getUser();
-        if (userError) {
-          console.error('Error getting secure user:', userError);
-          throw userError;
-        }
+        // For sign in, retrieve user data and call onAuthSuccess
+        const { data: { user: secureUser }, error: userError } = await supabase.auth.getUser()
+        if (userError) throw userError
 
-        // Fetch existing profile using secure user id
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('*')
           .eq('id', secureUser.id)
-          .single();
+          .single()
 
-        if (profileError) {
-          console.error('Error fetching profile:', profileError);
-          throw profileError;
-        }
+        if (profileError) throw profileError
 
-        // Combine user data for context update and redirection
         const userData = {
           ...secureUser,
           ...profile
-        };
+        }
         
-        await handleAuthSuccess(userData);
+        setUser(userData)
+        onAuthSuccess(userData)
       }
     } catch (error) {
-      console.error('Authentication error:', error);
-      setError(error.message);
-      setLoading(false);
+      console.error('Authentication error:', error)
+      setError(error.message)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -202,80 +128,37 @@ export default function Login({ onAuthSuccess }) {
     try {
       setLoading(true)
       
-      // Set a flag in sessionStorage to track authentication state
-      sessionStorage.setItem('auth_in_progress', 'true')
-      
-      // Create a timeout to clean up if auth takes too long
-      const authTimeoutId = setTimeout(() => {
-        // If we're still on this page after timeout, auth was likely canceled
-        if (sessionStorage.getItem('auth_in_progress') === 'true') {
-          sessionStorage.removeItem('auth_in_progress')
-          setLoading(false)
-          setError('Authentication timed out. Please try again.')
-        }
-      }, 120000) // 2 minute timeout
-      
-      // Store the timeout ID so it can be cleared on unmount
-      window.authTimeoutId = authTimeoutId
-      
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           captchaToken,
           redirectTo: `${getBaseUrl()}/auth/callback`,
-          queryParams: {
-            next: '/dashboard',
-            // Add a timestamp to prevent caching issues
-            _: Date.now().toString()
-          }
         }
-      });
+      })
       
-      if (error) throw error;
-      
-      // For OAuth flows, we don't need to do anything else here
-      // as the redirect will be handled by Supabase, and the callback
-      // route will complete the process
+      if (error) throw error
     } catch (error) {
-      // Clean up on error
-      sessionStorage.removeItem('auth_in_progress')
-      if (window.authTimeoutId) {
-        clearTimeout(window.authTimeoutId)
-        window.authTimeoutId = null
-      }
-      
-      console.error('OAuth error:', error);
-      setError(error.message);
-      setLoading(false);
+      console.error('OAuth error:', error)
+      setError(error.message)
+      setLoading(false)
     }
   }
 
-  // Update the OAuth handlers to use the new function
   const handleGoogleLogin = () => handleOAuthLogin('google')
   const handleAppleLogin = () => handleOAuthLogin('apple')
 
-  if (redirecting) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-background-900">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600 mb-4"></div>
-        <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Redirecting...</h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-2">Please wait while we set up your session.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-background-900 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold ">
+          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
             {isSignUp ? 'Create your account' : 'Sign in to your account'}
           </h2>
-          <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-2 text-center text-sm text-gray-600">
             {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
             <button
               onClick={() => setIsSignUp(!isSignUp)}
-              className="font-medium text-blue-600 hover:text-primary-500 dark:hover:text-primary-300"
+              className="font-medium text-violet-600 hover:text-violet-500"
             >
               {isSignUp ? 'Sign in' : 'Sign up'}
             </button>
@@ -283,7 +166,7 @@ export default function Login({ onAuthSuccess }) {
         </div>
         
         {error && (
-          <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-400 px-4 py-3 rounded relative" role="alert">
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative" role="alert">
             <span className="block sm:inline">{error}</span>
           </div>
         )}
@@ -301,7 +184,7 @@ export default function Login({ onAuthSuccess }) {
                   type="text"
                   autoComplete="name"
                   required
-                  className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                  className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-violet-500 focus:border-violet-500 focus:z-10 sm:text-sm"
                   placeholder="Full Name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -320,7 +203,7 @@ export default function Login({ onAuthSuccess }) {
                 required
                 className={`appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 ${
                   isSignUp ? 'rounded-none' : 'rounded-t-md'
-                } focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm`}
+                } focus:outline-none focus:ring-violet-500 focus:border-violet-500 focus:z-10 sm:text-sm`}
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -336,7 +219,7 @@ export default function Login({ onAuthSuccess }) {
                 type="password"
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 required
-                className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-violet-500 focus:border-violet-500 focus:z-10 sm:text-sm"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -350,40 +233,52 @@ export default function Login({ onAuthSuccess }) {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-violet-600 hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500 disabled:opacity-50"
             >
-              {loading ? (isSignUp ? 'Signing up...' : 'Signing in...') : (isSignUp ? 'Sign up' : 'Sign in')}
+              {loading ? (
+                <span className="flex items-center">
+                  <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  {isSignUp ? 'Signing up...' : 'Signing in...'}
+                </span>
+              ) : (
+                isSignUp ? 'Sign up' : 'Sign in'
+              )}
             </button>
           </div>
         </form>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gray-300" />
+        <div className="mt-6">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-300" />
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="px-2 bg-gray-50 text-gray-500">Or continue with</span>
+            </div>
           </div>
-          <div className="relative flex justify-center text-sm">
-            <span className="px-2 bg-gray-50 text-gray-500">Or continue with</span>
+
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button
+              onClick={handleGoogleLogin}
+              disabled={loading}
+              className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500"
+            >
+              <FaGoogle className="h-5 w-5 text-violet-500" />
+              <span className="sr-only">Sign in with Google</span>
+            </button>
+
+            <button
+              onClick={handleAppleLogin}
+              disabled={loading}
+              className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500"
+            >
+              <FaApple className="h-5 w-5 text-violet-500" />
+              <span className="sr-only">Sign in with Apple</span>
+            </button>
           </div>
-        </div>
-
-        <div className="mt-6 space-y-2">
-          <button
-            onClick={handleGoogleLogin}
-            disabled={loading}
-            className="w-full flex items-center gap-2 justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            <FaGoogle />
-            Sign in with Google
-          </button>
-
-          <button
-            onClick={handleAppleLogin}
-            disabled={loading}
-            className="w-full flex items-center gap-2 justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            <FaApple className="text-xl" />
-            Sign in with Apple
-          </button>
         </div>
       </div>
     </div>

@@ -872,7 +872,7 @@ export default function DashboardClient({ initialData, calendarData }) {
     return (
         <div className="p-4 relative">
             {/* Librarian Welcome Section */}
-            <div className="mb-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 shadow-sm">
+            <div className="mb-8 rounded-xl p-6 shadow-sm">
                 <div className="flex flex-col md:flex-row items-center gap-6">
                     <div className="relative w-32 h-32 flex-shrink-0">
                         <Image 
@@ -885,7 +885,7 @@ export default function DashboardClient({ initialData, calendarData }) {
                     </div>
                     <div className="flex-1">
                         <h2 className="text-2xl font-bold text-gray-800 mb-2">
-                            Welcome to your Study Dashboard, {user?.display_name || user?.email?.split('@')[0] || 'Student'}
+                            Welcome {user?.display_name || user?.email?.split('@')[0] || 'Student'}
                         </h2>
                         <p className="text-gray-700">
                             "{getDailyQuote()}"

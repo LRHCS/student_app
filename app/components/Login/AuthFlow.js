@@ -44,9 +44,10 @@ function checkInviteVerification(userId) {
 
 export default function AuthFlow() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [isInviteVerified, setIsInviteVerified] = useState(false)
+  const [isVerified, setIsVerified] = useState(false)
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState(null)
+  const [initialCheckDone, setInitialCheckDone] = useState(false)
   
   const router = useRouter()
   const supabase = createClientComponentClient()
@@ -54,46 +55,115 @@ export default function AuthFlow() {
   useEffect(() => {
     const checkAuth = async () => {
       setLoading(true)
-      
-      // Check authentication status
-      const { data: { session } } = await supabase.auth.getSession()
-      
-      if (session) {
-        setIsAuthenticated(true)
-        setUser(session.user)
-        
-        // Check if invite code has been verified securely
-        const inviteVerified = checkInviteVerification(session.user.id)
-        setIsInviteVerified(inviteVerified)
-        
-        // If already authenticated and invite verified, redirect to dashboard
-        if (inviteVerified) {
-          router.push('/dashboard')
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+  
+        if (session) {
+          setIsAuthenticated(true)
+          setUser(session.user)
+  
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('subscription_status')
+            .eq('id', session.user.id)
+            .single()
+  
+          const { data: inviteData } = await supabase
+            .from('invite_code')
+            .select('used_by')
+            .contains('used_by', [session.user.id])
+  
+          const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+          const hasInviteCode = inviteData && inviteData.length > 0
+          if (hasSubscription || hasInviteCode) {
+            setIsVerified(true)
+          } else {
+            setIsVerified(false)
+          }
         }
+      } catch (error) {
+        console.error('Error checking auth status:', error)
+        setIsAuthenticated(false)
+        setIsVerified(false)
+      } finally {
+        setLoading(false)
+        setInitialCheckDone(true)
       }
-      
-      setLoading(false)
     }
-    
+  
     checkAuth()
   }, [router, supabase])
+  
 
-  const handleAuthSuccess = (userData) => {
+  const handleAuthSuccess = async (userData) => {
     setIsAuthenticated(true)
     setUser(userData)
+    
+    // Check verification status after successful auth
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('subscription_status')
+        .eq('id', userData.id)
+        .single()
+
+      const { data: inviteData } = await supabase
+        .from('invite_code')
+        .select('used_by')
+        .contains('used_by', [userData.id])
+
+      const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+      const hasInviteCode = inviteData && inviteData.length > 0
+      if (hasSubscription || hasInviteCode) {
+        setIsVerified(true)
+      } else {
+        setIsVerified(false)
+      }
+    } catch (error) {
+      console.error('Error checking verification status:', error)
+      setIsVerified(false)
+    }
   }
 
-  const handleInviteVerified = () => {
-    setIsInviteVerified(true)
-    router.push('/dashboard')
+  const handleVerified = async () => {
+    // Double-check verification status before redirecting
+    try {
+      const { data: { user: currentUser } } = await supabase.auth.getUser()
+      
+      if (!currentUser) {
+        setIsAuthenticated(false)
+        return
+      }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('subscription_status')
+        .eq('id', currentUser.id)
+        .single()
+
+      const { data: inviteData } = await supabase
+        .from('invite_code')
+        .select('used_by')
+        .contains('used_by', [currentUser.id])
+
+      const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+      const hasInviteCode = inviteData && inviteData.length > 0
+      if (hasSubscription || hasInviteCode) {
+        setIsVerified(true)
+      } else {
+        setIsVerified(false)
+      }
+    } catch (error) {
+      console.error('Error verifying status:', error)
+    }
   }
 
   // Show loading state
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-background-900">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600 mb-4"></div>
-        <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Loading...</h2>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-violet-600 mb-4"></div>
+        <h2 className="text-xl font-semibold text-gray-800">Loading...</h2>
       </div>
     )
   }
@@ -103,16 +173,28 @@ export default function AuthFlow() {
     return <Login onAuthSuccess={handleAuthSuccess} />
   }
   
-  // If authenticated but not invite verified, show invite code verification
-  if (isAuthenticated && !isInviteVerified) {
-    return <InviteCode onVerified={handleInviteVerified} />
+  // If authenticated but not verified, show invite code verification
+  if (isAuthenticated && !isVerified) {
+    return <InviteCode onVerified={handleVerified} />
   }
   
-  // This should not happen, but just in case
+  // If authenticated and verified, redirect to dashboard
+  if (isAuthenticated && isVerified) {
+    router.push('/dashboard')
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-violet-600 mb-4"></div>
+        <h2 className="text-xl font-semibold text-gray-800">Redirecting to dashboard...</h2>
+      </div>
+    )
+  }
+
+  // This is a fallback that should never happen, but just in case, redirect to login
+  router.push('/login')
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-background-900">
-      <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600 mb-4"></div>
-      <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Redirecting to dashboard...</h2>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+      <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-violet-600 mb-4"></div>
+      <h2 className="text-xl font-semibold text-gray-800">Redirecting to login...</h2>
     </div>
   )
 } 

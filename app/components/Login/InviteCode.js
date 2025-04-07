@@ -1,53 +1,135 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
-import { FaLock, FaArrowRight } from 'react-icons/fa'
+import { FaLock, FaArrowRight, FaCheckCircle } from 'react-icons/fa'
+import { loadStripe } from '@stripe/stripe-js'
+import {  
+  Elements,
+  PaymentElement,
+  useStripe,
+  useElements
+} from '@stripe/react-stripe-js'
+import { useRouter } from 'next/navigation'
 
-// Utility function to create a secure token
-function generateSecureToken(userId, timestamp) {
-  // Combine user ID and timestamp for uniqueness
-  const baseString = `${userId}_${timestamp}_inviteVerified`
-  
-  // Create a simple hash (in a real app, you might want to use a more secure algorithm)
-  let hash = 0
-  for (let i = 0; i < baseString.length; i++) {
-    const char = baseString.charCodeAt(i)
-    hash = ((hash << 5) - hash) + char
-    hash = hash & hash // Convert to 32bit integer
-  }
-  
-  // Convert to a randomized-looking string
-  const secureToken = btoa(`${hash}_${timestamp}`).replace(/=/g, '')
-    .replace(/\+/g, '-').replace(/\//g, '_')
-  
-  return secureToken
+
+// Initialize Stripe
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
+
+// Make sure we have a valid publishable key
+if (!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
+  console.error('Missing Stripe publishable key')
 }
 
-// Utility function to store invite verification securely
-function storeInviteVerification(userId) {
-  if (!userId) return false
-  
+// Utility function to store invite code temporarily
+function storeInviteCode(code) {
   try {
-    const timestamp = Date.now()
-    const token = generateSecureToken(userId, timestamp)
-    
-    // Store the token and timestamp
-    localStorage.setItem('iv_token', token)
-    localStorage.setItem('iv_timestamp', timestamp.toString())
-    
+    sessionStorage.setItem('temp_invite_code', code)
     return true
   } catch (error) {
-    console.error('Error storing verification:', error)
+    console.error('Error storing invite code:', error)
     return false
   }
+}
+
+const plans = [
+  {
+    name: 'Monthly Plan',
+    price: '10',
+    period: 'month',
+    features: [
+      'Full access to all features',
+      'Unlimited AI-powered tools',
+      'Priority support',
+      'Cancel anytime'
+    ]
+  },
+  {
+    name: 'Yearly Plan',
+    price: '100',
+    period: 'year',
+    originalPrice: '120',
+    savings: 'Save 17%',
+    features: [
+      'Everything in monthly plan',
+      '2 months free',
+      'Exclusive yearly member benefits',
+      'Lock in current price'
+    ],
+    popular: true
+  }
+]
+
+// Payment Form Component
+const PaymentForm = ({ clientSecret, plan, onSuccess, onError }) => {
+  const stripe = useStripe()
+  const elements = useElements()
+  const [loading, setLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!stripe || !elements) return
+
+    setLoading(true)
+    setErrorMessage('')
+
+    try {
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        redirect: 'if_required'
+      })
+
+      if (error) {
+        setErrorMessage(error.message)
+        onError(error.message)
+      } else if (paymentIntent.status === 'succeeded') {
+        onSuccess()
+      }
+    } catch (err) {
+      setErrorMessage('An unexpected error occurred.')
+      onError('An unexpected error occurred.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-4">
+      <PaymentElement />
+      {errorMessage && (
+        <div className="text-red-500 mt-2 text-sm">{errorMessage}</div>
+      )}
+      <button
+        type="submit"
+        disabled={!stripe || loading}
+        className="mt-4 w-full py-3 px-4 border border-violet-600 rounded-md font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
+      >
+        {loading ? (
+          <span className="flex items-center justify-center">
+            <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Processing...
+          </span>
+        ) : (
+          'Pay Now'
+        )}
+      </button>
+    </form>
+  )
 }
 
 export default function InviteCode({ onVerified }) {
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [showPayment, setShowPayment] = useState(true)
+  const [selectedPlan, setSelectedPlan] = useState(null)
+  const [clientSecret, setClientSecret] = useState(null)
   const supabase = createClientComponentClient()
+  const router = useRouter()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -60,79 +142,88 @@ export default function InviteCode({ onVerified }) {
     setError(null)
 
     try {
-      // First get the current user
+      // Get current user first
       const { data: { user } } = await supabase.auth.getUser()
-      
       if (!user) {
-        throw new Error('User not authenticated')
+        throw new Error('No authenticated user found')
       }
-      
-      // Query the invite_code table to check if the code exists
+
+      console.log('Checking invite code for user:', user.id)
+
+      // Query the invite_code table to check if the code exists and matches
       const { data, error } = await supabase
         .from('invite_code')
         .select('code, id, used_by, user_count')
         .eq('code', code.trim())
         .single()
 
-      if (error) throw error
-      
-      if (data) {
-        // Store the verified status securely with the user ID
-        const stored = storeInviteVerification(user.id)
-        
-        if (!stored) {
-          throw new Error('Failed to store verification status securely')
-        }
-        
-        // Update the invite code usage tracking
-        // First, prepare the updated used_by JSONB
-        const usedBy = data.used_by || [];
-        
-        // Only add the user if they're not already in the list
-        if (!usedBy.includes(user.id)) {
-          usedBy.push(user.id);
-          
-          // Update the invite code with new usage data
-          const { error: updateError } = await supabase
-            .from('invite_code')
-            .update({
-              used_by: usedBy,
-              user_count: (data.user_count || 0) + 1,
-              last_used_at: new Date().toISOString()
-            })
-            .eq('id', data.id);
-            
-          if (updateError) {
-            console.error('Warning: Failed to update invite code usage stats:', updateError);
-            // We'll continue even if this fails, as the user has been verified
-          }
-        }
-        
-        // Set cookie via fetch (won't be http-only but middleware will set the secure one)
-        document.cookie = `inviteVerified=true; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax;`
-        
-        // Set custom header for middleware to detect verification status
-        const originalFetch = window.fetch
-        window.fetch = function(url, options = {}) {
-          const newOptions = { ...options }
-          if (!newOptions.headers) {
-            newOptions.headers = {}
-          }
-          
-          // Add custom header to all fetch requests
-          newOptions.headers = {
-            ...newOptions.headers,
-            'x-invite-verified': 'true'
-          }
-          
-          return originalFetch(url, newOptions)
-        }
-        
-        // Call the callback function
-        onVerified()
-      } else {
+      if (error) {
+        console.error('Error querying invite code:', error)
         setError('Invalid invite code. Please try again.')
+        return
       }
+      
+      if (!data) {
+        console.error('No invite code found')
+        setError('Invalid invite code. Please try again.')
+        return
+      }
+
+      console.log('Found invite code:', data)
+
+      // Initialize usedBy array properly
+      const usedBy = Array.isArray(data.used_by) ? data.used_by : []
+      
+      // Update the invite code usage if user hasn't used it before
+      if (!usedBy.includes(user.id)) {
+        console.log('Adding user to used_by list')
+        const updatedUsedBy = [...usedBy, user.id]
+        const updatedUserCount = (data.user_count || 0) + 1
+        
+        const { error: updateError } = await supabase
+          .from('invite_code')
+          .update({
+            used_by: updatedUsedBy,
+            user_count: updatedUserCount,
+            last_used_at: new Date().toISOString()
+          })
+          .eq('id', data.id)
+
+        if (updateError) {
+          console.error('Error updating invite code:', updateError)
+          throw updateError
+        }
+      } else {
+        console.log('User already in used_by list')
+      }
+
+      // Update the user's profile to mark them as verified via subscription status
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          subscription_status: 'invite_code'
+        })
+        .eq('id', user.id)
+
+      if (profileError) {
+        console.error('Error updating profile:', profileError)
+        throw profileError
+      }
+
+      // Store verification in localStorage
+      localStorage.setItem('iv_token', btoa(`${user.id}_${Date.now()}`))
+      localStorage.setItem('iv_timestamp', Date.now().toString())
+      
+      console.log('Verification successful, calling onVerified callback')
+      
+      // Call onVerified callback
+      if (onVerified) {
+        onVerified()
+      }
+
+      // Use router to navigate
+      router.refresh() // Refresh the current page to trigger revalidation
+      router.push('/dashboard')
     } catch (error) {
       console.error('Error verifying invite code:', error)
       setError('Error verifying code. Please try again.')
@@ -141,64 +232,241 @@ export default function InviteCode({ onVerified }) {
     }
   }
 
+  const handlePayment = async (plan) => {
+    setSelectedPlan(plan)
+    setLoading(true)
+    setError(null)
+
+    try {
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        throw new Error('No authenticated user found')
+      }
+
+      const response = await fetch('/api/create-payment-intent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: parseFloat(plan.price),
+          plan: plan.name,
+          userId: user.id
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to create payment intent')
+      }
+
+      const data = await response.json()
+      setClientSecret(data.clientSecret)
+    } catch (error) {
+      console.error('Payment error:', error)
+      setError('Failed to initialize payment. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handlePaymentSuccess = async () => {
+    try {
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        throw new Error('No authenticated user found')
+      }
+
+      // Update user's subscription status
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({
+          subscription_status: 'active'
+        })
+        .eq('id', user.id)
+
+      if (updateError) {
+        throw updateError
+      }
+
+      onVerified()
+    } catch (error) {
+      console.error('Error handling successful payment:', error)
+      setError('Payment successful but failed to complete setup. Please contact support.')
+    }
+  }
+
+  const handlePaymentError = (errorMessage) => {
+    setError(errorMessage)
+    setClientSecret(null)
+  }
+
+  const appearance = {
+    theme: 'stripe',
+    variables: {
+      colorPrimary: '#7c3aed',
+    },
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-background-900 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+    <div className="min-h-screen flex items-center justify-center bg-white py-12 px-4">
+      <div className="max-w-4xl w-full space-y-8">
         <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold">
-            Enter Invite Code
+          <h2 className="mt-6 text-center text-3xl font-bold">
+            {showPayment ? 'Choose Your Plan' : 'Enter Invite Code'}
           </h2>
-          <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
-            Please enter your invite code to continue
-          </p>
+          <div className="mt-4 flex justify-center">
+            <div className="flex border rounded-lg p-1">
+              <button
+                onClick={() => {
+                  setShowPayment(false)
+                  setSelectedPlan(null)
+                  setClientSecret(null)
+                }}
+                className={`px-4 py-2 rounded-md text-sm font-medium ${
+                  !showPayment ? 'bg-violet-600 text-white' : 'text-gray-500'
+                }`}
+              >
+                Invite Code
+              </button>
+              <button
+                onClick={() => setShowPayment(true)}
+                className={`px-4 py-2 rounded-md text-sm font-medium ${
+                  showPayment ? 'bg-violet-600 text-white' : 'text-gray-500'
+                }`}
+              >
+                Payment Plans
+              </button>
+            </div>
+          </div>
         </div>
-        
+
         {error && (
-          <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-400 px-4 py-3 rounded relative" role="alert">
+          <div className="border border-violet-600 bg-gray-100 px-4 py-3 rounded relative" role="alert">
             <span className="block sm:inline">{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-          <div className="rounded-md shadow-sm">
-            <div className="flex items-center border-2 p-2 rounded-md">
-              <FaLock className="text-gray-500 mr-2" />
-              <input
-                id="invite-code"
-                name="invite-code"
-                type="text"
-                required
-                className="appearance-none block w-full px-3 py-2 border-0 text-gray-900 placeholder-gray-500 focus:outline-none focus:z-10 sm:text-sm bg-transparent"
-                placeholder="Enter your invite code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
+        {!showPayment ? (
+          <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+            <div>
+              <div className="flex items-center border-2 p-2 rounded-md">
+                <FaLock className="text-gray-500 mr-2" />
+                <input
+                  id="invite-code"
+                  name="invite-code"
+                  type="text"
+                  required
+                  className="block w-full px-3 py-2 border-0 text-black placeholder-gray-500 focus:outline-none focus:ring-0 sm:text-sm bg-transparent"
+                  placeholder="Enter your invite code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
 
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              {loading ? (
-                <span className="flex items-center">
-                  <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Verifying...
-                </span>
-              ) : (
-                <span className="flex items-center justify-center">
-                  Continue
-                  <FaArrowRight className="ml-2" />
-                </span>
-              )}
-            </button>
+            <div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full flex justify-center py-3 px-4 border border-violet-600 rounded-md text-sm font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
+              >
+                {loading ? (
+                  <span className="flex items-center">
+                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Verifying...
+                  </span>
+                ) : (
+                  <span className="flex items-center justify-center">
+                    Continue
+                    <FaArrowRight className="ml-2" />
+                  </span>
+                )}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {!clientSecret ? (
+              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+                {plans.map((plan) => (
+                  <div
+                    key={plan.name}
+                    className={`border-2 ${
+                      plan.popular ? 'border-violet-600' : 'border-gray-200'
+                    } p-8 rounded-lg relative`}
+                  >
+                    {plan.popular && (
+                      <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                        <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
+                          Save $20
+                        </span>
+                      </div>
+                    )}
+                    <div className="text-center">
+                      <h3 className="text-2xl font-bold">{plan.name}</h3>
+                      <div className="mt-4">
+                        <span className="text-4xl font-bold">${plan.price}</span>
+                        <span className="text-gray-500 ml-2">/{plan.period}</span>
+                      </div>
+                      {plan.originalPrice && (
+                        <p className="text-sm text-gray-500 mt-2">
+                          <span className="line-through">${plan.originalPrice}</span> - {plan.savings}
+                        </p>
+                      )}
+                    </div>
+                    <ul className="mt-6 space-y-4">
+                      {plan.features.map((feature) => (
+                        <li key={feature} className="flex items-center">
+                          <FaCheckCircle className="text-violet-600 mr-3" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      onClick={() => handlePayment(plan)}
+                      disabled={loading}
+                      className="mt-8 w-full py-3 px-4 border border-violet-600 rounded-md font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
+                    >
+                      {loading && selectedPlan?.name === plan.name ? (
+                        <span className="flex items-center justify-center">
+                          <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                          Processing...
+                        </span>
+                      ) : (
+                        'Select Plan'
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-8 max-w-md mx-auto">
+                <Elements stripe={stripePromise} options={{ clientSecret, appearance }}>
+                  <PaymentForm
+                    clientSecret={clientSecret}
+                    plan={selectedPlan}
+                    onSuccess={handlePaymentSuccess}
+                    onError={handlePaymentError}
+                  />
+                </Elements>
+              </div>
+            )}
+          </>
+        )}
+        
+        {showPayment && !clientSecret && (
+          <div className="text-center mt-8 text-sm text-gray-500">
+            All plans include a 14-day money-back guarantee. No questions asked.
           </div>
-        </form>
+        )}
       </div>
     </div>
   )

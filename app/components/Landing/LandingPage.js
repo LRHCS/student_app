@@ -93,8 +93,7 @@ const LandingPage = () => {
               transition={{ delay: 0.6, duration: 0.6 }}
             >
               <Link href="/login" className="bg-violet-600 hover:bg-violet-700 text-white px-8 py-4 rounded-full font-bold text-lg transition-all transform hover:scale-105">
-                Get Started For Free
-              </Link>
+Start Now              </Link>
               <Link href="#features" className="border-2 border-primary-600 text-primary-600 hover:bg-primary-50 px-8 py-4 rounded-full font-bold text-lg transition-all">
                 Explore Features
               </Link>
@@ -403,9 +402,9 @@ const LandingPage = () => {
             </p>
           </motion.div>
 
-          {/* PARA System Structure Card */}
+          {/* Active Learning Section */}
           <motion.div 
-            className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-blue-50 to-violet-50 p-8 rounded-2xl shadow-lg border border-blue-100"
+            className="max-w-5xl mx-auto mt-20 mb-16 bg-gradient-to-r from-violet-50 to-purple-50 p-8 rounded-2xl shadow-lg border border-violet-100"
             variants={fadeIn}
             initial="initial"
             whileInView="animate"
@@ -413,45 +412,42 @@ const LandingPage = () => {
           >
             <div className="flex flex-col md:flex-row items-center gap-8">
               <div className="w-full md:w-1/3">
-                <div className="h-20 w-20 bg-primary-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
-                  <FiLayers className="text-primary-600 text-4xl" />
+                <div className="h-20 w-20 bg-violet-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
+                  <LuLightbulb className="text-violet-600 text-4xl" />
                 </div>
-                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">PARA System Structure</h3>
+                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">Active Learning Revolution</h3>
               </div>
               <div className="w-full md:w-2/3">
                 <p className="text-gray-700 mb-6">
-                  Organize all your academic work with the proven PARA method: Projects, Areas, Resources, and Archives.
-                  Never lose track of assignments, notes, or resources again.
+                  Replace boring passive learning with scientifically proven active learning techniques that make studying fun and effective.
+                  Our platform encourages engagement through interactive exercises, spaced repetition, and recall practice.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span ><strong>Projects:</strong> Current courses, assignments, and group work</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Flashcards:</strong> Create interactive cards for quick review</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span ><strong>Areas:</strong> Ongoing subjects and responsibilities</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Spaced Repetition:</strong> Review at optimal intervals</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span ><strong>Resources:</strong> Reference materials and knowledge base</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Practice Exams:</strong> Test yourself with custom quizzes</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span ><strong>Archives:</strong> Completed courses and past materials</span>
+                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span><strong>Mindmaps:</strong> Visualize connections between concepts</span>
                   </div>
-                </div>
-                <div className="mt-8">
                   <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
-                    Start Organizing Now <FiPlay className="ml-2" />
+                    Start Active Learning <FiPlay className="ml-2" />
                   </Link>
                 </div>
               </div>
             </div>
           </motion.div>
-
-          {/* Versatile Note-Taking Card */}
-          <motion.div 
+           {/* Versatile Note-Taking Card */}
+           <motion.div 
             className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-green-50 to-teal-50 p-8 rounded-2xl shadow-lg border border-green-100"
             variants={fadeIn}
             initial="initial"
@@ -508,10 +504,10 @@ const LandingPage = () => {
               </div>
             </div>
           </motion.div>
-          
-          {/* Active Learning Section */}
+
+          {/* PARA System Structure Card */}
           <motion.div 
-            className="max-w-5xl mx-auto mt-20 mb-16 bg-gradient-to-r from-violet-50 to-purple-50 p-8 rounded-2xl shadow-lg border border-violet-100"
+            className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-blue-50 to-violet-50 p-8 rounded-2xl shadow-lg border border-blue-100"
             variants={fadeIn}
             initial="initial"
             whileInView="animate"
@@ -519,40 +515,46 @@ const LandingPage = () => {
           >
             <div className="flex flex-col md:flex-row items-center gap-8">
               <div className="w-full md:w-1/3">
-                <div className="h-20 w-20 bg-violet-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
-                  <LuLightbulb className="text-violet-600 text-4xl" />
+                <div className="h-20 w-20 bg-primary-100 rounded-full flex items-center justify-center mb-6 mx-auto md:mx-0">
+                  <FiLayers className="text-primary-600 text-4xl" />
                 </div>
-                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">Active Learning Revolution</h3>
+                <h3 className="text-2xl font-bold mb-4 text-center md:text-left">PARA System Structure</h3>
               </div>
               <div className="w-full md:w-2/3">
                 <p className="text-gray-700 mb-6">
-                  Replace boring passive learning with scientifically proven active learning techniques that make studying fun and effective.
-                  Our platform encourages engagement through interactive exercises, spaced repetition, and recall practice.
+                  Organize all your academic work with the proven PARA method: Projects, Areas, Resources, and Archives.
+                  Never lose track of assignments, notes, or resources again.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ">
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span><strong>Flashcards:</strong> Create interactive cards for quick review</span>
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Projects:</strong> Current courses, assignments, and group work</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span><strong>Spaced Repetition:</strong> Review at optimal intervals</span>
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Areas:</strong> Ongoing subjects and responsibilities</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span><strong>Practice Exams:</strong> Test yourself with custom quizzes</span>
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Resources:</strong> Reference materials and knowledge base</span>
                   </div>
                   <div className="flex items-start bg-white p-4 rounded-lg">
-                    <FiCheckCircle className="text-violet-600 text-xl mt-1 mr-3 flex-shrink-0" />
-                    <span><strong>Mindmaps:</strong> Visualize connections between concepts</span>
+                    <FiCheckCircle className="text-primary-600 text-xl mt-1 mr-3 flex-shrink-0" />
+                    <span ><strong>Archives:</strong> Completed courses and past materials</span>
                   </div>
+                </div>
+                <div className="mt-8">
                   <Link href="/login" className="text-primary-600 hover:text-primary-700 font-bold flex items-center">
-                    Start Active Learning <FiPlay className="ml-2" />
+                    Start Organizing Now <FiPlay className="ml-2" />
                   </Link>
                 </div>
               </div>
             </div>
           </motion.div>
+
+         
+          
+          
           
           <motion.div 
             className="text-center mt-12"
@@ -802,6 +804,122 @@ const LandingPage = () => {
         </div>
       </section>
 
+      {/* Pricing Section */}
+      <section className="py-20 bg-gradient-to-br from-violet-50 to-white" id="pricing">
+        <div className="container mx-auto px-4">
+          <motion.div 
+            className="max-w-4xl mx-auto text-center mb-16"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <h2 className="text-3xl md:text-4xl font-bold mb-6">Simple, Transparent Pricing</h2>
+            <p className="text-xl text-gray-700">
+              Choose the plan that works best for you. No hidden fees, cancel anytime.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+            {/* Monthly Plan */}
+            <motion.div 
+              className="bg-white p-8 rounded-2xl shadow-lg border-2 border-gray-100 hover:border-violet-300 transition-all"
+              variants={fadeIn}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true }}
+            >
+              <div className="text-center mb-6">
+                <h3 className="text-2xl font-bold mb-2">Monthly Plan</h3>
+                <div className="flex items-center justify-center">
+                  <span className="text-4xl font-bold">$10</span>
+                  <span className="text-gray-600 ml-2">/month</span>
+                </div>
+              </div>
+              <ul className="space-y-4 mb-8">
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Full access to all features</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Unlimited AI-powered tools</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Priority support</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Cancel anytime</span>
+                </li>
+              </ul>
+              <Link href="/login" className="block text-center bg-violet-600 hover:bg-violet-700 text-white px-6 py-3 rounded-full font-bold transition-all w-full">
+                Get Started
+              </Link>
+            </motion.div>
+
+            {/* Yearly Plan */}
+            <motion.div 
+              className="bg-white p-8 rounded-2xl shadow-lg border-2 border-violet-300 relative"
+              variants={fadeIn}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true }}
+            >
+              <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
+                  Save $20
+                </span>
+              </div>
+              <div className="text-center mb-6">
+                <h3 className="text-2xl font-bold mb-2">Yearly Plan</h3>
+                <div className="flex items-center justify-center">
+                  <span className="text-4xl font-bold">$100</span>
+                  <span className="text-gray-600 ml-2">/year</span>
+                </div>
+                <p className="text-sm text-gray-600 mt-2">
+                  <span className="line-through">$120</span> - Save 17%
+                </p>
+              </div>
+              <ul className="space-y-4 mb-8">
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Everything in monthly plan</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>2 months free</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Exclusive yearly member benefits</span>
+                </li>
+                <li className="flex items-center">
+                  <FiCheckCircle className="text-violet-600 text-xl mr-3 flex-shrink-0" />
+                  <span>Lock in current price</span>
+                </li>
+              </ul>
+              <Link href="/login" className="block text-center bg-violet-600 hover:bg-violet-700 text-white px-6 py-3 rounded-full font-bold transition-all w-full">
+                Get Best Value
+              </Link>
+            </motion.div>
+          </div>
+
+          <motion.div 
+            className="max-w-2xl mx-auto mt-12 text-center"
+            variants={fadeIn}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            <p className="text-gray-600">
+              All plans include a 14-day money-back guarantee. No questions asked.
+            </p>
+          </motion.div>
+        </div>
+      </section>
+
       {/* CTA Section */}
       <section className="py-20 bg-primary-600 ">
         <div className="container mx-auto px-4">
@@ -951,13 +1069,12 @@ const LandingPage = () => {
           >
             <h2 className="text-3xl md:text-4xl font-bold mb-6">Stop Using Multiple Apps. Start Using One.</h2>
             <p className="text-xl text-gray-700 mb-8">
-              Consolidate your academic life in one powerful platform. Save time, stay organized, and 
-              achieve better results with our AI-powered learning companion.
+              Join our exclusive community of students with an invite code and transform your learning experience
+              with our AI-powered learning companion.
             </p>
             <Link href="/login" className="bg-violet-600 hover:bg-violet-700 text-white px-10 py-5 rounded-full font-bold text-xl transition-all transform hover:scale-105 inline-block">
-              Start Your Learning Journey
-            </Link>
-            <p className="mt-4 text-gray-600">No credit card required • Free plan available</p>
+Start Now            </Link>
+            <p className="mt-4 text-gray-600">Invite code required • Limited availability</p>
           </motion.div>
         </div>
       </section>
