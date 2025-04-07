@@ -1,9 +1,6 @@
 User-agent: *
-Allow: /
+Allow: /*
 
-# Sitemap location
 Sitemap: https://learnindoo.com/sitemap.xml
 
-# Disallow admin or API routes
 Disallow: /api/
-Disallow: /admin/ 
