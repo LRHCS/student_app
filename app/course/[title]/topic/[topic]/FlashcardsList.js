@@ -242,7 +242,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
                     {topicId && (
                         <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">
                             <Link
-                                href={`/flashcards?topic_id=${topicId}&exam_ids=${examIds.join(',')}&mode=normal`}
+                                href={`/flashcards?topic_id=${topicId}&exam_ids=${examIds.join(',')}&mode=flashcards`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >
@@ -269,7 +269,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
                     {alwaysExpanded && topicId && (
                         <div className="flex flex-wrap gap-2 mb-4">
                             <Link
-                                href={`/flashcards?topic_id=${topicId}&exam_ids=${examIds.join(',')}&mode=normal`}
+                                href={`/flashcards?topic_id=${topicId}&exam_ids=${examIds.join(',')}&mode=flashcards`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0"
                             >

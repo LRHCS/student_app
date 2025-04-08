@@ -17,16 +17,58 @@ import {
   FiPenTool, 
   FiPlay, 
   FiShare2, 
-  FiStar 
+  FiStar, 
+  FiCalendar, // Added for blog date
+  FiArrowRight // Added for "Read More" link
 } from 'react-icons/fi';
 import { BiNetworkChart, BiCheckShield, BiFile } from 'react-icons/bi';
 import { LuBrain, LuLightbulb } from 'react-icons/lu';
 import { TbChartDots3, TbBulb } from 'react-icons/tb';
 import Script from 'next/script';
+import { format } from 'date-fns'; // Added for formatting date
+
+// Blog Card Component (similar to blog/page.js, adapted for landing page)
+const BlogCard = ({ post }) => {
+  const excerpt = post.content.substring(0, 100) + '...';
+  return (
+    <Link 
+      href={`/blog/${post.id}`} 
+      className="block group bg-white rounded-xl shadow-lg hover:shadow-xl transition-shadow duration-300 overflow-hidden border border-gray-100 h-full flex flex-col"
+    >
+      {post.cover_img && (
+        <div className="aspect-w-16 aspect-h-9 overflow-hidden">
+          <img 
+            src={post.cover_img}
+            alt={`Cover image for ${post.title}`}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        </div>
+      )}
+      <div className="p-5 flex flex-col flex-grow">
+        <h3 className="text-lg font-bold text-gray-900 mb-2 group-hover:text-violet-600 transition-colors duration-200 line-clamp-2">
+          {post.title}
+        </h3>
+        <p className="text-gray-600 mb-3 text-sm line-clamp-3 flex-grow">{excerpt}</p>
+        <div className="flex justify-between items-center text-gray-400 text-xs mt-auto pt-3 border-t border-gray-100">
+          <div className="flex items-center">
+            <FiCalendar className="mr-1.5" />
+            <span>{format(new Date(post.created_at), 'MMM dd, yyyy')}</span>
+          </div>
+          <span className="flex items-center text-violet-500 group-hover:text-violet-700">
+            Read More
+            <FiArrowRight className="ml-1 group-hover:translate-x-1 transition-transform" />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+};
 
 const LandingPage = () => {
   const router = useRouter();
   const supabase = createClientComponentClient();
+  const [recentPosts, setRecentPosts] = useState([]);
+  const [loadingPosts, setLoadingPosts] = useState(true);
   
   // Check if user is authenticated and redirect to dashboard if they are
   useEffect(() => {
@@ -39,6 +81,27 @@ const LandingPage = () => {
     
     checkSession();
   }, [router, supabase]);
+  
+  // Fetch recent blog posts
+  useEffect(() => {
+    const fetchRecentPosts = async () => {
+      setLoadingPosts(true);
+      const { data, error } = await supabase
+        .from('blogs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(3);
+
+      if (error) {
+        console.error('Error fetching recent posts:', error);
+      } else {
+        setRecentPosts(data || []);
+      }
+      setLoadingPosts(false);
+    };
+
+    fetchRecentPosts();
+  }, [supabase]);
   
   // Animation variants
   const fadeIn = {
@@ -1300,6 +1363,66 @@ const LandingPage = () => {
             </motion.div>
           </div>
         </section>
+
+        {/* Recent Blog Posts Section */}
+        {recentPosts.length > 0 && (
+          <section className="py-20 bg-white" aria-labelledby="recent-posts-title" style={{ contentVisibility: 'auto', containIntrinsicSize: '600px' }}>
+            <div className="container mx-auto px-4">
+              <motion.div 
+                className="max-w-4xl mx-auto text-center mb-16"
+                variants={fadeIn}
+                initial="initial"
+                whileInView="animate"
+                viewport={{ once: true }}
+              >
+                <h2 id="recent-posts-title" className="text-3xl md:text-4xl font-bold mb-6">From the Blog</h2>
+                <p className="text-xl text-gray-700">
+                  Check out our latest articles on productivity and learning.
+                </p>
+              </motion.div>
+
+              <motion.div 
+                className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto"
+                variants={staggerChildren}
+                initial="initial"
+                whileInView="animate"
+                viewport={{ once: true }}
+              >
+                {loadingPosts ? (
+                  // Optional: Add loading skeletons for posts
+                  [...Array(3)].map((_, i) => (
+                    <div key={i} className="bg-white rounded-xl shadow-lg p-5 border border-gray-100 animate-pulse">
+                      <div className="h-40 bg-gray-200 rounded mb-4"></div>
+                      <div className="h-6 bg-gray-200 rounded mb-3 w-3/4"></div>
+                      <div className="h-4 bg-gray-200 rounded mb-2"></div>
+                      <div className="h-4 bg-gray-200 rounded w-5/6 mb-4"></div>
+                      <div className="h-3 bg-gray-200 rounded w-1/3"></div>
+                    </div>
+                  ))
+                ) : (
+                  recentPosts.map(post => (
+                    <motion.div key={post.id} variants={fadeIn}>
+                      <BlogCard post={post} />
+                    </motion.div>
+                  ))
+                )}
+              </motion.div>
+
+              <motion.div 
+                className="text-center mt-12"
+                variants={fadeIn}
+                initial="initial"
+                whileInView="animate"
+                viewport={{ once: true }}
+              >
+                <Link href="/blog" className="bg-violet-100 text-violet-700 hover:bg-violet-200 px-8 py-3 rounded-full font-semibold transition-all inline-flex items-center group">
+                  <span>View All Posts</span>
+                  <FiArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" />
+                </Link>
+              </motion.div>
+            </div>
+          </section>
+        )}
 
         {/* Final CTA */}
         <section className="py-20" aria-labelledby="final-cta-title">

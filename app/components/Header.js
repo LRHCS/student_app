@@ -1,3 +1,4 @@
+"use client";
 import Link from "next/link";
 import Image from "next/image";
 import { RiFocus2Line, RiSearchLine, RiTimeLine } from "../config/icons";

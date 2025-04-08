@@ -43,13 +43,17 @@ export default function Login({ onAuthSuccess }) {
     setError(null)
     
     try {
+      // Get the return URL if we're coming from a blog page
+      const currentPath = window.location.pathname
+      const returnTo = currentPath.includes('/blog/') ? currentPath : null
+      
       const authResponse = isSignUp 
         ? await supabase.auth.signUp({
             email,
             password,
             options: {
               captchaToken,
-              emailRedirectTo: `${getBaseUrl()}/auth/callback`,
+              emailRedirectTo: `${getBaseUrl()}/auth/callback${returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`,
             }
           })
         : await supabase.auth.signInWithPassword({
@@ -128,11 +132,15 @@ export default function Login({ onAuthSuccess }) {
     try {
       setLoading(true)
       
+      // Get the return URL if we're coming from a blog page
+      const currentPath = window.location.pathname
+      const returnTo = currentPath.includes('/blog/') ? currentPath : null
+      
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           captchaToken,
-          redirectTo: `${getBaseUrl()}/auth/callback`,
+          redirectTo: `${getBaseUrl()}/auth/callback${returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`,
         }
       })
       

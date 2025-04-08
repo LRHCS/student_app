@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     // Check if user has a valid subscription or invite code
     const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status')
+        .select('subscription_status, trial_end_date')
         .eq('id', user.id)
         .single();
 
@@ -55,8 +55,24 @@ export default async function DashboardPage() {
         .select('used_by')
         .contains('used_by', [user.id]);
 
-    // Verify user has either a subscription or invite code
-    const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code';
+    // Check if trial is still valid
+    const today = new Date();
+    const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null;
+    const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate;
+
+    // If trial has expired, update user profile
+    if (profile?.subscription_status === 'trial' && trialEndDate && today >= trialEndDate) {
+        await supabase
+            .from('profiles')
+            .update({ subscription_status: 'none' })
+            .eq('id', user.id);
+    }
+
+    // Verify user has either a subscription, invite code, or active trial
+    const hasSubscription = 
+        profile?.subscription_status === 'active' || 
+        profile?.subscription_status === 'invite_code' ||
+        isTrialActive;
     const hasInviteCode = inviteData && inviteData.length > 0;
 
     // If user is not verified, show the invite code component instead of redirecting

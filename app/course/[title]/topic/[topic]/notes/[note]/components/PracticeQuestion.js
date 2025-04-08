@@ -15,6 +15,7 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   const [expandedAnswers, setExpandedAnswers] = useState({});
   const [showAddModal, setShowAddModal] = useState(false);
   const [newQuestion, setNewQuestion] = useState({ question: "", answer: "" });
+  const [dueToday, setDueToday] = useState(0);
   const questionInputRef = useRef(null);
   const [showTips, setShowTips] = useState(false);
   
@@ -105,6 +106,22 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
   useEffect(() => {
     fetchQuestions();
   }, [lessonId]);
+
+  // Calculate due questions
+  useEffect(() => {
+    if (questions.length > 0) {
+      const now = new Date();
+      now.setHours(23, 59, 59, 999); // End of today
+      
+      const dueCount = questions.filter(q => {
+        if (!q.nextReview) return true; // New cards are always due
+        const reviewDate = new Date(q.nextReview);
+        return reviewDate <= now;
+      }).length;
+      
+      setDueToday(dueCount);
+    }
+  }, [questions]);
 
   // Animation effect for sequential card reveals
   useEffect(() => {
@@ -720,14 +737,19 @@ function PracticeQuestion({ lessonId, title, canEdit = true }, ref) {
           {/* Mode Selector Links */}
           <div className="flex flex-wrap gap-2 mb-3">
             {canEdit && (
-              <Link href={`/flashcards?lessonId=${lessonId}&mode=normal`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
+              <Link href={`/flashcards?lessonId=${lessonId}&mode=flashcards`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
                 Flashcards
               </Link>
             )}
             {canEdit && (
               <>
-                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
+                <Link href={`/flashcards?lessonId=${lessonId}&mode=learning`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm relative"> 
                   Learning Mode
+                  
+                    <span className="absolute -top-1 -right-1 bg-blue-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                      {dueToday}
+                    </span>
+                  
                 </Link>
                 <Link href={`/flashcards?lessonId=${lessonId}&mode=test`} className="px-2 py-1 md:px-4 md:py-2 rounded-lg bg-white text-black border border-gray-300 text-xs md:text-sm"> 
                   Test Mode

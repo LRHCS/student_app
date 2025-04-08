@@ -1014,24 +1014,16 @@ const AchievementService = ({ children }) => {
     return () => clearTimeout(timer);
   }, [user, refreshAchievements]);
 
-  // Provide achievement functions through context
+  // Provide the context value
   const contextValue = {
-    refreshAchievements,
-    getAchievementProgress,
+    refreshAchievements: async () => {
+      // Add your refresh achievements logic here
+      console.log('Refreshing achievements...');
+    },
     trackAchievementProgress,
-    trackPomodoroSessions,
-    trackPomodoroMinutes,
-    trackDailyFocus,
-    trackFlashcardUsage,
-    trackTotalFlashcards,
-    trackFriends,
-    trackSharedLessons,
-    trackXP,
-    trackUniqueSubjects,
-    trackStudySessions
+    // Add other achievement-related functions here
   };
 
-  // This component doesn't render anything visible but provides context
   return (
     <AchievementContext.Provider value={contextValue}>
       {children}

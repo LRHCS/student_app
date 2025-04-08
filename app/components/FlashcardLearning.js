@@ -11,15 +11,24 @@ import { useRouter } from "next/navigation";
 export default function FlashcardLearning({ 
   examId = null, 
   topicId = null, 
+  courseId = null,
+  courseTitle = null,
+  topicTitle = null,
   examIds = [],
   mode = "learning",
   initialCards = [],
+  lessonId = null,
   onComplete = null
 }) {
   const [cards, setCards] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [courseInfo, setCourseInfo] = useState({
+    id: courseId,
+    title: courseTitle,
+    topicTitle: topicTitle
+  });
   const [stats, setStats] = useState({
     totalCards: 0,
     cardsCompleted: 0,
@@ -55,14 +64,54 @@ export default function FlashcardLearning({
     if (initialCards.length > 0) {
       // Use provided cards if available
       prepareCards(initialCards);
-    } else if (examId || topicId || examIds.length > 0) {
+    } else if (examId || topicId || examIds.length > 0 || lessonId) {
       // Otherwise fetch cards based on provided IDs
       fetchCards();
     } else {
       setLoading(false);
       setCards([]);
     }
-  }, [examId, topicId, JSON.stringify(examIds), JSON.stringify(initialCards)]);
+  }, [examId, topicId, lessonId, JSON.stringify(examIds), JSON.stringify(initialCards)]);
+
+  // Fetch course info if needed and topicId is provided
+  useEffect(() => {
+    const fetchCourseInfo = async () => {
+      if (topicId && !courseId) {
+        try {
+          const { data, error } = await supabase
+            .from('topics')
+            .select('course_id, title, courses(title)')
+            .eq('id', topicId)
+            .single();
+          
+          if (error) throw error;
+          
+          if (data) {
+            setCourseInfo({
+              id: data.course_id,
+              title: data.courses?.title || 'Unknown Course',
+              topicTitle: data.title || 'Unknown Topic'
+            });
+          }
+        } catch (err) {
+          console.error("Error fetching course info:", err);
+        }
+      }
+    };
+    
+    fetchCourseInfo();
+  }, [topicId, courseId]);
+
+  // Update courseInfo when props change
+  useEffect(() => {
+    if (courseTitle && topicTitle) {
+      setCourseInfo({
+        id: courseId,
+        title: courseTitle,
+        topicTitle: topicTitle
+      });
+    }
+  }, [courseId, courseTitle, topicTitle]);
 
   // Add keyboard navigation
   useEffect(() => {
@@ -121,8 +170,74 @@ export default function FlashcardLearning({
     try {
       let allCards = [];
 
+      // Fetch cards based on lessonId (highest priority)
+      if (lessonId) {
+        console.log("Fetching cards for lessonId:", lessonId);
+        
+        const { data: lessonData, error: lessonError } = await supabase
+          .from("lessons")
+          .select("practice_question, topic_id, title")
+          .eq("id", lessonId)
+          .single();
+
+        if (lessonError) {
+          console.error("Error fetching lesson:", lessonError);
+          throw lessonError;
+        }
+
+        console.log("Lesson data retrieved:", lessonData ? "yes" : "no");
+        
+        // Handle different potential formats of practice_question
+        if (lessonData?.practice_question) {
+          console.log("Practice question structure:", typeof lessonData.practice_question);
+          
+          // Case 1: practice_question is an object with a questions array
+          if (lessonData.practice_question.questions && Array.isArray(lessonData.practice_question.questions)) {
+            console.log("Found practice questions array:", lessonData.practice_question.questions.length);
+            allCards = lessonData.practice_question.questions.map(card => ({
+              ...card,
+              source: "lesson",
+              sourceId: lessonId,
+              topicId: lessonData.topic_id
+            }));
+          } 
+          // Case 2: practice_question is directly an array
+          else if (Array.isArray(lessonData.practice_question)) {
+            console.log("Practice question is directly an array:", lessonData.practice_question.length);
+            allCards = lessonData.practice_question.map(card => ({
+              ...card,
+              source: "lesson",
+              sourceId: lessonId,
+              topicId: lessonData.topic_id
+            }));
+          }
+          // Case 3: practice_question has some other structure
+          else {
+            console.log("Unknown practice_question structure");
+          }
+          
+          // If we have a lessonId but no courseId/topicId, fetch the topic info
+          if (!courseId || !topicId) {
+            const { data: topicData } = await supabase
+              .from('topics')
+              .select('id, title, course_id, courses(id, title)')
+              .eq('id', lessonData.topic_id)
+              .single();
+              
+            if (topicData) {
+              setCourseInfo({
+                id: topicData.course_id,
+                title: topicData.courses?.title || 'Unknown Course',
+                topicTitle: topicData.title || 'Unknown Topic'
+              });
+            }
+          }
+        } else {
+          console.log("No practice_question field found in lesson");
+        }
+      }
       // Fetch cards based on examId
-      if (examId) {
+      else if (examId) {
         const { data: examData, error: examError } = await supabase
           .from("exams")
           .select("flashcards")
@@ -139,7 +254,6 @@ export default function FlashcardLearning({
           }));
         }
       }
-      
       // Fetch cards based on topicId
       else if (topicId) {
         // Get exam IDs from topic_exams junction table
@@ -172,7 +286,6 @@ export default function FlashcardLearning({
           });
         }
       }
-      
       // Fetch cards based on multiple examIds
       else if (examIds.length > 0) {
         const { data: relatedExams, error: relatedExamsError } = await supabase
@@ -194,6 +307,7 @@ export default function FlashcardLearning({
         });
       }
 
+      console.log("Total cards found:", allCards.length);
       prepareCards(allCards);
     } catch (err) {
       console.error("Error fetching flashcards:", err);
@@ -205,10 +319,30 @@ export default function FlashcardLearning({
   const prepareCards = (allCards) => {
     let processedCards;
     
+    // Process the cards to ensure they have all necessary fields
+    const normalizedCards = allCards.map(card => ({
+      id: card.id || `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      question: card.question || "",
+      answer: card.answer || "",
+      state: card.state || "new",
+      lapses: card.lapses || 0,
+      rating: card.rating || "New",
+      starred: card.starred || false,
+      interval: card.interval || 0,
+      easeFactor: card.easeFactor || 2.5,
+      repetitions: card.repetitions || 0,
+      lastReviewed: card.lastReviewed || null,
+      nextReview: card.nextReview || new Date().toISOString(),
+      source: card.source || "unknown",
+      sourceId: card.sourceId || null,
+      topicId: card.topicId || null,
+      explanation: card.explanation || ""
+    }));
+    
     if (mode === "learning") {
       // In learning mode, ONLY get cards that are due
       const now = new Date();
-      processedCards = allCards.filter(card => {
+      processedCards = normalizedCards.filter(card => {
         if (!card.nextReview) return true; // New cards are always included
         const reviewDate = new Date(card.nextReview);
         return reviewDate <= now;
@@ -217,7 +351,7 @@ export default function FlashcardLearning({
       processedCards = prepareLearningSession(processedCards);
       
       // Calculate and update statistics
-      const cardStats = calculateCardStats(allCards);
+      const cardStats = calculateCardStats(normalizedCards);
       setStats(prev => ({
         ...prev,
         totalCards: cardStats.totalCards,
@@ -231,8 +365,11 @@ export default function FlashcardLearning({
       }));
     } else {
       // For test mode or flashcards mode, randomize the cards
-      processedCards = [...allCards].sort(() => Math.random() - 0.5);
+      processedCards = [...normalizedCards].sort(() => Math.random() - 0.5);
     }
+    
+    // Log the number of cards for debugging
+    console.log(`Prepared ${processedCards.length} cards for ${mode} mode`);
     
     setCards(processedCards);
     setCurrentIndex(0);
@@ -488,6 +625,38 @@ export default function FlashcardLearning({
     });
   };
 
+  // Use either the passed courseId or the fetched one
+  const getBackLink = () => {
+    // If from a lesson, navigate back to the notes page
+    if (lessonId) {
+      const activeCourseTitle = courseTitle || courseInfo?.title;
+      const activeTopicTitle = topicTitle || courseInfo?.topicTitle;
+      
+      // Check if we have valid course and topic titles before constructing the URL
+      if (activeCourseTitle && activeTopicTitle) {
+        console.log("Using course and topic titles for navigation:", { activeCourseTitle, activeTopicTitle });
+        return `/course/${encodeURIComponent(activeCourseTitle)}/topic/${encodeURIComponent(activeTopicTitle)}/notes/${lessonId}`;
+      }
+      
+      // Fallback to a simpler URL structure if titles are missing
+      console.log("Missing course/topic info, using fallback URL");
+      return `/notes/${lessonId}`;
+    }
+    
+    // Otherwise use the regular navigation
+    if (examId) return `/exam/${examId}`;
+    if (topicId) {
+      const activeCourseTitle = courseTitle || courseInfo?.title;
+      const activeTopicTitle = topicTitle || courseInfo?.topicTitle;
+      
+      if (activeCourseTitle && activeTopicTitle) {
+        return `/course/${encodeURIComponent(activeCourseTitle)}/topic/${encodeURIComponent(activeTopicTitle)}`;
+      }
+      return `/topic/${topicId}`;
+    }
+    return "/";
+  };
+
   if (loading) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-8">
@@ -501,7 +670,7 @@ export default function FlashcardLearning({
     return (
       <div className="w-full max-w-3xl mx-auto p-4 bg-white rounded-lg shadow-md overflow-y-hidden">
         <div className="flex justify-between items-center mb-6">
-          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+          <Link href={getBackLink()} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
             <span>Back</span>
           </Link>
@@ -541,10 +710,9 @@ export default function FlashcardLearning({
           )}
 
           <div className="flex flex-wrap gap-3 justify-center">
-            <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
+            <Link href={getBackLink()} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
               Go Back
             </Link>
-
           </div>
         </div>
       </div>
@@ -555,7 +723,7 @@ export default function FlashcardLearning({
     return (
       <div className="w-full max-w-4xl mx-auto p-4 bg-white rounded-lg shadow-md overflow-y-hidden">
         <div className="flex justify-between items-center mb-6">
-          <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+          <Link href={getBackLink()} className="flex items-center text-blue-600 hover:text-blue-800">
             <MdArrowBack className="mr-1" />
             <span>Back</span>
           </Link>
@@ -740,7 +908,7 @@ export default function FlashcardLearning({
         )}
         
         <div className="flex flex-wrap gap-3 justify-center mt-8">
-          <Link href={examId ? `/exam/${examId}` : "/"} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
+          <Link href={getBackLink()} className="px-4 py-2 bg-gray-100 text-gray-800 rounded-md hover:bg-gray-200 transition-colors">
             Exit
           </Link>
           
@@ -783,7 +951,7 @@ export default function FlashcardLearning({
     <div>
     <div className="w-full max-w-6xl mx-auto p-4 flex flex-col items-center min-h-screen">
       <div className="w-full flex justify-between items-center mb-6">
-        <Link href={examId ? `/exam/${examId}` : topicId ? `/topic/${topicId}` : "/"} className="flex items-center text-blue-600 hover:text-blue-800">
+        <Link href={getBackLink()} className="flex items-center text-blue-600 hover:text-blue-800">
           <MdArrowBack className="mr-1" />
           <span>Back</span>
         </Link>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
-import { FaLock, FaArrowRight, FaCheckCircle } from 'react-icons/fa'
+import { FaLock, FaArrowRight, FaCheckCircle, FaGift } from 'react-icons/fa'
 import { loadStripe } from '@stripe/stripe-js'
 import {  
   Elements,
@@ -30,6 +30,13 @@ function storeInviteCode(code) {
     console.error('Error storing invite code:', error)
     return false
   }
+}
+
+// Add utility function to calculate trial end date
+function getTrialEndDate() {
+  const endDate = new Date();
+  endDate.setDate(endDate.getDate() + 7);
+  return endDate.toISOString();
 }
 
 const plans = [
@@ -128,8 +135,22 @@ export default function InviteCode({ onVerified }) {
   const [showPayment, setShowPayment] = useState(true)
   const [selectedPlan, setSelectedPlan] = useState(null)
   const [clientSecret, setClientSecret] = useState(null)
+  const [activatingTrial, setActivatingTrial] = useState(false)
   const supabase = createClientComponentClient()
   const router = useRouter()
+
+  // Reset state when switching tabs
+  useEffect(() => {
+    setLoading(false)
+    setError(null)
+    
+    if (showPayment) {
+      setCode('')
+    } else {
+      setSelectedPlan(null)
+      setClientSecret(null)
+    }
+  }, [showPayment])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -232,6 +253,52 @@ export default function InviteCode({ onVerified }) {
     }
   }
 
+  const handleStartTrial = async () => {
+    setActivatingTrial(true)
+    setError(null)
+
+    try {
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        throw new Error('No authenticated user found')
+      }
+
+      // Calculate trial end date (7 days from now)
+      const trialEndDate = getTrialEndDate()
+
+      // Update the user's profile to mark them as in trial
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          subscription_status: 'trial',
+          trial_end_date: trialEndDate
+        })
+        .eq('id', user.id)
+
+      if (profileError) {
+        throw profileError
+      }
+
+      // Store verification in localStorage
+      localStorage.setItem('iv_token', btoa(`${user.id}_${Date.now()}`))
+      localStorage.setItem('iv_timestamp', Date.now().toString())
+      
+      if (onVerified) {
+        onVerified()
+      }
+
+      // Use router to navigate
+      router.refresh()
+      router.push('/dashboard')
+    } catch (error) {
+      console.error('Error activating trial:', error)
+      setError('Error activating trial. Please try again.')
+    } finally {
+      setActivatingTrial(false)
+    }
+  }
+
   const handlePayment = async (plan) => {
     setSelectedPlan(plan)
     setLoading(true)
@@ -319,21 +386,29 @@ export default function InviteCode({ onVerified }) {
           <div className="mt-4 flex justify-center">
             <div className="flex border rounded-lg p-1">
               <button
-                onClick={() => {
+                type="button" 
+                onClick={(e) => {
+                  e.preventDefault()
                   setShowPayment(false)
                   setSelectedPlan(null)
                   setClientSecret(null)
+                  setError(null)
                 }}
                 className={`px-4 py-2 rounded-md text-sm font-medium ${
-                  !showPayment ? 'bg-violet-600 text-white' : 'text-gray-500'
+                  !showPayment ? 'bg-violet-600 text-white' : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
                 Invite Code
               </button>
               <button
-                onClick={() => setShowPayment(true)}
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  setShowPayment(true)
+                  setError(null)
+                }}
                 className={`px-4 py-2 rounded-md text-sm font-medium ${
-                  showPayment ? 'bg-violet-600 text-white' : 'text-gray-500'
+                  showPayment ? 'bg-violet-600 text-white' : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
                 Payment Plans
@@ -392,60 +467,124 @@ export default function InviteCode({ onVerified }) {
         ) : (
           <>
             {!clientSecret ? (
-              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-                {plans.map((plan) => (
-                  <div
-                    key={plan.name}
-                    className={`border-2 ${
-                      plan.popular ? 'border-violet-600' : 'border-gray-200'
-                    } p-8 rounded-lg relative`}
-                  >
-                    {plan.popular && (
-                      <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                        <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
-                          Save $20
-                        </span>
-                      </div>
-                    )}
-                    <div className="text-center">
-                      <h3 className="text-2xl font-bold">{plan.name}</h3>
-                      <div className="mt-4">
-                        <span className="text-4xl font-bold">${plan.price}</span>
-                        <span className="text-gray-500 ml-2">/{plan.period}</span>
-                      </div>
-                      {plan.originalPrice && (
-                        <p className="text-sm text-gray-500 mt-2">
-                          <span className="line-through">${plan.originalPrice}</span> - {plan.savings}
-                        </p>
-                      )}
-                    </div>
-                    <ul className="mt-6 space-y-4">
-                      {plan.features.map((feature) => (
-                        <li key={feature} className="flex items-center">
-                          <FaCheckCircle className="text-violet-600 mr-3" />
-                          <span>{feature}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button
-                      onClick={() => handlePayment(plan)}
-                      disabled={loading}
-                      className="mt-8 w-full py-3 px-4 border border-violet-600 rounded-md font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
-                    >
-                      {loading && selectedPlan?.name === plan.name ? (
-                        <span className="flex items-center justify-center">
-                          <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Processing...
-                        </span>
-                      ) : (
-                        'Select Plan'
-                      )}
-                    </button>
+              <div className="mt-8 space-y-8">
+                {/* Free Trial Card */}
+                <div className="border-2 border-violet-600 p-8 rounded-lg relative bg-gradient-to-r from-violet-50 to-white">
+                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
+                      TRY FREE
+                    </span>
                   </div>
-                ))}
+                  <div className="text-center">
+                    <h3 className="text-2xl font-bold">7-Day Free Trial</h3>
+                    <div className="mt-4">
+                      <span className="text-4xl font-bold text-violet-600">$0</span>
+                    </div>
+                    <p className="text-sm text-gray-500 mt-2">
+                      Full access for 7 days, no credit card required
+                    </p>
+                  </div>
+                  <ul className="mt-6 space-y-4">
+                    <li className="flex items-center">
+                      <FaCheckCircle className="text-violet-600 mr-3" />
+                      <span>Full access to all features</span>
+                    </li>
+                    <li className="flex items-center">
+                      <FaCheckCircle className="text-violet-600 mr-3" />
+                      <span>Unlimited AI-powered tools</span>
+                    </li>
+                    <li className="flex items-center">
+                      <FaCheckCircle className="text-violet-600 mr-3" />
+                      <span>No credit card required</span>
+                    </li>
+                    <li className="flex items-center">
+                      <FaCheckCircle className="text-violet-600 mr-3" />
+                      <span>Cancel anytime</span>
+                    </li>
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={handleStartTrial}
+                    disabled={activatingTrial}
+                    className="mt-8 w-full py-3 px-4 border border-violet-600 rounded-md font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
+                  >
+                    {activatingTrial ? (
+                      <span className="flex items-center justify-center">
+                        <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Activating...
+                      </span>
+                    ) : (
+                      <span className="flex items-center justify-center">
+                        Start Free Trial
+                        <FaGift className="ml-2" />
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                <div className="text-center text-xl font-semibold text-gray-700">
+                  Or choose a subscription plan
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  {plans.map((plan) => (
+                    <div
+                      key={plan.name}
+                      className={`border-2 ${
+                        plan.popular ? 'border-violet-600' : 'border-gray-200'
+                      } p-8 rounded-lg relative`}
+                    >
+                      {plan.popular && (
+                        <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                          <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
+                            Save $20
+                          </span>
+                        </div>
+                      )}
+                      <div className="text-center">
+                        <h3 className="text-2xl font-bold">{plan.name}</h3>
+                        <div className="mt-4">
+                          <span className="text-4xl font-bold">${plan.price}</span>
+                          <span className="text-gray-500 ml-2">/{plan.period}</span>
+                        </div>
+                        {plan.originalPrice && (
+                          <p className="text-sm text-gray-500 mt-2">
+                            <span className="line-through">${plan.originalPrice}</span> - {plan.savings}
+                          </p>
+                        )}
+                      </div>
+                      <ul className="mt-6 space-y-4">
+                        {plan.features.map((feature) => (
+                          <li key={feature} className="flex items-center">
+                            <FaCheckCircle className="text-violet-600 mr-3" />
+                            <span>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => handlePayment(plan)}
+                        disabled={loading}
+                        className="mt-8 w-full py-3 px-4 border border-violet-600 rounded-md font-medium text-white bg-violet-600 hover:bg-violet-700 focus:outline-none disabled:opacity-50"
+                      >
+                        {loading && selectedPlan?.name === plan.name ? (
+                          <span className="flex items-center justify-center">
+                            <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Processing...
+                          </span>
+                        ) : (
+                          'Select Plan'
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="mt-8 max-w-md mx-auto">

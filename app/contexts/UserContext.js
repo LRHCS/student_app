@@ -313,8 +313,11 @@ export function UserProvider({ children }) {
           setFriends([])
           
           // If we're on a protected route, redirect to login
-          if (pathname !== '/login' && pathname !== '/' && 
+          if (pathname !== '/login' && 
+              pathname !== '/' && 
               !pathname.startsWith('/auth/') && 
+              !pathname.startsWith('/blog/') &&  // Exclude blog pages from protection
+              !pathname.startsWith('/blog') &&
               !pathname.includes('privacy') && 
               !pathname.includes('terms')) {
             router.replace('/login')
@@ -340,7 +343,10 @@ export function UserProvider({ children }) {
       } else if (event === 'SIGNED_OUT') {
         setUser(null)
         setFriends([])
-        if (pathname !== '/login' && !pathname.startsWith('/auth/') && pathname !== '/') {
+        if (pathname !== '/login' && 
+            !pathname.startsWith('/auth/') && 
+            !pathname.startsWith('/blog/') && // Exclude blog pages from protection
+            pathname !== '/') {
           router.push('/login')
         }
       } else if (event === 'USER_UPDATED') {

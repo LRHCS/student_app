@@ -109,11 +109,10 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                         <span className="text-gray-500 text-sm">
                             {questionsCount} questions
                         </span>
-                        {(dueLearningCount > 0 || duePracticeCount > 0) && (
+
                             <span className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded-full">
                                 {dueLearningCount + duePracticeCount} due
                             </span>
-                        )}
                     </div>
                 </div>
             </div>

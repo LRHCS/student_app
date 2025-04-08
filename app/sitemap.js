@@ -37,6 +37,12 @@ export default function sitemap() {
       lastModified: new Date().toISOString(),
       changeFrequency: 'monthly',
       priority: 0.5,
-    }
+    },
+    {
+      url: `${baseUrl}/blog`,
+      lastModified: new Date().toISOString(),
+      changeFrequency: 'daily',
+      priority: 0.9,
+    },
   ];
 } 

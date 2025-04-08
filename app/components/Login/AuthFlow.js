@@ -64,7 +64,7 @@ export default function AuthFlow() {
   
           const { data: profile } = await supabase
             .from('profiles')
-            .select('subscription_status')
+            .select('subscription_status, trial_end_date')
             .eq('id', session.user.id)
             .single()
   
@@ -72,8 +72,17 @@ export default function AuthFlow() {
             .from('invite_code')
             .select('used_by')
             .contains('used_by', [session.user.id])
-  
-          const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+
+          // Check if trial is still valid
+          const today = new Date()
+          const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null
+          const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate
+          
+          const hasSubscription = 
+            profile?.subscription_status === 'active' || 
+            profile?.subscription_status === 'invite_code' ||
+            isTrialActive
+
           const hasInviteCode = inviteData && inviteData.length > 0
           if (hasSubscription || hasInviteCode) {
             setIsVerified(true)
@@ -103,7 +112,7 @@ export default function AuthFlow() {
     try {
       const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status')
+        .select('subscription_status, trial_end_date')
         .eq('id', userData.id)
         .single()
 
@@ -112,7 +121,16 @@ export default function AuthFlow() {
         .select('used_by')
         .contains('used_by', [userData.id])
 
-      const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+      // Check if trial is still valid
+      const today = new Date()
+      const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null
+      const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate
+
+      const hasSubscription = 
+        profile?.subscription_status === 'active' || 
+        profile?.subscription_status === 'invite_code' ||
+        isTrialActive
+
       const hasInviteCode = inviteData && inviteData.length > 0
       if (hasSubscription || hasInviteCode) {
         setIsVerified(true)
@@ -137,7 +155,7 @@ export default function AuthFlow() {
 
       const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status')
+        .select('subscription_status, trial_end_date')
         .eq('id', currentUser.id)
         .single()
 
@@ -146,7 +164,16 @@ export default function AuthFlow() {
         .select('used_by')
         .contains('used_by', [currentUser.id])
 
-      const hasSubscription = profile?.subscription_status === 'active' || profile?.subscription_status === 'invite_code'
+      // Check if trial is still valid
+      const today = new Date()
+      const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null
+      const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate
+
+      const hasSubscription = 
+        profile?.subscription_status === 'active' || 
+        profile?.subscription_status === 'invite_code' ||
+        isTrialActive
+
       const hasInviteCode = inviteData && inviteData.length > 0
       if (hasSubscription || hasInviteCode) {
         setIsVerified(true)

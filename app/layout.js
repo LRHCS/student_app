@@ -109,25 +109,26 @@ export default function RootLayout({ children }) {
                 <Toaster />
                 <CollaborationIndicators />
                 <TimerContainer />
-                <AchievementService />
-                <main className="">
-                  {children}
-                </main>
-                <AssistantButton />
-                <Toaster 
-                  position="bottom-right"
-                  toastOptions={{
-                    duration: 2000,
-                  }}
-                  containerStyle={{
-                    bottom: 40,
-                    right: 40,
-                    fontSize: '14px'
-                  }}
-                  gutter={8}
-                />
-                <Analytics />
-                <SpeedInsights />
+                <AchievementService>
+                  <main className="">
+                    {children}
+                  </main>
+                  <AssistantButton />
+                  <Toaster 
+                    position="bottom-right"
+                    toastOptions={{
+                      duration: 2000,
+                    }}
+                    containerStyle={{
+                      bottom: 40,
+                      right: 40,
+                      fontSize: '14px'
+                    }}
+                    gutter={8}
+                  />
+                  <Analytics />
+                  <SpeedInsights />
+                </AchievementService>
               </CollaborationProvider>
             </TimerProvider>
           </DarkModeProvider>
