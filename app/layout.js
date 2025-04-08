@@ -27,6 +27,7 @@ export const metadata = {
     default: 'Learnindoo - Student All-in-One Note Taking App',
     template: '%s | Learnindoo'
   },
+  favicon: '/favicon.ico',
   description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
   keywords: 'student app, note taking, study planner, pomodoro timer, flashcards, active recall, spaced repetition, exam preparation, study groups, education app, student all-in-one app, learnindoo, learnindoo app, learnindoo note taking app, learnindoo study planner, learnindoo pomodoro timer, learnindoo flashcards, learnindoo active recall',
   manifest: '/manifest.json',
@@ -87,7 +88,7 @@ export default function RootLayout({ children }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <JsonLd />
-        
+        <link rel="icon" href="/favicon.ico" />
         {/* Google Analytics */}
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-G3373RHRKJ"></script>
         <script
