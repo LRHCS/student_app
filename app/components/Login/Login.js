@@ -81,12 +81,12 @@ export default function Login({ onAuthSuccess }) {
               display_name: fullName,
               password: hashedPassword,
               subscription_status: 'none',
-              avatar_url: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
+              avatar: 'https://ubiajgdnxauaennfuxur.supabase.co/storage/v1/object/public/avatar//default_avatar.jpg'
             })
 
           if (profileError) {
-            console.error('Error creating profile:', profileError)
-            setError('Account created but profile setup failed. Please contact support.')
+            setError('Please check your email for the confirmation link')
+
             setLoading(false)
             return
           }
