@@ -1,5 +1,23 @@
-export default function sitemap() {
+import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
+import { cookies } from 'next/headers';
+
+export default async function sitemap() {
   const baseUrl = 'https://learnindoo.com';
+  const supabase = createServerComponentClient({ cookies });
+
+  // Get all blog posts to include in the sitemap
+  const { data: blogPosts } = await supabase
+    .from('blogs')
+    .select('id, created_at, updated_at')
+    .order('created_at', { ascending: false });
+
+  // Create blog post entries for the sitemap
+  const blogPostsUrls = blogPosts?.map((post) => ({
+    url: `${baseUrl}/blog/${post.id}`,
+    lastModified: new Date(post.updated_at || post.created_at).toISOString(),
+    changeFrequency: 'weekly',
+    priority: 0.7,
+  })) || [];
 
   return [
     {
@@ -44,5 +62,7 @@ export default function sitemap() {
       changeFrequency: 'daily',
       priority: 0.9,
     },
+    // Include all blog posts in the sitemap
+    ...blogPostsUrls,
   ];
 } 

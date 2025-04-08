@@ -77,8 +77,12 @@ const LandingHeader = () => {
           <span className="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-black to-violet-600 ">Learnindoo</span>
         </Link>
 
+
         {/* Desktop Navigation */}
         <div className="hidden md:flex items-center space-x-8">
+          <Link href="/blog" className="font-medium text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors cursor-pointer">
+            Blog
+          </Link>
           <a 
             href="#features" 
             className="text-gray-800  hover:text-primary-600 dark:hover:text-primary-400 transition-colors cursor-pointer"
