@@ -1390,46 +1390,6 @@ const ClientLearningSession = ({ initialData }) => {
                                     Test your knowledge
                                 </p>
                             </Link>
-                            
-                            <div className="relative">
-                                <button 
-                                    className={`w-full h-full flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
-                                        selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
-                                    }`}
-                                    onClick={() => {
-                                        if (selectedPracticeLessons.length === 0) return;
-                                        setGameMenuOpen(prevState => !prevState);
-                                    }}
-                                >
-                                    <MdGames className="text-2xl sm:text-3xl mb-2 text-orange-500" />
-                                    <h3 className="font-medium text-sm sm:text-base">Games</h3>
-                                    <p className="text-xs sm:text-sm text-gray-500 text-center mt-1">
-                                        Fun ways to test your knowledge
-                                    </p>
-                                </button>
-                                
-                                {/* Game selection dropdown */}
-                                {gameMenuOpen && selectedPracticeLessons.length > 0 && (
-                                    <div className="absolute top-full left-0 w-full mt-1 bg-white rounded-lg shadow-lg border z-10">
-                                        <Link 
-                                            href={getMatchingGameUrl()}
-                                            className="flex items-center p-3 hover:bg-gray-50 transition"
-                                            onClick={() => setGameMenuOpen(false)}
-                                        >
-                                            <MdGames className="text-orange-500 mr-2" />
-                                            <span>Matching Game</span>
-                                        </Link>
-                                        <Link 
-                                            href={`/timed-challenge?lessons=${selectedPracticeLessons.join(",")}`}
-                                            className="flex items-center p-3 hover:bg-gray-50 transition"
-                                            onClick={() => setGameMenuOpen(false)}
-                                        >
-                                            <MdTimer className="text-blue-500 mr-2" />
-                                            <span>Timed Challenge</span>
-                                        </Link>
-                                    </div>
-                                )}
-                            </div>
                         </div>
 
                         {/* Merge Practice Questions Section */}

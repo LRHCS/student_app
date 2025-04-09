@@ -81,6 +81,9 @@ export default function MatchingGame({ examIds, onBack }) {
     const selectionTimeoutRef = useRef(null); // Add reference to track the selection timeout
     const [rankings, setRankings] = useState([]);
     const [showRankings, setShowRankings] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [startTime, setStartTime] = useState(null);
+    const [showStats, setShowStats] = useState(false);
 
     const { user } = useUser();
 
@@ -106,6 +109,7 @@ export default function MatchingGame({ examIds, onBack }) {
 
     const startGame = () => {
         setGameState("loading");
+        setStartTime(Date.now());
         fetchFlashcards();
     };
 
@@ -295,8 +299,16 @@ export default function MatchingGame({ examIds, onBack }) {
             if (data && data.matching_rank && Array.isArray(data.matching_rank)) {
                 console.log("Fetched rankings:", data.matching_rank);
                 
-                // Make sure rankings are sorted by time (fastest first)
-                const sortedRankings = [...data.matching_rank].sort((a, b) => a.time - b.time);
+                // Filter to keep only the best result for each user
+                const bestResults = data.matching_rank.reduce((acc, rank) => {
+                    if (!acc[rank.user_id] || acc[rank.user_id].time > rank.time) {
+                        acc[rank.user_id] = rank;
+                    }
+                    return acc;
+                }, {});
+                
+                // Convert the object back to an array and sort by time
+                const sortedRankings = Object.values(bestResults).sort((a, b) => a.time - b.time);
                 
                 // Fetch profile information for all users in the rankings
                 const userIds = sortedRankings.map(rank => rank.user_id).filter(Boolean);
@@ -342,25 +354,51 @@ export default function MatchingGame({ examIds, onBack }) {
     const completeGame = async () => {
         const endTime = Date.now();
         const timeTaken = Math.floor((endTime - startTime) / 1000);
+        const matchedPairs = Object.keys(matches).length;
+        const totalPairs = gameItems.terms.length;
+        const mistakes = score.incorrect;
+        
+        // Stop the timer
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+        }
+        
+        // Update best time if the current time is better
+        if (!bestTime || timeTaken < bestTime) {
+            setBestTime(timeTaken);
+            // Save the best time to localStorage
+            const storageKey = `match-game-best-time-${examIds.join('-')}`;
+            localStorage.setItem(storageKey, timeTaken.toString());
+        }
         
         try {
-            // Save score to database
-            const { data: user } = await supabase.auth.getUser();
+            // Fetch the current matching_rank
+            const { data: examData, error: fetchError } = await supabase
+                .from('exams')
+                .select('matching_rank')
+                .eq('id', examIds[0])
+                .single();
             
-            if (user) {
-                const { error: scoreError } = await supabase
-                    .from('matching_game_scores')
-                    .insert({
-                        user_id: user.id,
-                        exam_ids: examIds,
-                        time_taken: timeTaken,
-                        pairs_matched: matchedPairs.length,
-                        total_pairs: totalPairs,
-                        mistakes: mistakes
-                    });
-                
-                if (scoreError) throw scoreError;
-            }
+            if (fetchError) throw fetchError;
+            
+            const currentRankings = examData.matching_rank || [];
+            
+            // Add the new score to the rankings
+            const newScore = {
+                user_id: user.id,
+                time: timeTaken,
+                correct: matchedPairs,
+                incorrect: mistakes
+            };
+            const updatedRankings = [...currentRankings, newScore];
+            
+            // Update the matching_rank in the exams table
+            const { error: updateError } = await supabase
+                .from('exams')
+                .update({ matching_rank: updatedRankings })
+                .eq('id', examIds[0]);
+            
+            if (updateError) throw updateError;
             
             // Fetch updated rankings
             await fetchRankings();
@@ -369,12 +407,26 @@ export default function MatchingGame({ examIds, onBack }) {
             toast.error("Failed to save score");
         }
         
-        setGameComplete(true);
+        setGameState("complete");
         setShowStats(true);
     };
 
     const restartGame = () => {
-        setupGame(flashcards);
+        // Reset game state
+        setGameState("loading");
+        setSelections({ first: null, second: null });
+        setMatches({});
+        setScore({ correct: 0, incorrect: 0 });
+        setRecentMatch({ ids: [], correct: false });
+        setTimer(0);
+        
+        // Clear any existing timer
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+        }
+        
+        // Start a new game
+        startGame();
     };
 
     const formatTime = (seconds) => {
