@@ -24,7 +24,7 @@ export { viewport };
 export const metadata = {
   metadataBase: new URL('https://learnindoo.com'),
   title: {
-    default: 'Learnindoo - Student All-in-One Note Taking App',
+    default: 'Learnindoo - The Everything App with AI, For Students',
     template: '%s | Learnindoo'
   },
   description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
@@ -32,6 +32,7 @@ export const metadata = {
   manifest: '/manifest.json',
   icons: {
     icon: [
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/web-app-manifest-192x192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/web-app-manifest-512x512.png', sizes: '512x512', type: 'image/png' },
     ],
@@ -46,14 +47,14 @@ export const metadata = {
     locale: 'en_US',
     url: 'https://learnindoo.com',
     siteName: 'Learnindoo',
-    title: 'Learnindoo - Student All-in-One Note Taking App',
+    title: 'Learnindoo -  The Everything App with AI, For Students',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: [
       {
         url: 'https://learnindoo.com/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Learnindoo - Student All-in-One Note Taking App',
+        alt: 'Learnindoo -  The Everything App with AI, For Students',
       },
     ],
   },
@@ -61,7 +62,7 @@ export const metadata = {
     card: '/icons/web-app-manifest-512x512.png',
     site: '@learnindoo',
     creator: '@learnindoo',
-    title: 'Learnindoo - Student All-in-One Note Taking App',
+    title: 'Learnindoo -  The Everything App with AI, For Students',
     description: 'Transform your study experience with Learnindoo, featuring advanced note-taking methods, study routines, pomodoro timers, flashcards, and active recall techniques.',
     images: ['https://learnindoo.com/og-image.png'],
   },

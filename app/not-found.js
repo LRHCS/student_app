@@ -5,7 +5,7 @@ import { LuPencilRuler } from 'react-icons/lu'
 
 export const metadata = {
   title: 'Page Not Found - Learnindoo',
-  description: 'Sorry, the page you are looking for does not exist. Return to Learnindoo, your student all-in-one note taking app.',
+  description: 'Sorry, the page you are looking for does not exist. Return to Learnindoo, your Learnindoo - The Everything App with AI, For Students.',
 };
 
 export default function NotFound() {

@@ -37,7 +37,7 @@ export async function GET() {
             maxWidth: '80%',
           }}
         >
-          Student All-in-One Note Taking App
+          Learnindoo - The Everything App with AI, For Students
         </div>
       </div>
     ),

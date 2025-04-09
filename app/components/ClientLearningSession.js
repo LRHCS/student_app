@@ -182,12 +182,23 @@ const ClientLearningSession = ({ initialData }) => {
                 setPracticeQuestionsLoading(true);
                 const { data: lessonsData, error } = await supabase
                     .from("lessons")
-                    .select("id, title, topics(title, courses(title)), practice_question, exam_id, exams(title, status), created_at, status")
+                    .select(`
+                        id, 
+                        title, 
+                        topics(
+                            id,
+                            title, 
+                            courses(id, title)
+                        ), 
+                        practice_question,
+                        exam_id,
+                        exams(id, title, status),
+                        created_at,
+                        status
+                    `)
                     .not('practice_question', 'is', null);
                 
                 if (error) throw error;
-                
-                console.log("Raw practice question lessons data:", lessonsData);
                 
                 // Filter lessons that actually have questions in their practice_question
                 const lessonsWithPracticeQuestions = lessonsData.filter(
@@ -196,34 +207,46 @@ const ClientLearningSession = ({ initialData }) => {
                              lesson.practice_question.questions.length > 0
                 ).map(lesson => ({
                     ...lesson,
+                    topic_id: lesson.topics?.id || "unknown",
                     topic_name: lesson.topics?.title || "Unknown Topic",
                     course_name: lesson.topics?.courses?.title || "Unknown Course",
                     exam_name: lesson.exams?.title || "No Exam",
+                    exam_id: lesson.exams?.id || null,
                     exam_status: lesson.exams?.status || 0,
                     questionCount: lesson.practice_question?.questions?.length || 0,
-                    status: lesson.status || 0 // Ensure status is set
+                    status: lesson.status || 0
                 }));
-                
-                console.log("Processed practice question lessons:", lessonsWithPracticeQuestions);
                 
                 setPracticeQuestionLessons(lessonsWithPracticeQuestions);
                 
-                // Group lessons by course and then by exam
+                // Group lessons by course -> exam -> topic
                 const grouped = {};
                 lessonsWithPracticeQuestions.forEach(lesson => {
                     const courseName = lesson.course_name;
                     const examName = lesson.exam_name;
-                    const examStatus = lesson.exam_status;  
+                    const examId = lesson.exam_id;
+                    const topicId = lesson.topic_id;
+                    const topicName = lesson.topic_name;
                     
                     if (!grouped[courseName]) {
                         grouped[courseName] = {};
                     }
                     
                     if (!grouped[courseName][examName]) {
-                        grouped[courseName][examName] = [];
+                        grouped[courseName][examName] = {
+                            exam_id: examId,
+                            topics: {}
+                        };
                     }
                     
-                    grouped[courseName][examName].push(lesson);
+                    if (!grouped[courseName][examName].topics[topicId]) {
+                        grouped[courseName][examName].topics[topicId] = {
+                            name: topicName,
+                            lessons: []
+                        };
+                    }
+                    
+                    grouped[courseName][examName].topics[topicId].lessons.push(lesson);
                 });
                 
                 setGroupedPracticeQuestions(grouped);
@@ -363,12 +386,13 @@ const ClientLearningSession = ({ initialData }) => {
 
     // Generate URL for merged flashcards
     const getMergedFlashcardsUrl = (mode = "flashcards") => {
-        if (selectedLessons.length === 0) return "/flashcards";
+        if (selectedPracticeLessons.length === 0) return "/flashcards";
         
-        // Create URL parameters
+        // Create URL parameters using the selected topic ID
         const params = new URLSearchParams({
             mode: mode,
-            exam_id: selectedLessons[0] // Only use the first (and only) selected exam
+            topic_id: selectedPracticeLessons[0], // Using topic_id instead of exam_id
+            source: 'practice'
         });
 
         return `/flashcards?${params.toString()}`;
@@ -376,19 +400,26 @@ const ClientLearningSession = ({ initialData }) => {
 
     // Generate URL for matching game
     const getMatchingGameUrl = () => {
-        if (selectedLessons.length === 0) return "/matching-game";
-        return `/matching-game?exam_id=${selectedLessons[0]}`; // Only use the first (and only) selected exam
+        if (selectedPracticeLessons.length === 0) return "/matching-game";
+        
+        // Create URL parameters using the selected topic ID
+        const params = new URLSearchParams({
+            topic_id: selectedPracticeLessons[0],
+            source: 'practice'
+        });
+        
+        return `/matching-game?${params.toString()}`;
     };
 
     // Generate URL for merged practice questions
     const getMergedPracticeQuestionsUrl = (mode = "flashcards") => {
         if (selectedPracticeLessons.length === 0) return "#";
 
-        // Create URL parameters
+        // Create URL parameters using the selected topic ID
         const params = new URLSearchParams({
-            source: 'practice',
             mode: mode,
-            exam_id: selectedPracticeLessons[0] // Use the first selected exam ID
+            topic_id: selectedPracticeLessons[0],
+            source: 'practice'
         });
 
         return `/flashcards?${params.toString()}`;
@@ -1381,7 +1412,7 @@ const ClientLearningSession = ({ initialData }) => {
                                 {gameMenuOpen && selectedPracticeLessons.length > 0 && (
                                     <div className="absolute top-full left-0 w-full mt-1 bg-white rounded-lg shadow-lg border z-10">
                                         <Link 
-                                            href={`/matching-game?lessons=${selectedPracticeLessons.join(",")}`}
+                                            href={getMatchingGameUrl()}
                                             className="flex items-center p-3 hover:bg-gray-50 transition"
                                             onClick={() => setGameMenuOpen(false)}
                                         >
@@ -1408,7 +1439,7 @@ const ClientLearningSession = ({ initialData }) => {
                                 <h3 className="text-base sm:text-lg font-medium">Merge & Practice</h3>
                             </div>
                             <p className="text-xs sm:text-sm text-gray-600 mb-4">
-                                Select an exam to practice its questions.
+                                Select topics to practice questions from your lessons.
                             </p>
                             
                             <div className="overflow-y-auto">
@@ -1416,7 +1447,7 @@ const ClientLearningSession = ({ initialData }) => {
                                     <div className="space-y-4">
                                         {Object.entries(groupedPracticeQuestions).map(([courseName, examGroups]) => (
                                             <div key={courseName} className="border rounded-md overflow-hidden">
-                                                {/* Course Header - Clickable to expand/collapse */}
+                                                {/* Course Header */}
                                                 <div 
                                                     className="bg-gray-100 p-3 flex items-center justify-between cursor-pointer hover:bg-gray-200"
                                                     onClick={() => togglePracticeCourseExpansion(courseName)}
@@ -1433,40 +1464,66 @@ const ClientLearningSession = ({ initialData }) => {
                                                     </div>
                                                 </div>
                                                 
-                                                {/* Course Content - Exams */}
+                                                {/* Course Content - Exams and Topics */}
                                                 {expandedPracticeCourses[courseName] && (
                                                     <div className="divide-y">
-                                                        {Object.entries(examGroups).map(([examName, lessons]) => {
+                                                        {Object.entries(examGroups).map(([examName, examData]) => {
+                                                            const topics = examData.topics;
+                                                            const totalTopics = Object.keys(topics).length;
+                                                            
                                                             // Calculate total questions for this exam
-                                                            const totalQuestions = lessons.reduce((sum, lesson) => 
-                                                                sum + (lesson.questionCount || 0), 0
+                                                            const totalQuestions = Object.values(topics).reduce((sum, topic) => 
+                                                                sum + topic.lessons.reduce((lessonSum, lesson) => 
+                                                                    lessonSum + (lesson.questionCount || 0), 0
+                                                                ), 0
                                                             );
                                                             
-                                                            // Get the exam ID (using the first lesson's exam_id)
-                                                            const examId = lessons[0]?.exam_id;
-                                                            
                                                             return (
-                                                                <div 
-                                                                    key={examName}
-                                                                    className={`p-3 border-b cursor-pointer transition ${
-                                                                        selectedPracticeLessons.includes(examId) 
-                                                                            ? "bg-blue-50" 
-                                                                            : "bg-white hover:bg-gray-50"
-                                                                    }`}
-                                                                    onClick={() => handlePracticeLessonToggle(examId)}
-                                                                >
-                                                                    <div className="flex items-center justify-between">
-                                                                        <div className="flex items-center">
-                                                                            {selectedPracticeLessons.includes(examId) && (
-                                                                                <FaPlayCircle className="mr-2 text-blue-500" />
-                                                                            )}
+                                                                <div key={examName} className="bg-white">
+                                                                    <div className="p-3 border-b bg-gray-50">
+                                                                        <div className="flex items-center justify-between">
                                                                             <div>
                                                                                 <div className="font-medium">{examName}</div>
                                                                                 <div className="text-xs text-gray-500">
-                                                                                    {totalQuestions} questions
+                                                                                    {totalTopics} topics · {totalQuestions} questions
                                                                                 </div>
                                                                             </div>
                                                                         </div>
+                                                                    </div>
+                                                                    
+                                                                    {/* Topics List */}
+                                                                    <div className="pl-4">
+                                                                        {Object.entries(topics).map(([topicId, topicData]) => {
+                                                                            const topicQuestions = topicData.lessons.reduce((sum, lesson) => 
+                                                                                sum + (lesson.questionCount || 0), 0
+                                                                            );
+                                                                            
+                                                                            return (
+                                                                                <div 
+                                                                                    key={topicId}
+                                                                                    className={`p-3 border-b cursor-pointer transition ${
+                                                                                        selectedPracticeLessons.includes(topicId) 
+                                                                                            ? "bg-blue-50" 
+                                                                                            : "hover:bg-gray-50"
+                                                                                    }`}
+                                                                                    onClick={() => handlePracticeLessonToggle(topicId)}
+                                                                                >
+                                                                                    <div className="flex items-center justify-between">
+                                                                                        <div className="flex items-center">
+                                                                                            {selectedPracticeLessons.includes(topicId) && (
+                                                                                                <FaPlayCircle className="mr-2 text-blue-500" />
+                                                                                            )}
+                                                                                            <div>
+                                                                                                <div className="font-medium">{topicData.name}</div>
+                                                                                                <div className="text-xs text-gray-500">
+                                                                                                    {topicQuestions} questions from {topicData.lessons.length} lessons
+                                                                                                </div>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                            );
+                                                                        })}
                                                                     </div>
                                                                 </div>
                                                             );

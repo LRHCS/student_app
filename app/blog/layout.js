@@ -1,5 +1,5 @@
 export const metadata = {
-  title: 'Learnindoo Blog - Student Productivity and AI Learning Resources',
+  title: 'Learnindoo Blog - The Everything App with AI, For Students',
   description: 'Explore articles on student productivity, AI study tools, and gamified learning to enhance your educational experience.',
   openGraph: {
     title: 'Learnindoo Blog',

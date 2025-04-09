@@ -11,6 +11,18 @@ export async function POST(request) {
     // Get the authenticated user directly
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     
+    // Fetch user profile to get basic info
+    const { data: userProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_basic_info")
+      .eq("id", user.id)
+      .single();
+
+    if (profileError) {
+      console.warn("Could not fetch user profile:", profileError);
+    }
+    const userBasicInfo = userProfile?.user_basic_info || {};
+
     if (userError) {
       console.error('Authentication error:', userError);
       return NextResponse.json({ 
@@ -61,6 +73,12 @@ export async function POST(request) {
 The lesson plan should include ${numberOfLessons} sequential lessons that build upon each other in a logical progression.
 
 ${additionalInstructions}
+Student Information:
+- Grade/Level: ${userBasicInfo.grade || 'Not specified'}
+- Major/Field: ${userBasicInfo.major || 'Not specified'}
+- Country: ${userBasicInfo.country || 'Not specified'}
+- Language: ${userBasicInfo.language || 'Not specified'}
+- Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
 
 Your response must be formatted as a JSON array with this specific structure:
 [

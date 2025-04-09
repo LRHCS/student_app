@@ -8,6 +8,30 @@ import { FiTag, FiCalendar, FiSearch, FiX, FiHome } from 'react-icons/fi';
 import { format } from 'date-fns';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import Script from 'next/script';
+
+// Blog JSON-LD for improved SEO
+const BlogJsonLd = () => {
+  return (
+    <Script id="blog-jsonld" type="application/ld+json" strategy="afterInteractive">
+      {JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "Blog",
+        "name": "Learnindoo Blog - The Everything App with AI, For Students",
+        "description": "Explore articles on student productivity, AI study tools, and gamified learning to enhance your educational experience.",
+        "url": "https://learnindoo.com/blog",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Learnindoo",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://learnindoo.com/icons/web-app-manifest-512x512.png"
+          }
+        }
+      })}
+    </Script>
+  );
+};
 
 // Component to display a single blog card
 const BlogCard = ({ post }) => {
@@ -196,9 +220,12 @@ const BlogList = () => {
 // Wrap BlogList in Suspense because it uses useSearchParams
 const BlogPage = () => {
   return (
-    <Suspense fallback={<div>Loading tags...</div>}> {/* Basic fallback */}
-      <BlogList />
-    </Suspense>
+    <>
+      <BlogJsonLd />
+      <Suspense fallback={<div>Loading tags...</div>}> {/* Basic fallback */}
+        <BlogList />
+      </Suspense>
+    </>
   );
 };
 
