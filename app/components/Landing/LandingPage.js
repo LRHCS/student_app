@@ -19,8 +19,12 @@ import {
   FiShare2, 
   FiStar, 
   FiCalendar, // Added for blog date
-  FiArrowRight // Added for "Read More" link
+  FiArrowRight, // Added for "Read More" link
+  FiTwitter,
+  FiInstagram,
+  FiLinkedin
 } from 'react-icons/fi';
+import { FaTiktok } from 'react-icons/fa';
 import { BiNetworkChart, BiCheckShield, BiFile } from 'react-icons/bi';
 import { LuBrain, LuLightbulb } from 'react-icons/lu';
 import { TbChartDots3, TbBulb } from 'react-icons/tb';
@@ -1452,6 +1456,31 @@ const LandingPage = () => {
                 <span className="bg-yellow-400 text-yellow-800 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wide animate-pulse">Limited Time Offer</span>
               </div>
             </motion.div>
+          </div>
+        </section>
+
+        <section className="py-20 bg-gray-50" aria-labelledby="social-media-title" id="social-media">
+          <div className="container mx-auto px-4">
+            <div className="max-w-4xl mx-auto text-center mb-16">
+              <h2 id="social-media-title" className="text-3xl md:text-4xl font-bold mb-6">Connect with Us on Social Media</h2>
+              <p className="text-xl text-gray-700">
+                Follow us on our social media platforms to stay updated with the latest news and features.
+              </p>
+            </div>
+            <div className="flex justify-center space-x-6">
+              <a href="https://x.com/learnindoo" target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-violet-600">
+                <FiTwitter className="w-8 h-8" />
+              </a>
+              <a href="https://www.tiktok.com/@learnindoo" target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-violet-600">
+                <FaTiktok className="w-8 h-8" />
+              </a>
+              <a href="https://www.instagram.com/learnindoo/" target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-violet-600">
+                <FiInstagram className="w-8 h-8" />
+              </a>
+              <a href="https://www.linkedin.com/company/learnindoo/?viewAsMember=true" target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-violet-600">
+                <FiLinkedin className="w-8 h-8" />
+              </a>
+            </div>
           </div>
         </section>
       </div>
