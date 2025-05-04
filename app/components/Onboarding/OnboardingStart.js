@@ -15,6 +15,9 @@ export default function OnboardingStart({ userId }) {
     console.log('Starting onboarding flow, setting theme step');
     setCurrentStep(ONBOARDING_STEPS.THEME);
     router.push('/onboarding/theme');
+    setTimeout(() => {
+      window.location.reload();
+    }, 1000);
   };
 
   return (

@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { useRouter, usePathname } from 'next/navigation';
+import { flushSync } from 'react-dom';
 
 const OnboardingContext = createContext();
 
@@ -129,51 +130,46 @@ export const OnboardingProvider = ({ children }) => {
     
     switch (currentStep) {
       case ONBOARDING_STEPS.THEME:
-        setCurrentStep(ONBOARDING_STEPS.PROFILE);
+        flushSync(() => {
+          setCurrentStep(ONBOARDING_STEPS.PROFILE);
+        });
         router.push('/onboarding/profile');
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
         break;
       case ONBOARDING_STEPS.PROFILE:
-        setCurrentStep(ONBOARDING_STEPS.COURSES);
+        flushSync(() => {
+          setCurrentStep(ONBOARDING_STEPS.COURSES);
+        });
         router.push('/onboarding/courses');
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
         break;
       case ONBOARDING_STEPS.COURSES:
-        setCurrentStep(ONBOARDING_STEPS.RECENT_EXAM);
+        flushSync(() => {
+          setCurrentStep(ONBOARDING_STEPS.RECENT_EXAM);
+        });
         router.push('/onboarding/recent-exam');
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
         break;
       case ONBOARDING_STEPS.RECENT_EXAM:
-        setCurrentStep(ONBOARDING_STEPS.COMPLETED);
+        flushSync(() => {
+          setCurrentStep(ONBOARDING_STEPS.COMPLETED);
+        });
         completeOnboarding();
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
         break;
       default:
         router.push('/dashboard');
     }
   };
 
-  // Force redirect if user tries to skip steps
-  useEffect(() => {
-    const enforceStepSequence = () => {
-      if (isOnboardingComplete) return; // Don't enforce if onboarding is complete
-      
-      const path = pathname || '';
-      
-      if (path.includes('/onboarding')) {
-        if (path.includes('/profile') && currentStep === ONBOARDING_STEPS.THEME) {
-          router.push('/onboarding/theme');
-        } else if (path.includes('/courses') && 
-                  (currentStep === ONBOARDING_STEPS.THEME || 
-                   currentStep === ONBOARDING_STEPS.PROFILE)) {
-          router.push('/onboarding/profile');
-        } else if (path.includes('/recent-exam') && 
-                  (currentStep === ONBOARDING_STEPS.THEME || 
-                   currentStep === ONBOARDING_STEPS.PROFILE || 
-                   currentStep === ONBOARDING_STEPS.COURSES)) {
-          router.push('/onboarding/courses');
-        }
-      }
-    };
-    
-    enforceStepSequence();
-  }, [pathname, currentStep, isOnboardingComplete, router]);
 
   return (
     <OnboardingContext.Provider

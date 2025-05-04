@@ -3,56 +3,14 @@
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useOnboarding, ONBOARDING_STEPS } from '../contexts/OnboardingContext';
+import { flushSync } from 'react-dom';
 
 export default function OnboardingLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { currentStep, isOnboardingComplete } = useOnboarding();
+  const { currentStep, isOnboardingComplete, setCurrentStep } = useOnboarding();
 
-  useEffect(() => {
-    // If onboarding is complete, redirect to dashboard
-    if (isOnboardingComplete) {
-      router.push('/dashboard');
-      return;
-    }
 
-    // Ensure user doesn't skip steps
-    const path = pathname || '';
-    
-    // Skip checks for main onboarding page
-    if (path === '/onboarding') return;
-    
-    // Extract the current step from the path
-    const stepMatches = path.match(/\/onboarding\/([^\/]+)/);
-    const currentPathStep = stepMatches ? stepMatches[1] : null;
-
-    if (!currentPathStep) return;
-
-    // Make sure user follows the correct order
-    if (currentPathStep === 'profile' && currentStep === ONBOARDING_STEPS.THEME) {
-      console.log('Redirecting from profile to theme');
-      router.push('/onboarding/theme');
-    } else if (currentPathStep === 'courses' && 
-               (currentStep === ONBOARDING_STEPS.THEME || 
-                currentStep === ONBOARDING_STEPS.PROFILE)) {
-      console.log('Redirecting from courses to appropriate step');
-      router.push(currentStep === ONBOARDING_STEPS.THEME 
-                  ? '/onboarding/theme' 
-                  : '/onboarding/profile');
-    } else if (currentPathStep === 'recent-exam' && 
-               (currentStep === ONBOARDING_STEPS.THEME || 
-                currentStep === ONBOARDING_STEPS.PROFILE || 
-                currentStep === ONBOARDING_STEPS.COURSES)) {
-      console.log('Redirecting from recent-exam to appropriate step');
-      if (currentStep === ONBOARDING_STEPS.COURSES) {
-        router.push('/onboarding/courses');
-      } else if (currentStep === ONBOARDING_STEPS.PROFILE) {
-        router.push('/onboarding/profile');
-      } else {
-        router.push('/onboarding/theme');
-      }
-    }
-  }, [pathname, currentStep, isOnboardingComplete, router]);
 
   return (
     <div className="min-h-screen bg-gray-50">
