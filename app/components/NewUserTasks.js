@@ -32,7 +32,7 @@ import {
 import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
 
-const NewUserTasks = () => {
+const NewUserTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState([]);
@@ -45,66 +45,75 @@ const NewUserTasks = () => {
   const NEW_USER_TASKS = [
     {
       id: 'create_course',
-      name: 'Create a Course',
+      title: 'Create a Course',
       description: 'Create your first course to organize your studies',
       icon: <FaBook className="text-blue-500" />,
-      xp: 50
+      xp: 50,
+      type: 'onboarding'
     },
     {
       id: 'create_topic',
-      name: 'Create a Topic',
+      title: 'Create a Topic',
       description: 'Create a topic within a course to structure your learning',
       icon: <FiLayers className="text-green-500" />,
-      xp: 30
+      xp: 30,
+      type: 'onboarding'
     },
     {
       id: 'create_lesson',
-      name: 'Create a Lesson',
+      title: 'Create a Lesson',
       description: 'Create a lesson to add detailed content',
       icon: <FiBookOpen className="text-purple-500" />,
-      xp: 40
+      xp: 40,
+      type: 'onboarding'
     },
     {
       id: 'take_notes',
-      name: 'Taking Notes',
+      title: 'Taking Notes',
       description: 'Take notes during your learning sessions',
       icon: <FaNoteSticky className="text-yellow-500" />,
-      xp: 35
+      xp: 35,
+      type: 'onboarding'
     },
     {
       id: 'add_practice',
-      name: 'Add Practice & Mindmapping',
+      title: 'Add Practice & Mindmapping',
       description: 'Create practice questions and mind maps to enhance learning',
       icon: <FaClipboardQuestion className="text-red-500" />,
-      xp: 45
+      xp: 45,
+      type: 'onboarding'
     },
     {
       id: 'create_exam',
-      name: 'Create an Exam/Assignment',
+      title: 'Create an Exam/Assignment',
       description: 'Create an exam or assignment to test your knowledge',
       icon: <FaCertificate className="text-orange-500" />,
-      xp: 60
+      xp: 60,
+      type: 'onboarding'
     },
     {
       id: 'use_flashcards',
-      name: 'Use Flashcard Mode',
+      title: 'Use Flashcard Mode',
       description: 'Study with flashcards to reinforce key concepts',
       icon: <FaRegLightbulb className="text-amber-500" />,
-      xp: 35
+      xp: 35,
+      type: 'onboarding'
     },
     {
       id: 'start_pomodoro',
-      name: 'Start a Pomodoro Timer',
+      title: 'Start a Pomodoro Timer',
       description: 'Use the Pomodoro technique to improve focus',
       icon: <FaHourglassHalf className="text-indigo-500" />,
-      xp: 25
+      xp: 25,
+      type: 'onboarding'
     },
     {
       id: 'start_journey',
-      name: 'Start your Learning Journey',
+      title: 'Start your Learning Journey',
       description: 'Complete all onboarding tasks to begin your learning journey',
       icon: <FaRocket className="text-pink-500" />,
       xp: 100,
+      type: 'onboarding',
       isMetaTask: true // This is completed when all other tasks are done
     },
   ];
@@ -181,14 +190,68 @@ const NewUserTasks = () => {
       // Check for flashcard usage
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('flashcard_usage, pomodoro_sessions')
+        .select('flashcard_usage, pomodoro_sessions, daily_activity')
         .eq('id', user.id)
         .single();
 
       if (!profileError && profile) {
-        // Check flashcard usage
-        if (profile.flashcard_usage > 0) {
+        // Check flashcard usage - check all possible sources
+        let flashcardsUsed = (profile.flashcard_usage || 0) > 0;
+        
+        // Check daily activity records if flashcard_usage is still 0
+        if (!flashcardsUsed && profile.daily_activity) {
+          // Check if any day has flashcard usage
+          const dailyActivityKeys = Object.keys(profile.daily_activity);
+          for (const dateKey of dailyActivityKeys) {
+            if ((profile.daily_activity[dateKey]?.flashcard_usage || 0) > 0) {
+              flashcardsUsed = true;
+              break;
+            }
+          }
+        }
+        
+        // If still not found, check exams and lessons for flashcard interactions
+        if (!flashcardsUsed) {
+          // Check exams for flashcard usage
+          const { data: examsData, error: examsError } = await supabase
+            .from('exams')
+            .select('flashcards')
+            .eq('uid', user.id)
+            .limit(5);
+            
+          if (!examsError && examsData && examsData.length > 0) {
+            // Look for any interactions with flashcards
+            for (const exam of examsData) {
+              if (exam.flashcards?.questions?.some(q => q.lastRated)) {
+                flashcardsUsed = true;
+                break;
+              }
+            }
+          }
+        }
+        
+        if (!flashcardsUsed) {
+          // Check lessons for flashcard usage
+          const { data: lessonsData, error: lessonsError } = await supabase
+            .from('lessons')
+            .select('flashcards')
+            .eq('uid', user.id)
+            .limit(5);
+            
+          if (!lessonsError && lessonsData && lessonsData.length > 0) {
+            // Look for any flashcard interactions in lessons
+            for (const lesson of lessonsData) {
+              if (lesson.flashcards?.questions?.some(q => q.lastRated)) {
+                flashcardsUsed = true;
+                break;
+              }
+            }
+          }
+        }
+        
+        if (flashcardsUsed) {
           completedTasks.push('use_flashcards');
+          console.log("Flashcard usage detected in NewUserTasks component");
         }
 
         // Check pomodoro sessions
@@ -201,8 +264,16 @@ const NewUserTasks = () => {
 
       // Create tasks with completed status
       const tasksWithStatus = NEW_USER_TASKS.map(task => {
-        const completed = completedTasks.includes(task.id) || 
-                         (task.isMetaTask && completedTasks.length >= NEW_USER_TASKS.length - 1);
+        // For the meta task (start_journey), check if all other tasks are completed
+        if (task.id === 'start_journey') {
+          // Get all tasks except the meta task
+          const basicTasks = NEW_USER_TASKS.filter(t => !t.isMetaTask).map(t => t.id);
+          // Check if all basic tasks are in the completedTasks array
+          const allBasicTasksCompleted = basicTasks.every(taskId => completedTasks.includes(taskId));
+          return { ...task, completed: allBasicTasksCompleted };
+        }
+        
+        const completed = completedTasks.includes(task.id);
         return { ...task, completed };
       });
 
@@ -239,6 +310,7 @@ const NewUserTasks = () => {
 
       // Update user's XP and mark task as claimed
       const updatedClaimedTasks = [...claimedTasks, taskId];
+      
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
@@ -249,7 +321,7 @@ const NewUserTasks = () => {
 
       if (updateError) throw updateError;
 
-      // Update local state of claimed tasks
+      // Update local state
       setClaimedTaskIds(updatedClaimedTasks);
 
       // Trigger animation
@@ -265,6 +337,11 @@ const NewUserTasks = () => {
 
       // Refresh tasks
       fetchUserTasks();
+      
+      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
+      if (typeof onTaskUpdate === 'function') {
+        onTaskUpdate('onboarding');
+      }
     } catch (error) {
       console.error('Error claiming XP:', error);
     }
@@ -344,7 +421,7 @@ const NewUserTasks = () => {
                 <div className="flex-1">
                   <div className="flex justify-between">
                     <h3 className="font-semibold text-gray-800  flex items-center">
-                      {task.name}
+                      {task.title}
                       {task.completed && (
                         <span className="ml-2 text-green-500 ">
                           <FiCheck />

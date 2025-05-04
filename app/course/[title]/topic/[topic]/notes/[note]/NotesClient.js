@@ -105,7 +105,20 @@ const BLOCK_OPTIONS = [
     { type: 'embed', icon: MdVideoLibrary, label: 'Embed' },
     { type: 'math', icon: MdFunctions, label: 'Math' },
     { type: 'lesson-link', icon: MdOutlineLibraryBooks, label: 'Lesson Link' },
+    { type: 'link', icon: MdLink, label: 'Bookmark' },
 ];
+
+// Add a utility function to check if a string is a valid URL
+const isValidUrl = (string) => {
+    try {
+        new URL(string);
+        return true;
+    } catch (_) {
+        return false;
+    }
+};
+
+
 
 export default function NotesClient({ initialData }) {
     
@@ -907,6 +920,7 @@ export default function NotesClient({ initialData }) {
         const blockElement = targetElement.closest('[data-block-index]');
         const index = blockElement ? parseInt(blockElement.getAttribute('data-block-index')) : blocks.length;
         
+        // Handle file pastes (primarily images)
         if (e.clipboardData.files.length > 0) {
             const file = e.clipboardData.files[0];
             if (file.type.startsWith('image/')) {
@@ -916,13 +930,50 @@ export default function NotesClient({ initialData }) {
             }
         }
 
+        // Handle text pastes
         const text = e.clipboardData.getData('text');
         if (text) {
+            // First check if it's a valid image URL
             if (await isValidImageUrl(text)) {
                 e.preventDefault();
                 setPendingImageUrl(text);
                 setPasteIndex(index);
                 return;
+            }
+
+            // Then check if it's a valid URL (for link block)
+            if (isValidUrl(text) && !text.match(/\s/)) {
+                // If pasting into an empty block or the container itself
+                const isEmptyBlock = blockElement && 
+                    blocks[index] && 
+                    blocks[index].type === 'text' && 
+                    blocks[index].content.trim() === '';
+
+                if (isEmptyBlock || !blockElement) {
+                    e.preventDefault();
+                    
+                    // Create a new link block
+                    const newBlock = {
+                        id: uuidv4(),
+                        type: BLOCK_TYPES.LINK,
+                        content: text,
+                        properties: {}
+                    };
+                    
+                    if (isEmptyBlock) {
+                        // Replace the empty block with a link block
+                        const updatedBlocks = [...blocks];
+                        updatedBlocks[index] = newBlock;
+                        setBlocks(updatedBlocks);
+                        saveNote(updatedBlocks);
+                    } else {
+                        // Add a new link block at the end
+                        const updatedBlocks = [...blocks, newBlock];
+                        setBlocks(updatedBlocks);
+                        saveNote(updatedBlocks);
+                    }
+                    return;
+                }
             }
         }
     };

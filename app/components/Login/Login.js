@@ -113,7 +113,12 @@ export default function Login({ onAuthSuccess }) {
         }
         
         setUser(userData)
-        onAuthSuccess(userData)
+        
+        // Check if user needs to complete profile setup
+        const needsProfileSetup = !profile?.user_basic_info || !Object.values(profile?.user_basic_info || {}).some(value => value)
+        
+        // Pass the profile setup status to onAuthSuccess
+        onAuthSuccess(userData, needsProfileSetup)
       }
     } catch (error) {
       console.error('Authentication error:', error)
@@ -174,7 +179,7 @@ export default function Login({ onAuthSuccess }) {
         </div>
         
         {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative" role="alert">
+          <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative" role="alert">
             <span className="block sm:inline">{error}</span>
           </div>
         )}

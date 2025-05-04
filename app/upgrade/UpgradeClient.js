@@ -198,21 +198,46 @@ export default function UpgradeClient({ userId }) {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
-          subscription_status: 'active'
+          subscription_status: 'active',
+          // Set trial end date to null since user has paid subscription
+          trial_end_date: null
         })
         .eq('id', userId)
-
+      
       if (updateError) {
-        throw updateError
+        console.error('Error updating subscription status:', updateError)
       }
-
-      // Wait a moment before redirecting
-      setTimeout(() => {
-        router.push('/dashboard')
-      }, 2000)
+      
+      // Check if user needs profile setup
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('user_basic_info, onboarding_completed')
+        .eq('id', userId)
+        .single()
+      
+      // Determine if user has completed profile setup
+      const hasProfileInfo = profile?.user_basic_info && 
+        Object.values(profile.user_basic_info).some(value => value)
+      
+      // If user hasn't completed onboarding or profile setup, redirect to theme selection page
+      if (!profile?.onboarding_completed || !hasProfileInfo) {
+        // Ensure onboarding flag is set to false for new users
+        await supabase
+          .from('profiles')
+          .update({ onboarding_completed: false })
+          .eq('id', userId)
+          
+        setTimeout(() => {
+          router.push('/onboarding/theme')
+        }, 3000) // Show success message for 3 seconds before redirecting
+      } else {
+        // Otherwise redirect to dashboard after 3 seconds
+        setTimeout(() => {
+          router.push('/dashboard')
+        }, 3000)
+      }
     } catch (error) {
-      console.error('Error handling successful payment:', error)
-      setError('Payment successful but failed to complete setup. Please contact support.')
+      console.error('Error in payment success handler:', error)
     }
   }
 
@@ -278,14 +303,14 @@ export default function UpgradeClient({ userId }) {
           </div>
           <h2 className="text-3xl font-bold text-gray-800">Payment Successful!</h2>
           <p className="text-gray-600">
-            Thank you for your subscription. You now have full access to all features.
+            Thank you for your subscription. We'll guide you through a quick setup to customize your experience.
           </p>
           <div className="pt-4">
             <button
-              onClick={() => router.push('/dashboard')}
+              onClick={() => router.push('/onboarding')}
               className="inline-flex items-center justify-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-violet-600 hover:bg-violet-700"
             >
-              Go to Dashboard
+              Continue to Setup
             </button>
           </div>
         </div>

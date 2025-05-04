@@ -386,13 +386,13 @@ const ClientLearningSession = ({ initialData }) => {
 
     // Generate URL for merged flashcards
     const getMergedFlashcardsUrl = (mode = "flashcards") => {
-        if (selectedPracticeLessons.length === 0) return "/flashcards";
+        if (selectedLessons.length === 0) return "#";
         
-        // Create URL parameters using the selected topic ID
+        // Create URL parameters using the selected exam ID
         const params = new URLSearchParams({
             mode: mode,
-            topic_id: selectedPracticeLessons[0], // Using topic_id instead of exam_id
-            source: 'practice'
+            exam_id: selectedLessons[0],
+            source: 'flashcards'
         });
 
         return `/flashcards?${params.toString()}`;
@@ -400,12 +400,12 @@ const ClientLearningSession = ({ initialData }) => {
 
     // Generate URL for matching game
     const getMatchingGameUrl = () => {
-        if (selectedPracticeLessons.length === 0) return "/matching-game";
+        if (selectedLessons.length === 0) return "/matching-game";
         
-        // Create URL parameters using the selected topic ID
+        // Create URL parameters using the selected exam ID
         const params = new URLSearchParams({
-            topic_id: selectedPracticeLessons[0],
-            source: 'practice'
+            exam_id: selectedLessons[0],
+            source: 'flashcards'
         });
         
         return `/matching-game?${params.toString()}`;
@@ -451,11 +451,8 @@ const ClientLearningSession = ({ initialData }) => {
         const firstTopic = topics[0];
         
         try {
-
-            
-            
-            // Redirect to the practice exam page
-            router.push(`/course/${encodeURIComponent(exam.topics[0].courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`);
+            // Use window.location instead of router to avoid possible router issues
+            window.location.href = `/course/${encodeURIComponent(exam.topics[0].courses.title)}/topic/${encodeURIComponent(firstTopic.title)}/practice-exam`;
             
         } catch (error) {
             toast.error(error.message || "Failed to generate practice exam");
@@ -537,7 +534,8 @@ const ClientLearningSession = ({ initialData }) => {
     // Modify tab click handlers to update URL
     const handleTabChange = (tab) => {
         setActiveTab(tab);
-        router.push(`/lsession?tab=${tab}`, undefined, { shallow: true });
+        // Remove router.push which might be causing navigation issues
+        // router.push(`/lsession?tab=${tab}`, undefined, { shallow: true });
     };
 
     // New function to fetch courses for prestudy tab
@@ -801,7 +799,6 @@ const ClientLearningSession = ({ initialData }) => {
                 setNewTopicTitle("");
                 setIsAddingTopic(false);
                 
-                toast.success('Topic created successfully!');
             }
         } catch (error) {
             console.error("Error adding topic:", error);
@@ -849,9 +846,7 @@ const ClientLearningSession = ({ initialData }) => {
                 // Reset form
                 setNewLessonTitle("");
                 setIsAddingLesson(false);
-                
-                toast.success('Lesson created successfully!');
-            }
+                            }
         } catch (error) {
             console.error("Error adding lesson:", error);
             toast.error('An unexpected error occurred. Please try again.');
@@ -946,7 +941,10 @@ const ClientLearningSession = ({ initialData }) => {
             <div className="md:hidden mb-4 border-b pb-2">
                 <div 
                     className="flex items-center justify-between p-3 bg-white rounded-lg shadow-sm cursor-pointer"
-                    onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                    onClick={(e) => {
+                        e.preventDefault();
+                        setMobileMenuOpen(!mobileMenuOpen);
+                    }}
                 >
                     <div className="flex items-center">
                         {activeTab === "tasks" && <FaBook className="mr-2" />}
@@ -1197,7 +1195,10 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedLessons.length === 0) e.preventDefault();
+                                    if (selectedLessons.length === 0) {
+                                        e.preventDefault();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <IoMdFlashlight className="text-2xl sm:text-3xl mb-2 text-blue-500" />
@@ -1213,7 +1214,10 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedLessons.length === 0) e.preventDefault();
+                                    if (selectedLessons.length === 0) {
+                                        e.preventDefault();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <FaGraduationCap className="text-2xl sm:text-3xl mb-2 text-green-500" />
@@ -1229,7 +1233,10 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedLessons.length === 0) e.preventDefault();
+                                    if (selectedLessons.length === 0) {
+                                        e.preventDefault();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <FaQuestion className="text-2xl sm:text-3xl mb-2 text-purple-500" />
@@ -1244,7 +1251,8 @@ const ClientLearningSession = ({ initialData }) => {
                                     className={`w-full h-full flex flex-col items-center justify-center p-4 sm:p-6 bg-white rounded-lg shadow-md border hover:shadow-lg transition ${
                                         selectedLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                     }`}
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                        e.preventDefault();
                                         if (selectedLessons.length === 0) return;
                                         setGameMenuOpen(prevState => !prevState);
                                     }}
@@ -1301,7 +1309,10 @@ const ClientLearningSession = ({ initialData }) => {
                                                         ? "bg-blue-50 border-blue-200" 
                                                         : "bg-white hover:bg-gray-50"
                                                 }`}
-                                                onClick={() => toggleLessonSelection(exam.id)}
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    toggleLessonSelection(exam.id);
+                                                }}
                                             >
                                                 <div className="flex items-center">
                                                     <div className={`w-5 h-5 rounded-full border-2 mr-3 flex items-center justify-center ${
@@ -1349,7 +1360,10 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                    if (selectedPracticeLessons.length === 0) {
+                                        e.preventDefault();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <FaClipboardCheck className="text-2xl sm:text-3xl mb-2 text-blue-500" />
@@ -1365,7 +1379,11 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                    if (selectedPracticeLessons.length === 0) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <FaGraduationCap className="text-2xl sm:text-3xl mb-2 text-green-500" />
@@ -1381,7 +1399,10 @@ const ClientLearningSession = ({ initialData }) => {
                                     selectedPracticeLessons.length === 0 ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                                 onClick={e => {
-                                    if (selectedPracticeLessons.length === 0) e.preventDefault();
+                                    if (selectedPracticeLessons.length === 0) {
+                                        e.preventDefault();
+                                        return false;
+                                    }
                                 }}
                             >
                                 <FaQuestion className="text-2xl sm:text-3xl mb-2 text-purple-500" />
@@ -1410,7 +1431,10 @@ const ClientLearningSession = ({ initialData }) => {
                                                 {/* Course Header */}
                                                 <div 
                                                     className="bg-gray-100 p-3 flex items-center justify-between cursor-pointer hover:bg-gray-200"
-                                                    onClick={() => togglePracticeCourseExpansion(courseName)}
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        togglePracticeCourseExpansion(courseName);
+                                                    }}
                                                 >
                                                     <div className="font-medium flex items-center">
                                                         {expandedPracticeCourses[courseName] ? 
@@ -1466,7 +1490,10 @@ const ClientLearningSession = ({ initialData }) => {
                                                                                             ? "bg-blue-50" 
                                                                                             : "hover:bg-gray-50"
                                                                                     }`}
-                                                                                    onClick={() => handlePracticeLessonToggle(topicId)}
+                                                                                    onClick={(e) => {
+                                                                                        e.preventDefault();
+                                                                                        handlePracticeLessonToggle(topicId);
+                                                                                    }}
                                                                                 >
                                                                                     <div className="flex items-center justify-between">
                                                                                         <div className="flex items-center">
@@ -1718,7 +1745,10 @@ const ClientLearningSession = ({ initialData }) => {
                                                     <div key={topic.id} className="bg-white">
                                                         <div 
                                                             className="p-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
-                                                            onClick={() => toggleTopicExpansion(topic.id)}
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                toggleTopicExpansion(topic.id);
+                                                            }}
                                                         >
                                                             <span className="font-medium">{topic.title}</span>
                                                             <div>
@@ -1816,7 +1846,10 @@ const ClientLearningSession = ({ initialData }) => {
                                                         ? "border-blue-500 bg-blue-50" 
                                                         : "hover:bg-gray-50"
                                                 }`}
-                                                onClick={() => handleSelectPrestudy(lesson)}
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    handleSelectPrestudy(lesson);
+                                                }}
                                             >
                                                 <div className="font-medium">{lesson.title}</div>
                                                 <div className="text-xs text-gray-500 mt-1">

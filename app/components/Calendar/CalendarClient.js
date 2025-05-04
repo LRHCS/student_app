@@ -487,7 +487,6 @@ const Calendar = ({ exam, assignments: initialAssignments, courses: initialCours
                 fetchRelationships();
                 
                 resetModals();
-                toast.success('Exam created successfully!');
             } else {
                 console.error("Error creating exam:", error);
                 toast.error('Failed to create exam. Please try again.');

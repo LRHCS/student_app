@@ -74,6 +74,23 @@ const LandingPage = () => {
   const [recentPosts, setRecentPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
   
+  // Force light mode on the landing page
+  useEffect(() => {
+    // Remove any dark mode classes
+    document.documentElement.classList.remove('dark');
+    
+    // Add darkreader attributes to explicitly disable it on landing page
+    document.documentElement.setAttribute('data-darkreader-mode', 'off');
+    document.documentElement.setAttribute('data-darkreader-scheme', 'light');
+    
+    // Clean up when component unmounts
+    return () => {
+      // Remove the attributes when leaving the landing page
+      document.documentElement.removeAttribute('data-darkreader-mode');
+      document.documentElement.removeAttribute('data-darkreader-scheme');
+    };
+  }, []);
+  
   // Check if user is authenticated and redirect to dashboard if they are
   useEffect(() => {
     const checkSession = async () => {

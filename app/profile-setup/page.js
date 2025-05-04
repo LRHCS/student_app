@@ -37,13 +37,18 @@ export default async function ProfileSetupPage() {
     // Get user's profile
     const { data: profile } = await supabase
         .from('profiles')
-        .select('user_basic_info')
+        .select('user_basic_info, onboarding_data')
         .eq('id', user.id)
         .single();
 
     // If user already has basic info, redirect to dashboard
     if (profile?.user_basic_info && Object.values(profile.user_basic_info).some(value => value)) {
         redirect('/dashboard');
+    }
+
+    // Check if user has selected a theme first - if not, redirect to theme selection
+    if (!profile?.onboarding_data?.theme) {
+        redirect('/onboarding/theme');
     }
 
     return (

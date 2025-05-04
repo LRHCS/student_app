@@ -247,9 +247,10 @@ const Connection = ({ start, end, isTemp = false, panOffset, isCollapsed }) => {
                 strokeWidth={strokeWidth}
                 strokeDasharray={isTemp ? "5,5" : isCollapsed ? "5,5" : "none"}
                 style={{ 
-                    transition: 'all 0.3s ease-in-out',
+                    transition: isTemp ? 'none' : 'all 0.3s ease-in-out',
                     strokeLinecap: 'round', // Rounded ends for more organic look
-                    strokeLinejoin: 'round' // Rounded joins for more organic look
+                    strokeLinejoin: 'round', // Rounded joins for more organic look
+                    willChange: 'stroke, d' // Optimize for animation
                 }}
             />
         </svg>
@@ -1306,24 +1307,8 @@ const MindMap = ({ lessonId, title }, ref) => {
                         break;
                 }
             } else {
-                // No node selected, use arrow keys for panning
+                // No node selected - arrow key panning disabled
                 switch (e.key) {
-                    case 'ArrowUp':
-                        e.preventDefault();
-                        setPanOffset(prev => ({ ...prev, y: prev.y + panDistance }));
-                        break;
-                    case 'ArrowDown':
-                        e.preventDefault();
-                        setPanOffset(prev => ({ ...prev, y: prev.y - panDistance }));
-                        break;
-                    case 'ArrowLeft':
-                        e.preventDefault();
-                        setPanOffset(prev => ({ ...prev, x: prev.x + panDistance }));
-                        break;
-                    case 'ArrowRight':
-                        e.preventDefault();
-                        setPanOffset(prev => ({ ...prev, x: prev.x - panDistance }));
-                        break;
                     case 'Escape':
                         // Cancel any ongoing action
                         if (isConnecting) {
@@ -1333,6 +1318,7 @@ const MindMap = ({ lessonId, title }, ref) => {
                             setTempConnection(null);
                         }
                         break;
+                    // Arrow key cases removed to disable panning
                 }
             }
         };
@@ -1423,9 +1409,16 @@ const MindMap = ({ lessonId, title }, ref) => {
             newPanY -= (nodeViewportY - (viewportHeight - margin));
         }
         
-        // Update pan offset if needed
+        // Update pan offset if needed with smoother animation
         if (newPanX !== panOffset.x || newPanY !== panOffset.y) {
+            // Use smooth transition for keyboard navigation
+            document.documentElement.style.setProperty('--pan-transition-duration', '0.3s');
             setPanOffset({ x: newPanX, y: newPanY });
+            
+            // Reset transition after animation completes
+            setTimeout(() => {
+                document.documentElement.style.setProperty('--pan-transition-duration', '0.1s');
+            }, 300);
         }
     };
 
@@ -1550,8 +1543,9 @@ const MindMap = ({ lessonId, title }, ref) => {
                 <div className="absolute inset-0 w-full h-full" style={{
                     transform: `scale(${scale}) translate(${panOffset.x / scale}px, ${panOffset.y / scale}px)`,
                     transformOrigin: 'center',
-                    transition: isPanning ? 'none' : 'transform 0.1s ease-out',
-                    overflow: 'visible' // Allow content to exceed container boundaries
+                    transition: isPanning ? 'none' : 'transform var(--pan-transition-duration, 0.1s) ease-out',
+                    overflow: 'visible', // Allow content to exceed container boundaries
+                    willChange: 'transform' // Optimize for animation
                 }}>
                     {getVisibleConnections().map(connection => {
                         const startNode = nodes.find(n => n.id === connection.start);
@@ -1559,11 +1553,11 @@ const MindMap = ({ lessonId, title }, ref) => {
                         if (!startNode || !endNode) return null;
 
                         // Calculate absolute positions for rendering
-                        const containerRect = containerRef.current.getBoundingClientRect();
+                        const containerRect = containerRef.current?.getBoundingClientRect() || { width: 0, height: 0 };
                         const centerX = containerRect.width / 2;
                         const centerY = containerRect.height / 2;
                         
-                        // Create position data for the nodes
+                        // Create position data for the nodes with correct center offset
                         const startNodeWithPosition = {
                             ...startNode,
                             position: {

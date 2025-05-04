@@ -22,7 +22,7 @@ export async function GET(request) {
       // Check if user has a valid subscription or invite code
       const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status, trial_end_date')
+        .select('subscription_status, trial_end_date, user_basic_info')
         .eq('id', user.id)
         .single()
 
@@ -62,11 +62,17 @@ export async function GET(request) {
       // Check if the return URL is a blog page
       const isBlogPage = returnTo?.includes('/blog/')
       
+      // Check if user needs to complete profile setup
+      const needsProfileSetup = !profile?.user_basic_info || !Object.values(profile?.user_basic_info || {}).some(value => value)
+      
       // Determine redirect URL:
       // 1. If returning to a blog page, go there
-      // 2. Otherwise, follow normal auth flow (dashboard or login)
+      // 2. If user needs to complete profile setup, go to profile setup page
+      // 3. Otherwise, follow normal auth flow (dashboard or login)
       const redirectUrl = new URL(
-        isBlogPage ? returnTo : (isVerified ? '/dashboard' : '/login'),
+        isBlogPage ? returnTo : 
+        (isVerified && needsProfileSetup) ? '/profile-setup' :
+        (isVerified ? '/dashboard' : '/login'),
         baseUrl
       )
       

@@ -7,6 +7,8 @@ import toast from "react-hot-toast";
 import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh, MdKeyboardArrowUp, MdKeyboardArrowDown, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { updateFlashcardUsage } from '../utils/trackFlashcardUsage';
+import { useUser } from '../contexts/UserContext';
 
 export default function PracticeLearning({ 
   examId = null, 
@@ -42,6 +44,7 @@ export default function PracticeLearning({
   const [showSessionStats, setShowSessionStats] = useState(false);
   const [userAnswer, setUserAnswer] = useState('');
   const [isCorrect, setIsCorrect] = useState(null);
+  const { user } = useUser();
 
   useEffect(() => {
     if (initialQuestions.length > 0) {
@@ -223,6 +226,13 @@ export default function PracticeLearning({
       totalReviewed: prev.totalReviewed + 1
     }));
 
+    // Update flashcard usage counter when user rates a question
+    if (user?.id) {
+      const resourceId = getCurrentQuestion()?.sourceId;
+      const resourceType = getCurrentQuestion()?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+
     if (mode === "learning") {
       const currentQuestion = getCurrentQuestion();
       const now = new Date();
@@ -236,48 +246,8 @@ export default function PracticeLearning({
       newQuestions[currentIndex] = updatedQuestion;
       setQuestions(newQuestions);
       
-      // Save progress to database
-      try {
-        const { data: lesson, error: lessonError } = await supabase
-          .from('lessons')
-          .select('practice_question')
-          .eq('id', currentQuestion.sourceId)
-          .single();
-          
-        if (lessonError) throw lessonError;
-        
-        if (lesson?.practice_question?.questions) {
-          const updatedQuestions = lesson.practice_question.questions.map(q => 
-            q.id === currentQuestion.id 
-              ? {
-                  ...q,
-                  easeFactor: updatedQuestion.easeFactor,
-                  interval: updatedQuestion.interval,
-                  repetitions: updatedQuestion.repetitions,
-                  lapses: updatedQuestion.lapses,
-                  state: updatedQuestion.state,
-                  lastReviewed: updatedQuestion.lastReviewed,
-                  rating: updatedQuestion.rating
-                }
-              : q
-          );
-          
-          const { error: updateError } = await supabase
-            .from('lessons')
-            .update({
-              practice_question: {
-                ...lesson.practice_question,
-                questions: updatedQuestions
-              }
-            })
-            .eq('id', currentQuestion.sourceId);
-            
-          if (updateError) throw updateError;
-        }
-      } catch (error) {
-        console.error("Error saving question progress:", error);
-        toast.error("Failed to save progress");
-      }
+      // Save progress to database if needed
+      await saveQuestionProgress(updatedQuestion);
     }
     
     if (currentIndex < questions.length - 1) {
@@ -295,6 +265,52 @@ export default function PracticeLearning({
       if (onComplete) {
         onComplete(sessionStats);
       }
+    }
+  };
+
+  const saveQuestionProgress = async (updatedQuestion) => {
+    try {
+      // Save progress to database
+      const { data: lesson, error: lessonError } = await supabase
+        .from('lessons')
+        .select('practice_question')
+        .eq('id', updatedQuestion.sourceId)
+        .single();
+        
+      if (lessonError) throw lessonError;
+      
+      if (lesson?.practice_question?.questions) {
+        const updatedQuestions = lesson.practice_question.questions.map(q => 
+          q.id === updatedQuestion.id 
+            ? {
+                ...q,
+                easeFactor: updatedQuestion.easeFactor,
+                interval: updatedQuestion.interval,
+                repetitions: updatedQuestion.repetitions,
+                lapses: updatedQuestion.lapses,
+                state: updatedQuestion.state,
+                lastReviewed: updatedQuestion.lastReviewed,
+                rating: updatedQuestion.rating,
+                lastRated: new Date().toISOString() // Add lastRated timestamp
+              }
+            : q
+        );
+        
+        const { error: updateError } = await supabase
+          .from('lessons')
+          .update({
+            practice_question: {
+              ...lesson.practice_question,
+              questions: updatedQuestions
+            }
+          })
+          .eq('id', updatedQuestion.sourceId);
+          
+        if (updateError) throw updateError;
+      }
+    } catch (error) {
+      console.error("Error saving question progress:", error);
+      toast.error("Failed to save progress");
     }
   };
 
@@ -326,11 +342,15 @@ export default function PracticeLearning({
       setShowAnswer(false);
       setUserAnswer('');
       setIsCorrect(null);
-    } else {
+    } else if (mode !== "test") {
+      // Loop back to first question for practice and learning mode
       setCurrentIndex(0);
       setShowAnswer(false);
       setUserAnswer('');
       setIsCorrect(null);
+    } else {
+      // For test mode, show the summary at the end
+      setShowSessionStats(true);
     }
   };
 
@@ -354,6 +374,19 @@ export default function PracticeLearning({
       duration: 2000, 
       position: 'bottom-center' 
     });
+  };
+
+  // Add tracking when a user reveals the answer
+  const showAnswerWithTracking = () => {
+    // Update flashcard usage when user shows the answer
+    if (user?.id && !showAnswer) {
+      const currentQuestion = getCurrentQuestion();
+      const resourceId = currentQuestion?.sourceId;
+      const resourceType = currentQuestion?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+    
+    setShowAnswer(true);
   };
 
   if (loading) {
@@ -601,7 +634,7 @@ export default function PracticeLearning({
             
             {!showAnswer && (
               <button 
-                onClick={() => setShowAnswer(true)}
+                onClick={() => showAnswerWithTracking()}
                 className="mt-4 px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
               >
                 Show Answer

@@ -222,7 +222,10 @@ export default function InviteCode({ onVerified }) {
       const { error: profileError } = await supabase
         .from('profiles')
         .update({
-          subscription_status: 'invite_code'
+          subscription_status: 'invite_code',
+          // Reset onboarding flags
+          onboarding_completed: false,
+          onboarding_data: null
         })
         .eq('id', user.id)
 
@@ -241,10 +244,6 @@ export default function InviteCode({ onVerified }) {
       if (onVerified) {
         onVerified()
       }
-
-      // Use router to navigate
-      router.refresh() // Refresh the current page to trigger revalidation
-      router.push('/dashboard')
     } catch (error) {
       console.error('Error verifying invite code:', error)
       setError('Error verifying code. Please try again.')
@@ -272,7 +271,10 @@ export default function InviteCode({ onVerified }) {
         .from('profiles')
         .update({
           subscription_status: 'trial',
-          trial_end_date: trialEndDate
+          trial_end_date: trialEndDate,
+          // Reset onboarding flags
+          onboarding_completed: false,
+          onboarding_data: null
         })
         .eq('id', user.id)
 
@@ -287,10 +289,6 @@ export default function InviteCode({ onVerified }) {
       if (onVerified) {
         onVerified()
       }
-
-      // Use router to navigate
-      router.refresh()
-      router.push('/dashboard')
     } catch (error) {
       console.error('Error activating trial:', error)
       setError('Error activating trial. Please try again.')
@@ -349,7 +347,9 @@ export default function InviteCode({ onVerified }) {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
-          subscription_status: 'active'
+          subscription_status: 'active',
+          // Reset onboarding_completed to false to trigger the onboarding flow
+          onboarding_completed: false
         })
         .eq('id', user.id)
 
@@ -469,7 +469,7 @@ export default function InviteCode({ onVerified }) {
             {!clientSecret ? (
               <div className="mt-8 space-y-8">
                 {/* Free Trial Card */}
-                <div className="border-2 border-violet-600 p-8 rounded-lg relative bg-gradient-to-r from-violet-50 to-white">
+                <div className="border-2 border-violet-600 p-8 rounded-lg relative ">
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                     <span className="bg-violet-600 text-white px-4 py-1 rounded-full text-sm font-bold">
                       TRY FREE

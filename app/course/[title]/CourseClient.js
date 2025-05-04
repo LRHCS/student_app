@@ -373,7 +373,6 @@ export default function CourseClient({ initialData }) {
             };
             setExams([...exams, newExam]);
             setNewExamData({ title: '', date: '', topic_ids: [] });
-            toast.success('Exam created successfully!');
         } catch (error) {
             console.error("Error in exam creation:", error);
             toast.error('Failed to create exam. Please try again.');

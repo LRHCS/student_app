@@ -617,6 +617,26 @@ const BlockRenderer = ({
         return allowedTypes.some(type => file.type.startsWith(type));
     };
 
+    // First, add a utility function for validating URLs
+    const isValidUrl = (string) => {
+        try {
+            new URL(string);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    };
+
+    // Add a function to extract domain name from URL
+    const extractDomain = (url) => {
+        try {
+            const hostname = new URL(url).hostname;
+            return hostname.replace('www.', '');
+        } catch (_) {
+            return '';
+        }
+    };
+
     const renderInput = () => {
         const commonProps = {
             ref: inputRef,
@@ -828,50 +848,69 @@ const BlockRenderer = ({
                     </div>
                 );
             case 'link':
+                // URL validation
+                const url = block.content;
+                const isValid = isValidUrl(url);
+                const domain = isValid ? extractDomain(url) : '';
+                const title = block.properties?.title || domain;
+                const description = block.properties?.description || '';
+                const favicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+                
                 return (
-                    <div className="relative group p-2">
-                        {isEditing ? (
-                            <div className="flex flex-col gap-2">
-                                <input
-                                    type="text"
-                                    {...commonProps}
-                                    placeholder="Enter URL..."
-                                />
-                                <input
-                                    type="text"
-                                    value={block.properties.text || ''}
-                                    onChange={(e) => handleContentChange(block.content, { ...block.properties, text: e.target.value })}
-                                    className="w-full p-2 border rounded"
-                                    placeholder="Enter link text..."
-                                />
-                                <button
-                                    onClick={() => setIsEditing(false)}
-                                    className="self-end px-4 py-2 bg-blue-500 text-white rounded"
-                                >
-                                    Save
-                                </button>
+                    <div className="relative group">
+                        <div className={`p-4 ${isValid ? 'border border-gray-200' : 'border border-red-200 bg-red-50'} rounded-lg hover:shadow-md transition-shadow duration-200`}>
+                            {!isValid && url.trim() !== '' && (
+                                <div className="text-red-500 text-sm mb-2">
+                                    Please enter a valid URL (include https://)
+                                </div>
+                            )}
+                            <div className="flex gap-3">
+                                {isValid && (
+                                    <div className="flex-shrink-0">
+                                        <img src={favicon} alt="" className="w-5 h-5" />
+                                    </div>
+                                )}
+                                <div className="flex-grow space-y-2">
+                                    <div className="flex items-start justify-between">
+                                        <input
+                                            type="text"
+                                            value={block.properties?.title || ''}
+                                            onChange={(e) => handleContentChange(url, { ...block.properties, title: e.target.value })}
+                                            className="font-medium text-blue-600 border-none focus:ring-0 bg-transparent w-full"
+                                            placeholder="Website title..."
+                                        />
+                                        {isValid && (
+                                            <a 
+                                                href={url} 
+                                                target="_blank" 
+                                                rel="noopener noreferrer" 
+                                                className="ml-2 p-1 text-gray-500 hover:text-gray-800 rounded hover:bg-gray-100"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                <MdLink className="text-lg" />
+                                            </a>
+                                        )}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={block.properties?.description || ''}
+                                        onChange={(e) => handleContentChange(url, { ...block.properties, description: e.target.value })}
+                                        className="text-sm text-gray-500 border-none focus:ring-0 bg-transparent w-full"
+                                        placeholder="Add a description..."
+                                    />
+                                    <input
+                                        ref={inputRef}
+                                        type="text"
+                                        value={url}
+                                        onChange={(e) => handleContentChange(e.target.value, block.properties)}
+                                        onKeyDown={handleKeyDown}
+                                        onPaste={handlePasteUrl}
+                                        className="text-sm text-gray-500 border-none focus:ring-0 bg-transparent w-full"
+                                        placeholder="Paste or type URL... (e.g. https://example.com)"
+                                    />
+                                </div>
                             </div>
-                        ) : (
-                            <div onClick={() => setIsEditing(true)}>
-                                <a
-                                    href={block.content}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-blue-500 hover:underline"
-                                >
-                                    {block.properties.text || block.content}
-                                </a>
-                            </div>
-                        )}
-                        <button
-                            onClick={(e) => {
-                                e.preventDefault();
-                                onRemove();
-                            }}
-                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100"
-                        >
-                            ×
-                        </button>
+                        </div>
                     </div>
                 );
             case 'embed':
@@ -2096,6 +2135,50 @@ const BlockRenderer = ({
             width: `${newWidth}px`,
             height: `${newHeight}px`
         });
+    };
+
+    // Add a function to fetch metadata from URLs
+    const fetchUrlMetadata = async (url) => {
+        if (!isValidUrl(url)) return null;
+        
+        try {
+            // This is a simple implementation - in a production app, you might want to use
+            // a server-side proxy or a service like OpenGraph.io, Microlink, etc.
+            const response = await fetch(`/api/url-metadata?url=${encodeURIComponent(url)}`);
+            if (!response.ok) throw new Error('Failed to fetch metadata');
+            return await response.json();
+        } catch (error) {
+            console.error('Error fetching URL metadata:', error);
+            return null;
+        }
+    };
+
+    // Add handlePasteUrl function
+    const handlePasteUrl = async (e) => {
+        const pastedText = e.clipboardData.getData('text');
+        
+        // Check if pasted content is a URL
+        if (isValidUrl(pastedText)) {
+            e.preventDefault();
+            
+            // Update the content with the pasted URL first
+            handleContentChange(pastedText, block.properties);
+            
+            // Then try to fetch metadata
+            try {
+                const metadata = await fetchUrlMetadata(pastedText);
+                if (metadata) {
+                    // If metadata is successfully fetched, update the properties
+                    handleContentChange(pastedText, {
+                        ...block.properties,
+                        title: metadata.title || extractDomain(pastedText),
+                        description: metadata.description || ''
+                    });
+                }
+            } catch (error) {
+                console.error('Error fetching metadata:', error);
+            }
+        }
     };
 
     return (

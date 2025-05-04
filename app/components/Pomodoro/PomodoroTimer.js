@@ -34,7 +34,6 @@ const PomodoroTimer = ({
     const [streak, setStreak] = useState(0);
     const [showCelebration, setShowCelebration] = useState(false);
     const [previousStreak, setPreviousStreak] = useState(0);
-    const { refreshAchievements } = useAchievement();
 
     useEffect(() => {
         const getUser = async () => {
@@ -471,7 +470,6 @@ const PomodoroTimer = ({
             }
             
             // Refresh achievements after tracking
-            await refreshAchievements();
             
             // Remove this fallback - we only want to show the celebration for the first session
             // if (!isFirstSession) {

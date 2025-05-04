@@ -67,20 +67,6 @@ export default function DashboardClient({ initialData, calendarData }) {
     console.log('Initial Data:', initialData);
     console.log('Pending Invitations:', initialData.pendingInvitations);
     
-    // Ensure dark mode is properly applied on dashboard
-    useEffect(() => {
-        // Remove any landing page overrides
-        document.documentElement.removeAttribute('data-darkreader-mode');
-        document.documentElement.removeAttribute('data-darkreader-scheme');
-        
-        // Apply dark mode class based on current state
-        if (isDarkMode) {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-        }
-    }, [isDarkMode]);
-    
     const [orderedCourses, setOrderedCourses] = useState(initialData.courses);
     const [topics, setTopics] = useState(initialData.topics);
     const [exams, setExams] = useState(initialData.exams);

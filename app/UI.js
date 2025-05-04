@@ -1,4 +1,7 @@
+'use client';
+
 import styled from "styled-components";
+import { useEffect } from 'react';
 
 export const Card = styled.div`
     border-width: thin;
@@ -76,4 +79,27 @@ export const ResponsiveCardGrid = styled.div`
         gap: 1.5rem;
     }
 `
+
+// Utility function to make links respond to single clicks
+export function fixLinkClicks() {
+  useEffect(() => {
+    // Force all links to trigger on first click
+    const handleLinkClick = (e) => {
+      const target = e.target.closest('a');
+      if (target && target.getAttribute('href') && !target.getAttribute('target')) {
+        // For local navigation (prevent for external links)
+        if (target.getAttribute('href').startsWith('/') || 
+            target.getAttribute('href').startsWith('#') ||
+            target.hostname === window.location.hostname) {
+          e.stopPropagation();
+        }
+      }
+    };
+
+    document.addEventListener('click', handleLinkClick, true);
+    return () => document.removeEventListener('click', handleLinkClick, true);
+  }, []);
+
+  return null;
+}
 

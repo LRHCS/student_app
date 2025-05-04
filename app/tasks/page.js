@@ -186,6 +186,48 @@ export default function TasksPage() {
         .eq('status', 2) // Completed
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
+        
+      // Check if practice questions were used today by querying lessons and exams
+      let practiceQuestionsUsed = (dailyActivity?.practice_question_usage || 0) > 0;
+      
+      // If not found in daily activity, check for any interactions in lessons or exams
+      if (!practiceQuestionsUsed) {
+        // Check lessons for practice question usage
+        const { data: lessonsData } = await supabase
+          .from('lessons')
+          .select('practice_question, flashcards')
+          .eq('uid', userId)
+          .limit(5);
+          
+        if (lessonsData && lessonsData.length > 0) {
+          // Look for any practice question interactions in lessons
+          practiceQuestionsUsed = lessonsData.some(lesson => 
+            lesson.practice_question?.questions?.some(q => 
+              q.lastRated && q.lastRated.startsWith(today)
+            ) || 
+            lesson.flashcards?.questions?.some(q => 
+              q.lastRated && q.lastRated.startsWith(today)
+            )
+          );
+        }
+        
+        // If still not found, check exams for practice question usage
+        if (!practiceQuestionsUsed) {
+          const { data: examsData } = await supabase
+            .from('exams')
+            .select('flashcards')
+            .eq('uid', userId)
+            .limit(5);
+            
+          if (examsData && examsData.length > 0) {
+            practiceQuestionsUsed = examsData.some(exam => 
+              exam.flashcards?.questions?.some(q => 
+                q.lastRated && q.lastRated.startsWith(today)
+              )
+            );
+          }
+        }
+      }
       
       // Create tasks array to match DailyTasks component implementation
       return [
@@ -216,7 +258,7 @@ export default function TasksPage() {
         },
         {
           id: 'use_practice_questions',
-          completed: (dailyActivity?.practice_question_usage || 0) > 0,
+          completed: practiceQuestionsUsed || (dailyActivity?.practice_question_usage || 0) > 0,
           claimed: todaysClaimedTasks.includes('use_practice_questions')
         },
         {
@@ -486,16 +528,104 @@ export default function TasksPage() {
 
   // After fetchTasks function, add this code to pass along to the components
   const onTasksUpdate = (tabName, unclaimedCount) => {
-    setUnclaimedCounts(prev => ({
-      ...prev,
-      [tabName]: unclaimedCount
-    }));
+    console.log(`Task update from ${tabName}, setting unclaimed count to:`, typeof unclaimedCount === 'number' ? unclaimedCount : 'recounting');
+    
+    if (typeof unclaimedCount === 'number') {
+      // If a specific count was provided, use it
+      setUnclaimedCounts(prev => ({
+        ...prev,
+        [tabName]: unclaimedCount
+      }));
+    } else {
+      // Otherwise, do a full refresh of counts
+      refreshTaskCounts();
+    }
   };
 
   // After the useEffects, add a function to refresh the counts
-  const refreshTaskCounts = () => {
+  const refreshTaskCounts = async () => {
     if (user?.id) {
-      checkUnclaimedTasks();
+      console.log('Refreshing all task counts');
+      try {
+        // Get today's date for daily tasks
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Get start and end of current week for weekly tasks
+        const now = new Date();
+        const startOfWeek = new Date(now);
+        startOfWeek.setDate(now.getDate() - now.getDay()); // Set to Sunday
+        startOfWeek.setHours(0, 0, 0, 0);
+        
+        const endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 6); // Set to Saturday
+        endOfWeek.setHours(23, 59, 59, 999);
+        
+        const weekStart = startOfWeek.toISOString().split('T')[0];
+        const weekEnd = endOfWeek.toISOString().split('T')[0];
+        const weekId = `${weekStart}_${weekEnd}`;
+        
+        // Fetch fresh user profile with task data
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('claimed_tasks, daily_claimed_tasks, weekly_claimed_tasks, daily_activity, pomodoro_sessions')
+          .eq('id', user.id)
+          .single();
+          
+        if (error) {
+          console.error('Error fetching user profile:', error);
+          return;
+        }
+        
+        // Calculate unclaimed daily tasks
+        let dailyUnclaimedCount = 0;
+        const todaysDailyTasks = await fetchDailyTasks(user.id, profile, today);
+        
+        if (Array.isArray(todaysDailyTasks)) {
+          const unclaimedDailyTasks = todaysDailyTasks.filter(task => 
+            task.completed && !task.claimed
+          );
+          dailyUnclaimedCount = unclaimedDailyTasks.length;
+          console.log('Unclaimed daily tasks:', unclaimedDailyTasks.map(t => t.id));
+        }
+        
+        // Calculate unclaimed weekly tasks
+        let weeklyUnclaimedCount = 0;
+        const weeklyTasks = await fetchWeeklyTasks(user.id, profile, weekStart, weekEnd, weekId);
+        
+        if (Array.isArray(weeklyTasks)) {
+          const unclaimedWeeklyTasks = weeklyTasks.filter(task => 
+            task.completed && !task.claimed
+          );
+          weeklyUnclaimedCount = unclaimedWeeklyTasks.length;
+          console.log('Unclaimed weekly tasks:', unclaimedWeeklyTasks.map(t => t.id));
+        }
+        
+        // Calculate unclaimed onboarding tasks
+        let onboardingUnclaimedCount = 0;
+        const onboardingTasks = await fetchOnboardingTasks(user.id, profile);
+        
+        if (Array.isArray(onboardingTasks)) {
+          const unclaimedOnboardingTasks = onboardingTasks.filter(task => 
+            task.completed && !task.claimed
+          );
+          onboardingUnclaimedCount = unclaimedOnboardingTasks.length;
+          console.log('Unclaimed onboarding tasks:', unclaimedOnboardingTasks.map(t => t.id));
+        }
+        
+        console.log('Setting unclaimed counts:', {
+          daily: dailyUnclaimedCount,
+          weekly: weeklyUnclaimedCount,
+          onboarding: onboardingUnclaimedCount
+        });
+        
+        setUnclaimedCounts({
+          daily: dailyUnclaimedCount,
+          weekly: weeklyUnclaimedCount,
+          onboarding: onboardingUnclaimedCount
+        });
+      } catch (error) {
+        console.error('Error checking unclaimed tasks:', error);
+      }
     }
   };
 
@@ -589,9 +719,30 @@ export default function TasksPage() {
         {/* Tab content */}
         <div className="bg-white shadow-xl rounded-xl overflow-hidden">
           <div className="px-6 py-8 sm:p-10">
-            {activeTab === 'daily' && <DailyTasks onTaskUpdate={() => refreshTaskCounts()} />}
-            {activeTab === 'weekly' && <WeeklyTasks onTaskUpdate={() => refreshTaskCounts()} />}
-            {activeTab === 'onboarding' && <NewUserTasks onTaskUpdate={() => refreshTaskCounts()} />}
+            {activeTab === 'daily' && (
+              <DailyTasks 
+                onTaskUpdate={(tabName, count) => {
+                  console.log(`Daily task update - ${tabName}: ${count}`);
+                  onTasksUpdate(tabName, count);
+                }} 
+              />
+            )}
+            {activeTab === 'weekly' && (
+              <WeeklyTasks 
+                onTaskUpdate={(tabName, count) => {
+                  console.log(`Weekly task update - ${tabName}: ${count}`);
+                  onTasksUpdate(tabName, count);
+                }} 
+              />
+            )}
+            {activeTab === 'onboarding' && (
+              <NewUserTasks 
+                onTaskUpdate={(tabName, count) => {
+                  console.log(`Onboarding task update - ${tabName}: ${count}`);
+                  onTasksUpdate(tabName, count);
+                }} 
+              />
+            )}
           </div>
         </div>
       </motion.div>

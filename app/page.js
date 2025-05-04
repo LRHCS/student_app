@@ -20,7 +20,7 @@ export const metadata = {
         title: 'Learnindoo - The Everything App with AI, For Students',
         description: 'Transform your study experience with Learnindoo, an all-in-one platform with AI-powered notes, study routines, mind maps, and practice materials.'
     },
-    // Meta tags to prevent Dark Reader and similar extensions from affecting the page
+    // Meta tags to explicitly prevent Dark Reader and similar extensions from affecting the landing page
     other: {
         'darkreader-lock': 'true',
         'darkreader': 'disable',

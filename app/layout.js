@@ -4,6 +4,7 @@ import { DarkModeProvider } from "./contexts/DarkModeContext";
 import { UserProvider } from './contexts/UserContext'
 import { TimerProvider } from './contexts/TimerContext'
 import { CollaborationProvider } from './contexts/CollaborationContext'
+import { OnboardingProvider } from './contexts/OnboardingContext'
 import CollaborationIndicators from './components/CollaborationIndicators'
 import TimerContainer from "./TimerContainer";
 import AchievementService from './components/AchievementService';
@@ -15,8 +16,10 @@ import { Analytics } from "@vercel/analytics/react"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import JsonLd from './components/JsonLd';
 
-// Dynamically import the AssistantButton with no SSR
+// Dynamically import the client components
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
+const LinkClicksFixer = dynamic(() => import('./components/LinkClicksFixer'));
+
 const inter = Inter({ subsets: ["latin"] });
 
 export { viewport };
@@ -76,7 +79,7 @@ export const metadata = {
     },
   },
   other: {
-    'darkreader-lock': 'true',
+    // Only disable darkreader on the landing page, but allow it to work in other pages
     'darkreader': 'disable',
     'color-scheme': 'light only',
     'theme-color': '#ffffff'
@@ -102,37 +105,30 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body className={inter.className}>
-        <UserProvider>
-          <DarkModeProvider>
+        <DarkModeProvider>
+          <UserProvider>
             <TimerProvider>
               <CollaborationProvider>
-                <Toaster />
-                <CollaborationIndicators />
-                <TimerContainer />
-                <AchievementService>
-                  <main className="">
-                    {children}
-                  </main>
-                  <AssistantButton />
-                  <Toaster 
-                    position="bottom-right"
-                    toastOptions={{
-                      duration: 2000,
-                    }}
-                    containerStyle={{
-                      bottom: 40,
-                      right: 40,
-                      fontSize: '14px'
-                    }}
-                    gutter={8}
-                  />
-                  <Analytics />
-                  <SpeedInsights />
-                </AchievementService>
+                <OnboardingProvider>
+                  <Toaster />
+                  <JsonLd />
+                  <CollaborationIndicators />
+                  <TimerContainer />
+                  <AchievementService>
+                    <LinkClicksFixer />
+                    <main className="">
+                      {children}
+                    </main>
+                    <AssistantButton />
+
+                    <Analytics />
+                    <SpeedInsights />
+                  </AchievementService>
+                </OnboardingProvider>
               </CollaborationProvider>
             </TimerProvider>
-          </DarkModeProvider>
-        </UserProvider>
+          </UserProvider>
+        </DarkModeProvider>
       </body>
     </html>
   );

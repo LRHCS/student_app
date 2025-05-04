@@ -54,29 +54,40 @@ export default function AuthFlow() {
 
   useEffect(() => {
     const checkAuth = async () => {
-      setLoading(true)
       try {
-        const { data: { session } } = await supabase.auth.getSession()
-  
-        if (session) {
+        const { data: { user } } = await supabase.auth.getUser()
+        
+        if (user) {
           setIsAuthenticated(true)
-          setUser(session.user)
-  
+          setUser(user)
+          
           const { data: profile } = await supabase
             .from('profiles')
-            .select('subscription_status, trial_end_date')
-            .eq('id', session.user.id)
+            .select('subscription_status, trial_end_date, user_basic_info, onboarding_completed')
+            .eq('id', user.id)
             .single()
-  
+
           const { data: inviteData } = await supabase
             .from('invite_code')
             .select('used_by')
-            .contains('used_by', [session.user.id])
-
+            .contains('used_by', [user.id])
+          
           // Check if trial is still valid
           const today = new Date()
           const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null
           const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate
+          
+          // Update profile status if trial has expired
+          if (profile?.subscription_status === 'trial' && trialEndDate && today >= trialEndDate) {
+            await supabase
+              .from('profiles')
+              .update({ subscription_status: 'none' })
+              .eq('id', user.id)
+          }
+          
+          // Check if user needs to complete profile setup
+          const needsProfileSetup = !profile?.user_basic_info || 
+            !Object.values(profile?.user_basic_info || {}).some(value => value)
           
           const hasSubscription = 
             profile?.subscription_status === 'active' || 
@@ -84,8 +95,24 @@ export default function AuthFlow() {
             isTrialActive
 
           const hasInviteCode = inviteData && inviteData.length > 0
+          
           if (hasSubscription || hasInviteCode) {
             setIsVerified(true)
+            
+            // If onboarding is not completed, go to onboarding
+            if (profile?.onboarding_completed === false) {
+              router.push('/onboarding')
+            }
+            // If user needs to complete profile setup, redirect to theme selection first
+            else if (needsProfileSetup) {
+              // Reset onboarding status
+              await supabase
+                .from('profiles')
+                .update({ onboarding_completed: false })
+                .eq('id', user.id)
+                
+              router.push('/onboarding/theme')
+            }
           } else {
             setIsVerified(false)
           }
@@ -104,7 +131,7 @@ export default function AuthFlow() {
   }, [router, supabase])
   
 
-  const handleAuthSuccess = async (userData) => {
+  const handleAuthSuccess = async (userData, needsProfileSetup) => {
     setIsAuthenticated(true)
     setUser(userData)
     
@@ -112,7 +139,7 @@ export default function AuthFlow() {
     try {
       const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status, trial_end_date')
+        .select('subscription_status, trial_end_date, user_basic_info')
         .eq('id', userData.id)
         .single()
 
@@ -132,9 +159,21 @@ export default function AuthFlow() {
         isTrialActive
 
       const hasInviteCode = inviteData && inviteData.length > 0
+      
+      // Check if user needs to complete profile setup
+      const userNeedsProfileSetup = needsProfileSetup || 
+        !profile?.user_basic_info || 
+        !Object.values(profile?.user_basic_info || {}).some(value => value)
+      
       if (hasSubscription || hasInviteCode) {
         setIsVerified(true)
+        
+        // If user is verified but needs profile setup, redirect to theme selection first
+        if (userNeedsProfileSetup) {
+          router.push('/onboarding/theme')
+        }
       } else {
+        // If this is a new user without a subscription or invite code, show InviteCode component
         setIsVerified(false)
       }
     } catch (error) {
@@ -155,7 +194,7 @@ export default function AuthFlow() {
 
       const { data: profile } = await supabase
         .from('profiles')
-        .select('subscription_status, trial_end_date')
+        .select('subscription_status, trial_end_date, user_basic_info, onboarding_completed')
         .eq('id', currentUser.id)
         .single()
 
@@ -169,6 +208,10 @@ export default function AuthFlow() {
       const trialEndDate = profile?.trial_end_date ? new Date(profile.trial_end_date) : null
       const isTrialActive = profile?.subscription_status === 'trial' && trialEndDate && today < trialEndDate
 
+      // Check if user needs to complete profile setup
+      const needsProfileSetup = !profile?.user_basic_info || 
+        !Object.values(profile?.user_basic_info || {}).some(value => value)
+
       const hasSubscription = 
         profile?.subscription_status === 'active' || 
         profile?.subscription_status === 'invite_code' ||
@@ -177,7 +220,25 @@ export default function AuthFlow() {
       const hasInviteCode = inviteData && inviteData.length > 0
       if (hasSubscription || hasInviteCode) {
         setIsVerified(true)
+        
+        // If onboarding is not completed, go to onboarding
+        if (profile?.onboarding_completed === false) {
+          router.push('/onboarding')
+        }
+        // If user needs to complete profile setup, redirect to theme selection first
+        else if (needsProfileSetup) {
+          // Reset onboarding status
+          await supabase
+            .from('profiles')
+            .update({ onboarding_completed: false })
+            .eq('id', currentUser.id)
+            
+          router.push('/onboarding/theme')
+        } else {
+          router.push('/dashboard')
+        }
       } else {
+        // User doesn't have an active subscription, just set isVerified to false
         setIsVerified(false)
       }
     } catch (error) {
@@ -205,13 +266,23 @@ export default function AuthFlow() {
     return <InviteCode onVerified={handleVerified} />
   }
   
-  // If authenticated and verified, redirect to dashboard
-  if (isAuthenticated && isVerified) {
-    router.push('/dashboard')
+  // If authenticated and verified, redirect to appropriate page
+  if (isAuthenticated && isVerified && initialCheckDone) {
+    // If we have a user and need to check onboarding
+    if (user) {
+      // Intentionally return without redirection to allow the useEffect to handle routing
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-violet-600 mb-4"></div>
+          <h2 className="text-xl font-semibold text-gray-800">Preparing your experience...</h2>
+        </div>
+      )
+    }
+    
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-violet-600 mb-4"></div>
-        <h2 className="text-xl font-semibold text-gray-800">Redirecting to dashboard...</h2>
+        <h2 className="text-xl font-semibold text-gray-800">Redirecting...</h2>
       </div>
     )
   }

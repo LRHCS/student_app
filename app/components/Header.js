@@ -15,6 +15,35 @@ import { FiUsers, FiShare2 } from "react-icons/fi";
 import { calculateLevel, getLevelProgress} from '../utils/xpTracker';
 import toast from 'react-hot-toast';
 import { RiAwardLine, RiTaskLine, RiUserLine } from "react-icons/ri";
+
+// Task XP values map for all task types
+const TASK_XP_VALUES = {
+  // Daily tasks
+  create_note: 15,
+  create_summary: 20,
+  create_practice_question: 20,
+  finish_assignment: 25,
+  use_flashcards: 20,
+  use_practice_questions: 20,
+  complete_pomodoro: 30,
+  
+  // Weekly tasks
+  practice_exams: 75,
+  review_flashcards: 60,
+  complete_assignments: 90,
+  
+  // Onboarding tasks
+  create_course: 50,
+  create_topic: 30,
+  create_lesson: 40,
+  take_notes: 35,
+  add_practice: 45,
+  create_exam: 60,
+  use_flashcards: 35,
+  start_pomodoro: 25,
+  start_journey: 100
+};
+
 // Get color for level indicator based on level
 const getLevelColor = (level) => {
   if (level >= 100) return 'bg-yellow-500 text-white';
@@ -73,6 +102,26 @@ const Header = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [loadingRecent, setLoadingRecent] = useState(false);
   const searchRef = useRef(null);
+
+  // Add keyboard shortcut for search
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Check for Ctrl+K or Cmd+K (for Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        toggleSearch();
+      }
+      
+      // Close search modal with Escape key
+      if (e.key === 'Escape' && showSearch) {
+        e.preventDefault();
+        setShowSearch(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showSearch]);  // Add showSearch to dependency array
 
   const [userXP, setUserXP] = useState(0);
   const [userLevel, setUserLevel] = useState(1);
@@ -423,19 +472,35 @@ const Header = () => {
       // Get today's date in ISO format (YYYY-MM-DD)
       const today = new Date().toISOString().split('T')[0];
       
-      // Get user's daily claimed tasks and activity
+      // Get start and end of current week for weekly tasks
+      const now = new Date();
+      const startOfWeek = new Date(now);
+      startOfWeek.setDate(now.getDate() - now.getDay()); // Set to Sunday
+      startOfWeek.setHours(0, 0, 0, 0);
+      
+      const endOfWeek = new Date(startOfWeek);
+      endOfWeek.setDate(startOfWeek.getDate() + 6); // Set to Saturday
+      endOfWeek.setHours(23, 59, 59, 999);
+      
+      const weekStart = startOfWeek.toISOString().split('T')[0];
+      const weekEnd = endOfWeek.toISOString().split('T')[0];
+      const weekId = `${weekStart}_${weekEnd}`;
+      
+      // Get user's daily claimed tasks, weekly claimed tasks, and onboarding tasks
       const { data, error } = await supabase
         .from('profiles')
-        .select('daily_claimed_tasks, daily_activity')
+        .select('daily_claimed_tasks, daily_activity, weekly_claimed_tasks, claimed_tasks')
         .eq('id', user.id)
         .single();
       
       if (error) throw error;
       
-      // Safely access daily_claimed_tasks with proper null checks
-      const dailyClaimedTasks = data?.daily_claimed_tasks;
-      const claimedTasksToday = dailyClaimedTasks && dailyClaimedTasks[today] ? dailyClaimedTasks[today] : [];
-      setDailyClaimedTasks(claimedTasksToday);
+      // Safely access tasks with proper null checks
+      const dailyClaimedTasks = data?.daily_claimed_tasks && data?.daily_claimed_tasks[today] ? data.daily_claimed_tasks[today] : [];
+      const weeklyClaimedTasks = data?.weekly_claimed_tasks && data?.weekly_claimed_tasks[weekId] ? data.weekly_claimed_tasks[weekId] : [];
+      const onboardingClaimedTasks = data?.claimed_tasks || [];
+      
+      setDailyClaimedTasks(dailyClaimedTasks);
       
       let unclaimedTasksCount = 0;
       let totalUnclaimedXP = 0;
@@ -443,13 +508,13 @@ const Header = () => {
       // Calculate daily tasks progress (fixed at 7 total tasks)
       const dailyTaskCount = 7;
       setDailyTaskCount(dailyTaskCount);
-      const dailyProgress = Math.round((claimedTasksToday.length / dailyTaskCount) * 100);
+      const dailyProgress = Math.round((dailyClaimedTasks.length / dailyTaskCount) * 100);
       setDailyTasksProgress(dailyProgress);
       
       // Calculate tasks completion streak
       calculateTasksStreak();
       
-      // Check for notes created today
+      // Check for notes created today (daily task)
       const { count: noteCount } = await supabase
         .from('lessons')
         .select('id', { count: 'exact', head: true })
@@ -457,12 +522,12 @@ const Header = () => {
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
 
-      if (noteCount > 0 && !claimedTasksToday.includes('create_note')) {
+      if (noteCount > 0 && !dailyClaimedTasks.includes('create_note')) {
         unclaimedTasksCount++;
-        totalUnclaimedXP += 15;
+        totalUnclaimedXP += TASK_XP_VALUES.create_note;
       }
 
-      // Check for assignments completed today
+      // Check for assignments completed today (daily task)
       const { count: assignmentCount } = await supabase
         .from('assignments')
         .select('id', { count: 'exact', head: true })
@@ -471,105 +536,371 @@ const Header = () => {
         .gte('updated_at', `${today}T00:00:00`)
         .lt('updated_at', `${today}T23:59:59`);
 
-      if (assignmentCount > 0 && !claimedTasksToday.includes('finish_assignment')) {
+      if (assignmentCount > 0 && !dailyClaimedTasks.includes('finish_assignment')) {
         unclaimedTasksCount++;
-        totalUnclaimedXP += 25;
+        totalUnclaimedXP += TASK_XP_VALUES.finish_assignment;
       }
 
-      // Check for learning activities
-      // Track if learning activity has been found for today
-      let learningActivityFound = false;
-      
-      // We already have daily_claimed_tasks from the previous query
-      // Check if learning_activity task has already been claimed today
-      const alreadyClaimed = claimedTasksToday.includes('use_flashcards');
+      // Check for summaries created today (daily task)
+      const { count: summaryCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', user.id)
+        .not('summary', 'is', null)
+        .not('summary', 'eq', '')
+        .gte('last_summary_update', `${today}T00:00:00`)
+        .lt('last_summary_update', `${today}T23:59:59`);
 
-      if (!alreadyClaimed) {
+      if (summaryCount > 0 && !dailyClaimedTasks.includes('create_summary')) {
+        unclaimedTasksCount++;
+        totalUnclaimedXP += TASK_XP_VALUES.create_summary;
+      }
+
+      // Check for practice questions created today (daily task)
+      const { count: practiceQuestionCount } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', user.id)
+        .gte('last_practice_questions_update', `${today}T00:00:00`)
+        .lt('last_practice_questions_update', `${today}T23:59:59`);
+
+      if (practiceQuestionCount > 0 && !dailyClaimedTasks.includes('create_practice_question')) {
+        unclaimedTasksCount++;
+        totalUnclaimedXP += TASK_XP_VALUES.create_practice_question;
+      }
+
+      // Check for learning activities (flashcards and practice questions)
+      // Track if learning activity has been found for today
+      let flashcardsUsed = false;
+      let practiceQuestionsUsed = false;
+      
+      // Check if learning_activity task has already been claimed today
+      const flashcardsClaimed = dailyClaimedTasks.includes('use_flashcards');
+      const practiceQuestionsClaimed = dailyClaimedTasks.includes('use_practice_questions');
+
+      if (!flashcardsClaimed || !practiceQuestionsClaimed) {
         // 1. Check for flashcard usage in profile's daily_activity
         if (data?.daily_activity) {
           const dailyActivity = data.daily_activity || {};
           if (dailyActivity[today]?.flashcard_usage > 0) {
-            learningActivityFound = true;
-            unclaimedTasksCount++;
-            totalUnclaimedXP += 20;
+            if (!flashcardsClaimed) {
+              flashcardsUsed = true;
+          unclaimedTasksCount++;
+              totalUnclaimedXP += TASK_XP_VALUES.use_flashcards;
           }
-        }
-  
-        // 2. Only check for flashcard usage in exams table if no activity found yet
-        if (!learningActivityFound) {
-          const { data: examsData, error: examsError } = await supabase
-            .from('exams')
-            .select('flashcards')
-            .eq('uid', user.id)
-            .gte('updated_at', `${today}T00:00:00`)
-            .lt('updated_at', `${today}T23:59:59`);
-            
-          if (!examsError && examsData && examsData.length > 0) {
-            // Check if any exam has flashcards that were modified today
-            const hasFlashcardActivity = examsData.some(exam => 
-              exam.flashcards && 
-              exam.flashcards.questions && 
-              exam.flashcards.questions.some(q => 
-                q.lastRated && 
-                q.lastRated.startsWith(today)
-              )
-            );
-            
-            if (hasFlashcardActivity) {
-              learningActivityFound = true;
+            if (!practiceQuestionsClaimed) {
+              practiceQuestionsUsed = true;
               unclaimedTasksCount++;
-              totalUnclaimedXP += 20;
-            }
-          }
-        }
-        
-        // 3. Only check for practice questions usage in lessons if no activity found yet
-        if (!learningActivityFound) {
-          const { data: lessonsData, error: lessonsError } = await supabase
-            .from('lessons')
-            .select('practice_question')
-            .eq('uid', user.id)
-            .gte('updated_at', `${today}T00:00:00`)
-            .lt('updated_at', `${today}T23:59:59`);
-            
-          if (!lessonsError && lessonsData && lessonsData.length > 0) {
-            // Check if any lesson has practice questions that were modified today
-            const hasPracticeActivity = lessonsData.some(lesson => 
-              lesson.practice_question && 
-              lesson.practice_question.questions && 
-              lesson.practice_question.questions.some(q => 
-                q.lastRated && 
-                q.lastRated.startsWith(today)
-              )
-            );
-            
-            if (hasPracticeActivity) {
-              learningActivityFound = true;
-              unclaimedTasksCount++;
-              totalUnclaimedXP += 20;
+              totalUnclaimedXP += TASK_XP_VALUES.use_practice_questions;
             }
           }
         }
       }
 
-  
+      // Check for pomodoro sessions (daily task)
       const { data: pomodoroData, error: pomodoroError } = await supabase
         .from('profiles')
         .select('pomodoro_sessions')
         .eq('id', user.id)
         .single();
 
-        if (!pomodoroError && pomodoroData && pomodoroData.pomodoro_sessions) {
-          try {
-            // Safely access today's sessions with a default empty object
-            const todaysSessions = pomodoroData.pomodoro_sessions[today] || {};
+      if (!pomodoroError && pomodoroData && pomodoroData.pomodoro_sessions) {
+        try {
+          // Safely access today's sessions with a default empty object
+          const todaysSessions = pomodoroData.pomodoro_sessions[today] || {};
+          
+          // Calculate total minutes using the available data structure
+          // First try to use the minutes field directly if available
+          let totalMinutes = todaysSessions.minutes || todaysSessions.totalMinutes || 0;
+          
+          // If totalMinutes is still 0 but we have periods data, calculate from periods
+          if (totalMinutes === 0 && todaysSessions.periods && Array.isArray(todaysSessions.periods)) {
+            totalMinutes = todaysSessions.periods.reduce((total, period) => {
+              return total + (period.minutes || 0);
+            }, 0);
+          }
+          
+          // If we still have 0 and have old sessions format, try that as fallback
+          if (totalMinutes === 0 && todaysSessions.sessions) {
+            totalMinutes = todaysSessions.sessions.reduce((total, session) => {
+              return total + (session.duration || session.minutes || 0);
+            }, 0);
+          }
+          
+          // Only count the pomodoro task as completed if there's at least one session AND at least 30 minutes total
+          if (todaysSessions.count > 0 && totalMinutes >= 30 && !dailyClaimedTasks.includes('complete_pomodoro')) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.complete_pomodoro;
+          }
+        } catch (error) {
+          console.error('Error processing pomodoro sessions:', error);
+        }
+      }
+
+      // Check for weekly tasks completion
+      // Practice exams
+          const { data: examsData, error: examsError } = await supabase
+            .from('exams')
+        .select('id, practice_exam_count, updated_at')
+            .eq('uid', user.id)
+        .gte('updated_at', `${weekStart}T00:00:00`)
+        .lte('updated_at', `${weekEnd}T23:59:59`);
             
-            if (todaysSessions.count > 0 && !claimedTasksToday.includes('complete_pomodoro')) {
+          if (!examsError && examsData && examsData.length > 0) {
+        // Count practice exams completed this week
+        let weeklyPracticeExamCount = 0;
+        
+        examsData.forEach(exam => {
+          // Only count if practice_exam_count exists and is a number
+          if (exam.practice_exam_count && typeof exam.practice_exam_count === 'number') {
+            weeklyPracticeExamCount += exam.practice_exam_count;
+          }
+        });
+        
+        // If at least 2 practice exams completed and not claimed
+        if (weeklyPracticeExamCount >= 2 && !weeklyClaimedTasks.includes('practice_exams')) {
               unclaimedTasksCount++;
-              totalUnclaimedXP += 30;
+          totalUnclaimedXP += TASK_XP_VALUES.practice_exams;
             }
-          } catch (error) {
-            console.error('Error processing pomodoro sessions:', error);
+          }
+
+      // Weekly flashcard review (150+)
+      if (data?.daily_activity) {
+        let weeklyFlashcardCount = 0;
+        
+        // Sum up flashcard usage for each day of the current week
+        for (let d = new Date(weekStart); d <= new Date(weekEnd); d.setDate(d.getDate() + 1)) {
+          const dateStr = d.toISOString().split('T')[0];
+          weeklyFlashcardCount += (data.daily_activity[dateStr]?.flashcard_usage || 0);
+        }
+        
+        if (weeklyFlashcardCount >= 150 && !weeklyClaimedTasks.includes('review_flashcards')) {
+          unclaimedTasksCount++;
+          totalUnclaimedXP += TASK_XP_VALUES.review_flashcards;
+        }
+      }
+
+      // Weekly assignments (3+)
+      const { count: weeklyAssignmentCount, error: weeklyAssignmentError } = await supabase
+        .from('assignments')
+        .select('id', { count: 'exact', head: true })
+        .eq('uid', user.id)
+        .eq('status', 2) // Completed status
+        .gte('updated_at', `${weekStart}T00:00:00`)
+        .lte('updated_at', `${weekEnd}T23:59:59`);
+      
+      if (!weeklyAssignmentError && weeklyAssignmentCount >= 3 && !weeklyClaimedTasks.includes('complete_assignments')) {
+        unclaimedTasksCount++;
+        totalUnclaimedXP += TASK_XP_VALUES.complete_assignments;
+      }
+      
+      // Check for new user / onboarding tasks if not already claimed
+      // Track all onboarding tasks (completed but not claimed)
+      const onboardingCompletedUnclaimed = [];
+
+      // Course creation task
+      if (!onboardingClaimedTasks.includes('create_course')) {
+        const { count: courseCount } = await supabase
+          .from('courses')
+          .select('id', { count: 'exact', head: true })
+          .eq('uid', user.id);
+          
+        if (courseCount > 0) {
+          unclaimedTasksCount++;
+          totalUnclaimedXP += TASK_XP_VALUES.create_course;
+          onboardingCompletedUnclaimed.push('create_course');
+        }
+      }
+      
+      // Only check for remaining onboarding tasks if not too many unclaimed tasks already
+      if (unclaimedTasksCount < 10) {
+        // Topic creation task
+        if (!onboardingClaimedTasks.includes('create_topic')) {
+          const { count: topicCount } = await supabase
+            .from('topics')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id);
+            
+          if (topicCount > 0) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.create_topic;
+            onboardingCompletedUnclaimed.push('create_topic');
+          }
+        }
+        
+        // Lesson creation task
+        if (!onboardingClaimedTasks.includes('create_lesson')) {
+          const { count: lessonCount } = await supabase
+            .from('lessons')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id);
+            
+          if (lessonCount > 0) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.create_lesson;
+            onboardingCompletedUnclaimed.push('create_lesson');
+          }
+        }
+
+        // Notes in lessons task
+        if (!onboardingClaimedTasks.includes('take_notes')) {
+          const { count: notesCount } = await supabase
+            .from('lessons')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id);
+          
+          if (notesCount > 0) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.take_notes;
+            onboardingCompletedUnclaimed.push('take_notes');
+          }
+        }
+
+        // Practice questions task
+        if (!onboardingClaimedTasks.includes('add_practice')) {
+          const { count: practiceCount } = await supabase
+            .from('lessons')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id)
+            .not('practice_question', 'is', null);
+            
+          if (practiceCount > 0) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.add_practice;
+            onboardingCompletedUnclaimed.push('add_practice');
+          }
+        }
+
+        // Exam/assignment creation task
+        if (!onboardingClaimedTasks.includes('create_exam')) {
+          const { count: examCount } = await supabase
+            .from('exams')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id);
+          
+          const { count: assignmentCount } = await supabase
+            .from('assignments')
+            .select('id', { count: 'exact', head: true })
+            .eq('uid', user.id);
+            
+          if (examCount > 0 || assignmentCount > 0) {
+              unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.create_exam;
+            onboardingCompletedUnclaimed.push('create_exam');
+          }
+        }
+
+        // Flashcard usage task
+        if (!onboardingClaimedTasks.includes('use_flashcards')) {
+          // Enhanced check for flashcard usage - check multiple sources
+          // 1. Check profile's flashcard_usage counter
+          let flashcardsUsed = (data?.flashcard_usage || 0) > 0;
+          
+          if (!flashcardsUsed) {
+            // 2. Check daily_activity for flashcard usage
+            if (data?.daily_activity) {
+              const dailyActivityKeys = Object.keys(data.daily_activity);
+              for (const dateKey of dailyActivityKeys) {
+                if ((data.daily_activity[dateKey]?.flashcard_usage || 0) > 0) {
+                  flashcardsUsed = true;
+                  break;
+            }
+          }
+        }
+      }
+
+          if (!flashcardsUsed) {
+            // 3. Check exams table for flashcard interactions
+            const { data: examsData, error: examsError } = await supabase
+              .from('exams')
+              .select('flashcards')
+              .eq('uid', user.id)
+              .limit(5);
+              
+            if (!examsError && examsData && examsData.length > 0) {
+              // Look for any interactions with flashcards
+              for (const exam of examsData) {
+                if (exam.flashcards?.questions?.some(q => q.lastRated)) {
+                  flashcardsUsed = true;
+                  break;
+                }
+              }
+            }
+          }
+          
+          if (!flashcardsUsed) {
+            // 4. Check lessons table for flashcard usage
+            const { data: lessonsData, error: lessonsError } = await supabase
+              .from('lessons')
+              .select('flashcards')
+              .eq('uid', user.id)
+              .limit(5);
+              
+            if (!lessonsError && lessonsData && lessonsData.length > 0) {
+              // Look for any flashcard interactions in lessons
+              for (const lesson of lessonsData) {
+                if (lesson.flashcards?.questions?.some(q => q.lastRated)) {
+                  flashcardsUsed = true;
+                  break;
+                }
+              }
+            }
+          }
+          
+          if (flashcardsUsed) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.use_flashcards;
+            onboardingCompletedUnclaimed.push('use_flashcards');
+            console.log("Flashcard usage detected - task is complete!");
+          }
+        }
+
+        // Pomodoro sessions task
+        if (!onboardingClaimedTasks.includes('start_pomodoro')) {
+          const { data: pomodoro } = await supabase
+        .from('profiles')
+        .select('pomodoro_sessions')
+        .eq('id', user.id)
+        .single();
+
+          if (pomodoro?.pomodoro_sessions && 
+              ((Array.isArray(pomodoro.pomodoro_sessions) && pomodoro.pomodoro_sessions.length > 0) || 
+               (typeof pomodoro.pomodoro_sessions === 'object' && Object.keys(pomodoro.pomodoro_sessions).length > 0))) {
+            unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.start_pomodoro;
+            onboardingCompletedUnclaimed.push('start_pomodoro');
+          }
+        }
+        
+        // Check for start_journey meta task - this is completed when all basic onboarding tasks are done
+        if (!onboardingClaimedTasks.includes('start_journey')) {
+          // Define the required onboarding tasks to complete the journey
+          const REQUIRED_TASKS = [
+            'create_course',
+            'create_topic',
+            'create_lesson',
+            'take_notes',
+            'add_practice',
+            'create_exam',
+            'use_flashcards',
+            'start_pomodoro'
+          ];
+          
+          // Combine claimed tasks and completed-but-unclaimed tasks to check journey completion
+          const allCompletedTasks = [...onboardingClaimedTasks, ...onboardingCompletedUnclaimed];
+          // Remove duplicates
+          const uniqueCompletedTasks = [...new Set(allCompletedTasks)];
+          
+          // Check if all required tasks are completed (claimed or unclaimed)
+          const allRequiredTasksCompleted = REQUIRED_TASKS.every(taskId => 
+            uniqueCompletedTasks.includes(taskId)
+          );
+          
+          if (allRequiredTasksCompleted) {
+              unclaimedTasksCount++;
+            totalUnclaimedXP += TASK_XP_VALUES.start_journey;
+            console.log("Learning journey task is complete and unclaimed!");
+            }
           }
         }
       
@@ -933,7 +1264,7 @@ const Header = () => {
 
   return (
     <>
-      <header className="absolute right-4 top-0 z-50 p-4 bg-transparent">
+      <header className="absolute right-4 top-0 z-50 p-2 bg-transparent">
         <div className="flex items-center gap-3 rounded-lg px-3 py-2">
           {/* Desktop-only buttons */}
           <button
@@ -962,6 +1293,9 @@ const Header = () => {
               <div className="absolute -top-1 -right-1 flex items-center">
                 <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 flex items-center gap-1">
                   {unclaimedTasks}
+                  {unclaimedXP > 0 && (
+                    <span className="text-yellow-300 text-[10px] font-bold">+{unclaimedXP}</span>
+                  )}
                 </span>
               </div>
             )}
@@ -972,7 +1306,7 @@ const Header = () => {
           {/* Search Button - Desktop only */}
           <button
             onClick={toggleSearch}
-            className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200"
+            className="hidden md:block p-2 rounded-full hover:bg-gray-100 transition-colors duration-200 relative group"
             aria-label="Search"
           >
             <RiSearchLine className="w-5 h-5" />
@@ -997,7 +1331,7 @@ const Header = () => {
                   </Link>
 
                   {/* Tasks Streak */}
-                  <Link href="/tasks" className={`w-fit flex items-center bg-gray-100 ${isTaskStreakMaintained && streak > 0 ? 'hover:bg-orange-400 bg-orange-200' : 'hover:bg-gray-200'} transition-colors rounded-full px-2 py-0.5`}>
+                  <Link href="/tasks" className={`w-fit flex items-center bg-gray-100 ${isTaskStreakMaintained && tasksStreak > 0 ? 'hover:bg-orange-400 bg-orange-200' : 'hover:bg-gray-200'} transition-colors rounded-full px-2 py-0.5`}>
                     <FaTasks className="w-3.5 h-3.5 text-gray-600" />
                     <span className="ml-1 text-xs text-gray-600 font-medium flex items-center">
                       {tasksStreak}
@@ -1181,8 +1515,11 @@ const Header = () => {
                           <FaTasks className="w-5 h-5 mr-3" />
                           <span>Tasks</span>
                           {unclaimedTasks > 0 && (
-                            <span className="ml-auto bg-red-500 text-white text-sm rounded-full px-2.5 py-0.5">
+                            <span className="ml-auto bg-red-500 text-white text-sm rounded-full px-2.5 py-0.5 flex items-center gap-1">
                               {unclaimedTasks}
+                              {unclaimedXP > 0 && (
+                                <span className="text-yellow-300 text-[10px] font-bold">+{unclaimedXP}</span>
+                              )}
                             </span>
                           )}
                         </Link>
@@ -1211,6 +1548,16 @@ const Header = () => {
                             </span>
                           )}
                         </button>
+
+                        {/* Add Exams Link in Mobile Menu */}
+                        <Link
+                          href="/exams"
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                          onClick={() => setShowMobileMenu(false)}
+                        >
+                          <RiAwardLine className="w-5 h-5 mr-3 text-blue-600" />
+                          <span>Manage Exams</span>
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -1296,6 +1643,15 @@ const Header = () => {
                         <p className="text-sm">Tasks</p>
                       </div>
                     </Link>
+                    
+                    {/* Add Exams Link in Profile Dropdown */}
+                    <Link href="/exams">
+                      <div className="p-3 border-b border-gray-200 flex items-center gap-2">
+                        <RiAwardLine className="w-5 h-5 text-purple-500" />
+                        <p className="text-sm">Manage Exams</p>
+                      </div>
+                    </Link>
+                    
                     <Link href="/friends">
                       <div className="p-3 border-b border-gray-200 flex items-center gap-2">
                         <RiUserLine className="w-5 h-5 text-green-500" />

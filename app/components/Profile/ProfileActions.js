@@ -24,7 +24,7 @@ export default function ProfileActions({ userId, currentAvatar }) {
     
     async function signOut() {
         await supabase.auth.signOut();
-        router.replace("/");
+        router.push('/');
     }
     
     async function updateDisplayName(e) {

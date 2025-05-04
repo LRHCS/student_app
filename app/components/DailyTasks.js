@@ -21,7 +21,7 @@ import { FaFileAlt } from "react-icons/fa";
 import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
 
-const DailyTasks = () => {
+const DailyTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState([]);
@@ -32,52 +32,59 @@ const DailyTasks = () => {
   const DAILY_TASKS = [
     {
       id: 'create_note',
-      name: 'Create a Note',
+      title: 'Create a Note',
       description: 'Create a new note in any of your lessons',
       icon: <FaNoteSticky className="text-blue-500" />,
-      xp: 15
+      xp: 15,
+      type: 'daily'
     },
     {
       id: 'create_summary',
-      name: 'Create a Summary',
+      title: 'Create a Summary',
       description: 'Create a summary for any of your lessons or study materials',
       icon: <FaFileAlt className="text-indigo-500" />,
-      xp: 20
+      xp: 20,
+      type: 'daily'
     },
     {
       id: 'create_practice_question',
-      name: 'Create a Practice Question',
+      title: 'Create a Practice Question',
       description: 'Create a practice question for any of your lessons',
       icon: <FaBrain className="text-yellow-500" />,
-      xp: 20
+      xp: 20,
+      type: 'daily'
     },
     {
       id: 'finish_assignment',
-      name: 'Finish an Assignment',
+      title: 'Finish an Assignment',
       description: 'Complete an assignment by changing its status',
       icon: <FaClipboardCheck className="text-green-500" />,
-      xp: 25
+      xp: 25,
+      type: 'daily'
     },
     {
       id: 'use_flashcards',
-      name: 'Learn with Flashcards',
+      title: 'Learn with Flashcards',
       description: 'Study using flashcards in your exams or lessons',
       icon: <FaBook className="text-purple-500" />,
-      xp: 20
+      xp: 20,
+      type: 'daily'
     },
     {
       id: 'use_practice_questions',
-      name: 'Learn with Practice Questions',
+      title: 'Learn with Practice Questions',
       description: 'Study using practice questions in your exams or lessons',
       icon: <FaQuestion className="text-pink-500" />,
-      xp: 20
+      xp: 20,
+      type: 'daily'
     },
     {
       id: 'complete_pomodoro',
-      name: 'Complete Pomodoro Sessions',
+      title: 'Complete Pomodoro Sessions',
       description: 'Finish at least one pomodoro study session for min. 30min',
       icon: <FaHourglassHalf className="text-orange-500" />,
-      xp: 30
+      xp: 30,
+      type: 'daily'
     }
   ];
 
@@ -259,17 +266,20 @@ const DailyTasks = () => {
         // Check for flashcard usage
         if (dailyActivity.flashcard_usage > 0) {
           taskStatus.use_flashcards = true;
+          console.log(`Found flashcard usage in daily activity: ${dailyActivity.flashcard_usage}`);
         }
         
         // Check for practice questions usage
         if (dailyActivity.practice_question_usage > 0) {
           taskStatus.use_practice_questions = true;
+          console.log(`Found practice question usage in daily activity: ${dailyActivity.practice_question_usage}`);
         }
         
-        // If any activity at all was recorded today, mark both as complete for compatibility
-        if (Object.keys(dailyActivity).length > 0) {
+        // Check for general activity that might indicate flashcard or practice question usage
+        if (dailyActivity.study_mode_usage || dailyActivity.active_recall_usage) {
           taskStatus.use_flashcards = true;
           taskStatus.use_practice_questions = true;
+          console.log('Found general study mode or active recall usage in daily activity');
         }
       }
     } catch (error) {
@@ -765,7 +775,19 @@ const DailyTasks = () => {
       }, 3000);
 
       // Refresh tasks
-      fetchDailyTasks();
+      await fetchDailyTasks();
+      
+      // Calculate how many unclaimed tasks remain after this claim
+      const remainingUnclaimedCount = tasks.filter(t => 
+        t.completed && !t.claimed && t.id !== taskId
+      ).length;
+      
+      console.log(`Claimed ${taskId}. Remaining unclaimed tasks: ${remainingUnclaimedCount}`);
+      
+      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
+      if (typeof onTaskUpdate === 'function') {
+        onTaskUpdate('daily', remainingUnclaimedCount);
+      }
     } catch (error) {
       console.error('Error claiming XP:', error);
     }
@@ -821,7 +843,7 @@ const DailyTasks = () => {
               <div className="flex-1">
                 <div className="flex justify-between">
                   <h3 className="font-semibold text-gray-800  flex items-center">
-                    {task.name}
+                    {task.title}
                     {task.completed && (
                       <span className="ml-2 text-green-500 ">
                         <FiCheck />

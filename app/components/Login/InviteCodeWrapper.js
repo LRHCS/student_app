@@ -7,8 +7,13 @@ export default function InviteCodeWrapper() {
   const router = useRouter()
 
   const handleVerified = () => {
+    console.log('Invite code verified, redirecting to onboarding flow')
     router.refresh()
-    router.push('/dashboard')
+    
+    // Add a small delay before redirecting to ensure state updates properly
+    setTimeout(() => {
+      router.push('/onboarding')
+    }, 500)
   }
 
   return <InviteCode onVerified={handleVerified} />

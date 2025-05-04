@@ -7,6 +7,8 @@ import toast from "react-hot-toast";
 import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineFlag, MdRefresh, MdOutlineBarChart, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { updateFlashcardUsage } from '../utils/trackFlashcardUsage';
+import { useUser } from '../contexts/UserContext';
 
 export default function PracticeQuestionLearning({ 
   lessonIds = [], 
@@ -51,6 +53,7 @@ export default function PracticeQuestionLearning({
     total: 0
   });
   const answerInputRef = useRef(null);
+  const { user } = useUser();
 
   useEffect(() => {
     if (initialQuestions.length > 0) {
@@ -92,7 +95,7 @@ export default function PracticeQuestionLearning({
             setCardFlipped(!cardFlipped);
             setShowAnswer(!showAnswer);
           } else if (!showAnswer) {
-            setShowAnswer(true);
+            showAnswerWithTracking();
           }
           break;
         case ' ':
@@ -100,7 +103,7 @@ export default function PracticeQuestionLearning({
             setCardFlipped(!cardFlipped);
             setShowAnswer(!showAnswer);
           } else if (!showAnswer) {
-            setShowAnswer(true);
+            showAnswerWithTracking();
           }
           break;
         case 's':
@@ -252,6 +255,14 @@ export default function PracticeQuestionLearning({
       [rating.toLowerCase()]: prev[rating.toLowerCase()] + 1,
       totalReviewed: prev.totalReviewed + 1
     }));
+
+    // Update flashcard usage counter when user rates a question
+    if (user?.id) {
+      const currentQuestion = getCurrentQuestion();
+      const resourceId = currentQuestion?.sourceId;
+      const resourceType = currentQuestion?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
 
     if (mode === "learning") {
       const currentQuestion = getCurrentQuestion();
@@ -437,6 +448,27 @@ export default function PracticeQuestionLearning({
   const flipCard = () => {
     setCardFlipped(!cardFlipped);
     setShowAnswer(!showAnswer);
+
+    // Update flashcard usage when a card is flipped/viewed
+    if (user?.id && !showAnswer) {
+      const currentQuestion = getCurrentQuestion();
+      const resourceId = currentQuestion?.sourceId;
+      const resourceType = currentQuestion?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+  };
+
+  // Add a function to show answer with tracking
+  const showAnswerWithTracking = () => {
+    // Update flashcard usage when user shows the answer
+    if (user?.id && !showAnswer) {
+      const currentQuestion = getCurrentQuestion();
+      const resourceId = currentQuestion?.sourceId;
+      const resourceType = currentQuestion?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+    
+    setShowAnswer(true);
   };
 
   const shuffleQuestions = () => {
@@ -479,6 +511,15 @@ export default function PracticeQuestionLearning({
   // Add the checkAnswer function
   const checkAnswer = () => {
     const currentQuestion = getCurrentQuestion();
+    if (!userAnswer.trim()) return; // Don't check empty answers
+
+    // Update flashcard usage when user checks their answer
+    if (user?.id) {
+      const resourceId = currentQuestion?.sourceId;
+      const resourceType = currentQuestion?.source === 'exam' ? 'exam' : 'lesson';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+    
     const correctAnswer = currentQuestion?.answer?.toLowerCase().trim();
     const userAnswerText = userAnswer.toLowerCase().trim();
     
@@ -922,6 +963,16 @@ export default function PracticeQuestionLearning({
                       </div>
                     )}
                   </div>
+                )}
+                
+                {/* Add show answer button for non-test mode */}
+                {mode !== "test" && !showAnswer && (
+                  <button 
+                    onClick={() => showAnswerWithTracking()}
+                    className="mt-4 px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                  >
+                    Show Answer
+                  </button>
                 )}
               </div>
             </div>

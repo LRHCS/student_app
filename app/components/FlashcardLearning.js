@@ -7,6 +7,9 @@ import toast from "react-hot-toast";
 import { MdArrowBack, MdOutlineTimer, MdCheck, MdClose, MdChevronLeft, MdChevronRight, MdOutlineBarChart, MdOutlineFlag, MdRefresh, MdKeyboardArrowUp, MdKeyboardArrowDown, MdOutlineShuffle } from "react-icons/md";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BiShuffle } from 'react-icons/bi';
+import { updateFlashcardUsage } from '../utils/trackFlashcardUsage';
+import { useUser } from '../contexts/UserContext';
 
 export default function FlashcardLearning({ 
   examId = null, 
@@ -59,6 +62,7 @@ export default function FlashcardLearning({
     close: 0,
     total: 0
   });
+  const { user } = useUser();
 
   useEffect(() => {
     if (initialCards.length > 0) {
@@ -436,6 +440,13 @@ export default function FlashcardLearning({
       totalReviewed: prev.totalReviewed + 1
     }));
 
+    // Update flashcard usage counter when user rates a card
+    if (user?.id) {
+      const resourceId = lessonId || examId;
+      const resourceType = lessonId ? 'lesson' : 'exam';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
+
     if (mode === "learning") {
       const currentCard = getCurrentCard();
       const now = new Date();
@@ -585,6 +596,13 @@ export default function FlashcardLearning({
   const flipCard = () => {
     setCardFlipped(!cardFlipped);
     setShowAnswer(!showAnswer);
+    
+    // Update flashcard usage when a card is flipped/viewed
+    if (user?.id) {
+      const resourceId = lessonId || examId;
+      const resourceType = lessonId ? 'lesson' : 'exam';
+      updateFlashcardUsage(user.id, resourceId, resourceType);
+    }
   };
 
   // Add a dedicated restart test function

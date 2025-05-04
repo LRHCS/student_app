@@ -296,17 +296,24 @@ export function UserProvider({ children }) {
             
             // Fetch friends data
             await fetchFriends(profile.id)
+            
+            // Check if user needs to complete profile setup
+            if (pathname === '/login' && (!profile.user_basic_info || !Object.values(profile.user_basic_info).some(value => value))) {
+              router.push('/profile-setup')
+            } else if (pathname === '/login') {
+              router.push('/dashboard')
+            }
           } else {
             // Fallback to just session user data if we couldn't get/create profile
             setUser({
               ...session.user,
               user_basic_info: {} // Add empty user_basic_info even in fallback
             })
-          }
-          
-          // Only redirect from login page when authenticated, not from the root path (/)
-          if (pathname === '/login') {
-            router.push('/dashboard')
+            
+            // If we're on login page, redirect to profile setup since user has no profile
+            if (pathname === '/login') {
+              router.push('/profile-setup')
+           }
           }
         } else {
           setUser(null)
@@ -316,7 +323,7 @@ export function UserProvider({ children }) {
           if (pathname !== '/login' && 
               pathname !== '/' && 
               !pathname.startsWith('/auth/') && 
-              !pathname.startsWith('/blog/') &&  // Exclude blog pages from protection
+              !pathname.startsWith('/blog/') && // Exclude blog pages from protection
               !pathname.startsWith('/blog') &&
               !pathname.includes('privacy') && 
               !pathname.includes('terms')) {
@@ -373,7 +380,7 @@ export function UserProvider({ children }) {
       await supabase.auth.signOut()
       setUser(null)
       setFriends([])
-      router.replace('/login')
+      router.push('/')
     }
   }
 

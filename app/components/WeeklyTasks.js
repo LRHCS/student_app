@@ -17,7 +17,7 @@ import {
 import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
 
-const WeeklyTasks = () => {
+const WeeklyTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState([]);
@@ -28,24 +28,27 @@ const WeeklyTasks = () => {
   const WEEKLY_TASKS = [
     {
       id: 'practice_exams',
-      name: '2 Practice Exams',
+      title: '2 Practice Exams',
       description: 'Complete two practice exams this week',
       icon: <FaClipboardList className="text-purple-500" />,
-      xp: 75
+      xp: 75,
+      type: 'weekly'
     },
     {
       id: 'review_flashcards',
-      name: '150 Flashcards + Practice Questions',
+      title: '150 Flashcards + Practice Questions',
       description: 'Review at least 150 flashcards and practice questions',
       icon: <FaBrain className="text-blue-500" />,
-      xp: 60
+      xp: 60,
+      type: 'weekly'
     },
     {
       id: 'complete_assignments',
-      name: '3 Assignments',
+      title: '3 Assignments',
       description: 'Complete three assignments this week',
       icon: <FaPencilAlt className="text-green-500" />,
-      xp: 90
+      xp: 90,
+      type: 'weekly'
     }
   ];
 
@@ -76,7 +79,7 @@ const WeeklyTasks = () => {
       // First fetch user profile data
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('weekly_claimed_tasks, flashcard_usage')
+        .select('weekly_claimed_tasks, flashcard_usage, daily_activity')
         .eq('id', user.id)
         .single();
       
@@ -127,10 +130,22 @@ const WeeklyTasks = () => {
       }
       
       // Check flashcard usage this week
-      // Assuming there's a record of daily flashcard usage in the profile
-      const flashcardUsage = profile?.flashcard_usage || 0;
-      if (flashcardUsage >= 150) {
-        taskCompletionStatus.review_flashcards = true;
+      // Calculate weekly flashcard usage from daily_activity
+      let weeklyFlashcardCount = 0;
+      
+      if (profile?.daily_activity) {
+        // Sum up flashcard usage for each day of the current week
+        for (let d = new Date(weekStart); d <= new Date(weekEnd); d.setDate(d.getDate() + 1)) {
+          const dateStr = d.toISOString().split('T')[0];
+          weeklyFlashcardCount += (profile.daily_activity[dateStr]?.flashcard_usage || 0);
+        }
+        
+        console.log(`User has reviewed ${weeklyFlashcardCount} flashcards this week`);
+        
+        // Mark as completed if they've done 150+ flashcards
+        if (weeklyFlashcardCount >= 150) {
+          taskCompletionStatus.review_flashcards = true;
+        }
       }
       
       // Check assignments completed this week
@@ -243,6 +258,11 @@ const WeeklyTasks = () => {
 
       // Refresh tasks
       fetchWeeklyTasks();
+      
+      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
+      if (typeof onTaskUpdate === 'function') {
+        onTaskUpdate('weekly');
+      }
     } catch (error) {
       console.error('Error claiming XP:', error);
     }
@@ -310,7 +330,7 @@ const WeeklyTasks = () => {
               <div className="flex-1">
                 <div className="flex justify-between">
                   <h3 className="font-semibold text-gray-800 flex items-center">
-                    {task.name}
+                    {task.title}
                     {task.completed && (
                       <span className="ml-2 text-green-500">
                         <FiCheck />
