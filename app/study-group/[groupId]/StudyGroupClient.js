@@ -14,6 +14,7 @@ import ConfirmModal from "../../components/Modals/ConfirmModal";
 import { v4 as uuidv4 } from 'uuid';
 import { GrUserAdmin } from "react-icons/gr";
 import UserProfileModal from "../../components/Modals/UserProfileModal";
+import { RiUserAddLine, RiUserReceivedLine, RiUserSharedLine, RiUserStarLine } from "react-icons/ri";
 
 
 export default function StudyGroupClient({ 
@@ -701,6 +702,9 @@ export default function StudyGroupClient({
   // Add state for member selection menu
   const [showMemberSelect, setShowMemberSelect] = useState(false);
 
+  // Add state for tracking friend relationships
+  const [friendStatus, setFriendStatus] = useState({});
+
   useEffect(() => {
     const folderNames = Object.keys(groupedChannels);
     const newFolders = folderNames.filter(name => !orderedFolders.includes(name));
@@ -730,6 +734,304 @@ export default function StudyGroupClient({
     const currentMember = members.find(m => m.uid === currentUser?.id);
     setIsCurrentUserAdmin(currentMember?.is_admin || false);
   }, [members, currentUser]);
+
+  useEffect(() => {
+    if (currentUser?.id && members.length > 0) {
+      loadFriendStatus();
+    }
+  }, [currentUser?.id, members]);
+
+  // Function to load friend status for all members
+  const loadFriendStatus = async () => {
+    if (!currentUser?.id) return;
+
+    try {
+      // Get current user's data
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('friends, friend_requests')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (error) throw error;
+
+      // Check user's friend list
+      const friendsList = data.friends?.list || [];
+      
+      // Check for incoming/outgoing requests in the friend_requests field
+      const friendRequests = data.friend_requests || { incoming: [], outgoing: [] };
+      const incomingRequests = friendRequests.incoming || [];
+      const outgoingRequests = friendRequests.outgoing || [];
+
+      // Create a map of member IDs to their friend status
+      const statusMap = {};
+      members.forEach(member => {
+        if (member.uid === currentUser.id) {
+          statusMap[member.uid] = 'self';
+        } else if (friendsList.includes(member.uid)) {
+          statusMap[member.uid] = 'friend';
+        } else if (incomingRequests.includes(member.uid)) {
+          statusMap[member.uid] = 'pending';
+        } else if (outgoingRequests.includes(member.uid)) {
+          statusMap[member.uid] = 'sent';
+        } else {
+          statusMap[member.uid] = 'none';
+        }
+      });
+
+      setFriendStatus(statusMap);
+    } catch (error) {
+      console.error('Error loading friend status:', error);
+      showAlert('Failed to load friend status', 'error');
+    }
+  };
+
+  // Function to send friend request
+  const sendFriendRequest = async (userId) => {
+    if (!currentUser?.id) return;
+    
+    try {
+      // Get current user's data
+      const { data: userData, error: userError } = await supabase
+        .from('profiles')
+        .select('friend_requests')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userError) throw userError;
+
+      // Initialize friend_requests if it doesn't exist
+      const friendRequests = userData.friend_requests || {
+        incoming: [],
+        outgoing: []
+      };
+
+      // Add to outgoing requests
+      if (!friendRequests.outgoing) friendRequests.outgoing = [];
+      friendRequests.outgoing.push(userId);
+
+      // Update current user's profile
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ friend_requests: friendRequests })
+        .eq('id', currentUser.id);
+
+      if (updateError) throw updateError;
+
+      // Get target user's data
+      const { data: targetData, error: targetError } = await supabase
+        .from('profiles')
+        .select('friend_requests, display_name')
+        .eq('id', userId)
+        .single();
+
+      if (targetError) throw targetError;
+      
+      // Initialize target's friend_requests if it doesn't exist
+      const targetFriendRequests = targetData.friend_requests || {
+        incoming: [],
+        outgoing: []
+      };
+
+      // Add to target's incoming requests
+      if (!targetFriendRequests.incoming) targetFriendRequests.incoming = [];
+      targetFriendRequests.incoming.push(currentUser.id);
+
+      // Update target user's profile
+      const { error: targetUpdateError } = await supabase
+        .from('profiles')
+        .update({ friend_requests: targetFriendRequests })
+        .eq('id', userId);
+
+      if (targetUpdateError) throw targetUpdateError;
+
+      // Update local state
+      setFriendStatus(prev => ({
+        ...prev,
+        [userId]: 'sent'
+      }));
+      
+      const member = members.find(m => m.uid === userId);
+      showAlert(`Friend request sent to ${member?.display_name || 'user'}`, 'success');
+    } catch (error) {
+      console.error('Error sending friend request:', error);
+      showAlert('Failed to send friend request', 'error');
+    }
+  };
+
+  // Function to accept friend request
+  const acceptFriendRequest = async (userId) => {
+    if (!currentUser?.id) return;
+    
+    try {
+      console.log('Starting friend acceptance process:', { currentUserId: currentUser.id, targetUserId: userId });
+      
+      // Get both users' data in parallel for consistency
+      const [currentUserResponse, targetUserResponse] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friends, friend_requests')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friends, friend_requests, display_name')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      if (currentUserResponse.error) throw currentUserResponse.error;
+      if (targetUserResponse.error) throw targetUserResponse.error;
+
+      const userData = currentUserResponse.data;
+      const targetData = targetUserResponse.data;
+      
+      console.log('Current profile data:', { 
+        currentUser: userData, 
+        targetUser: targetData 
+      });
+
+      // Ensure friends structure is properly initialized with default empty array
+      // This is crucial for the update to work correctly
+      let friendsData = userData.friends || {};
+      if (!friendsData.list || !Array.isArray(friendsData.list)) {
+        friendsData.list = [];
+      }
+      
+      // Ensure friend_requests structure is properly initialized
+      let friendRequests = userData.friend_requests || {};
+      if (!friendRequests.incoming || !Array.isArray(friendRequests.incoming)) {
+        friendRequests.incoming = [];
+      }
+      if (!friendRequests.outgoing || !Array.isArray(friendRequests.outgoing)) {
+        friendRequests.outgoing = [];
+      }
+
+      // Ensure target's friends structure is properly initialized
+      let targetFriendsData = targetData.friends || {};
+      if (!targetFriendsData.list || !Array.isArray(targetFriendsData.list)) {
+        targetFriendsData.list = [];
+      }
+      
+      // Ensure target's friend_requests structure is properly initialized
+      let targetFriendRequests = targetData.friend_requests || {};
+      if (!targetFriendRequests.incoming || !Array.isArray(targetFriendRequests.incoming)) {
+        targetFriendRequests.incoming = [];
+      }
+      if (!targetFriendRequests.outgoing || !Array.isArray(targetFriendRequests.outgoing)) {
+        targetFriendRequests.outgoing = [];
+      }
+
+      // Check if not already friends and add to friends list
+      if (!friendsData.list.includes(userId)) {
+        friendsData.list.push(userId);
+      }
+      
+      // Remove from incoming requests
+      friendRequests.incoming = friendRequests.incoming.filter(id => id !== userId);
+      
+      // Add current user to target's friends list if not already there
+      if (!targetFriendsData.list.includes(currentUser.id)) {
+        targetFriendsData.list.push(currentUser.id);
+      }
+      
+      // Remove from target's outgoing requests
+      targetFriendRequests.outgoing = targetFriendRequests.outgoing.filter(id => id !== currentUser.id);
+
+      console.log('Updated data to save:', {
+        currentUserFriends: friendsData,
+        currentUserRequests: friendRequests,
+        targetUserFriends: targetFriendsData,
+        targetUserRequests: targetFriendRequests
+      });
+
+      // Update both user profiles individually to better handle errors
+      const currentUserUpdate = await supabase
+        .from('profiles')
+        .update({ 
+          friends: friendsData,
+          friend_requests: friendRequests
+        })
+        .eq('id', currentUser.id);
+
+      if (currentUserUpdate.error) {
+        console.error('Error updating current user:', currentUserUpdate.error);
+        throw currentUserUpdate.error;
+      }
+
+      const targetUserUpdate = await supabase
+        .from('profiles')
+        .update({ 
+          friends: targetFriendsData,
+          friend_requests: targetFriendRequests
+        })
+        .eq('id', userId);
+
+      if (targetUserUpdate.error) {
+        console.error('Error updating target user:', targetUserUpdate.error);
+        throw targetUserUpdate.error;
+      }
+
+      // Verify the changes were applied correctly
+      const [verifyCurrentUser, verifyTargetUser] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friends')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friends')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      console.log('Verification results:', {
+        currentUserFriends: verifyCurrentUser.data?.friends,
+        targetUserFriends: verifyTargetUser.data?.friends
+      });
+
+      // If verification fails, try one more direct update with explicit structure
+      if (!verifyCurrentUser.data?.friends?.list?.includes(userId)) {
+        console.warn('Current user update verification failed, trying direct update');
+        await supabase
+          .from('profiles')
+          .update({ 
+            friends: { 
+              list: [...(verifyCurrentUser.data?.friends?.list || []), userId] 
+            }
+          })
+          .eq('id', currentUser.id);
+      }
+
+      if (!verifyTargetUser.data?.friends?.list?.includes(currentUser.id)) {
+        console.warn('Target user update verification failed, trying direct update');
+        await supabase
+          .from('profiles')
+          .update({ 
+            friends: { 
+              list: [...(verifyTargetUser.data?.friends?.list || []), currentUser.id] 
+            }
+          })
+          .eq('id', userId);
+      }
+
+      // Update local state
+      setFriendStatus(prev => ({
+        ...prev,
+        [userId]: 'friend'
+      }));
+      
+      const member = members.find(m => m.uid === userId);
+      showAlert(`You are now friends with ${member?.display_name || targetData.display_name || 'user'}`, 'success');
+      
+      // Force reload friend status for all members
+      loadFriendStatus();
+    } catch (error) {
+      console.error('Error accepting friend request:', error);
+      showAlert('Failed to accept friend request. Please try again.', 'error');
+    }
+  };
 
   const handleFolderDragStart = (e, folderName, index) => {
     setDraggedItem({ type: 'folder', name: folderName, index });
@@ -1616,6 +1918,14 @@ export default function StudyGroupClient({
     setSelectedUserId(null);
   };
 
+  // Add onFriendStatusChange handler to update friend status when changed in the modal
+  const handleFriendStatusChange = (userId, newStatus) => {
+    setFriendStatus(prev => ({
+      ...prev,
+      [userId]: newStatus
+    }));
+  };
+
   if (!group) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -1853,7 +2163,6 @@ export default function StudyGroupClient({
               )}
               {ungroupedChannels.length > 0 && (
                 <>
-                  <h3 className="mt-4 text-lg font-bold">Ungrouped Channels</h3>
                   <ul className="ml-4 mt-1">
                     {ungroupedChannelsOrder.map((channelId, index) => {
                       const channel = ungroupedChannels.find(ch => ch.id === channelId);
@@ -1913,7 +2222,7 @@ export default function StudyGroupClient({
                     )}
                   </ul>
                 </>
-              )}
+              )}  
               <div className="mt-4 space-y-2">
                 <button 
                   onClick={() => setIsCreatingChannel(true)} 
@@ -2147,39 +2456,81 @@ export default function StudyGroupClient({
                     className={`flex items-center gap-3 p-2 border rounded transition-colors ${
                       member.uid === currentUser?.id ? 'bg-blue-50 hover:bg-blue-100' : 'hover:bg-gray-50'
                     }`}
-                    onClick={() => handleShowUserProfile(member.uid)}
                   >
-                    <div className="w-12 h-12 relative">
-                      <Image
-                        src={member.avatar || "/default-avatar.png"}
-                        alt="avatar"
-                        fill={true}
-                        className="rounded-full"
-                      />
-                      {/* Level indicator with styles based on level */}
-                      <div 
-                        className={`absolute backdrop-blur-2xl -bottom-1 -right-1 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-white shadow-md transition-all
-                          ${getLevelColor(calculateLevel(member.xp))}
-                        `}
-                        title={`Level ${calculateLevel(member.xp)}`}
-                      >
-                        {calculateLevel(member.xp)-1}
+                    <div 
+                      className="flex flex-1 items-center gap-3 cursor-pointer"
+                      onClick={() => handleShowUserProfile(member.uid)}
+                    >
+                      <div className="w-12 h-12 relative">
+                        <Image
+                          src={member.avatar || "/default-avatar.png"}
+                          alt="avatar"
+                          fill={true}
+                          className="rounded-full"
+                        />
+                        {/* Level indicator with styles based on level */}
+                        <div 
+                          className={`absolute backdrop-blur-2xl -bottom-1 -right-1 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-white shadow-md transition-all
+                            ${getLevelColor(calculateLevel(member.xp))}
+                          `}
+                          title={`Level ${calculateLevel(member.xp)}`}
+                        >
+                          {calculateLevel(member.xp)-1}
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span>{member.display_name || member.display_name}</span>
+                          {member.uid === group.created_by && (
+                            <AiOutlineCrown className="text-yellow-500" title="Owner" />
+                          )}
+                          {member.is_admin && member.uid !== group.created_by && (
+                            <AiOutlineSetting className="text-blue-500" title="Admin" />
+                          )}
+                        </div>
+                        {member.uid === currentUser?.id && (
+                          <span className="text-sm text-blue-600">You</span>
+                        )}
                       </div>
                     </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span>{member.display_name || member.display_name}</span>
-                        {member.uid === group.created_by && (
-                          <AiOutlineCrown className="text-yellow-500" title="Owner" />
+                    
+                    {/* Add Friend button - only show if not self and not already friends */}
+                    {member.uid !== currentUser?.id && (
+                      <div>
+                        {friendStatus[member.uid] === 'none' && (
+                          <button 
+                            className="p-2 text-blue-600 hover:bg-blue-100 rounded-full" 
+                            title="Add friend"
+                            onClick={(e) => {
+                              sendFriendRequest(member.uid);
+                            }}
+                          >
+                            <RiUserAddLine size={18} />
+                          </button>
                         )}
-                        {member.is_admin && member.uid !== group.created_by && (
-                          <AiOutlineSetting className="text-blue-500" title="Admin" />
+                        {friendStatus[member.uid] === 'pending' && (
+                          <button 
+                            className="p-2 text-green-600 hover:bg-green-100 rounded-full" 
+                            title="Accept friend request"
+                            onClick={(e) => {
+                              acceptFriendRequest(member.uid);
+                            }}
+                          >
+                            <RiUserReceivedLine size={18} />
+                          </button>
+                        )}
+                        {friendStatus[member.uid] === 'sent' && (
+                          <div className="p-2 text-gray-500" title="Friend request sent">
+                            <RiUserSharedLine size={18} />
+                          </div>
+                        )}
+                        {friendStatus[member.uid] === 'friend' && (
+                          <div className="p-2 text-green-600" title="Friends">
+                            <RiUserStarLine size={18} />
+                          </div>
                         )}
                       </div>
-                      {member.uid === currentUser?.id && (
-                        <span className="text-sm text-blue-600">You</span>
-                      )}
-                    </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -2305,7 +2656,169 @@ export default function StudyGroupClient({
         <UserProfileModal
           userId={selectedUserId}
           onClose={handleCloseUserProfile}
+          onFriendStatusChange={handleFriendStatusChange}
         />
+      )}
+
+      {/* Channel Creation Modal */}
+      {isCreatingChannel && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Create New Channel</h3>
+              <button
+                onClick={() => setIsCreatingChannel(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitChannel} className="space-y-4">
+              <div>
+                <label className="block text-gray-700 mb-1">Channel Name</label>
+                <input
+                  type="text"
+                  value={newChannel.title}
+                  onChange={(e) => setNewChannel({...newChannel, title: e.target.value})}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. general, homework-help"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-gray-700 mb-1">Description (optional)</label>
+                <textarea
+                  value={newChannel.description}
+                  onChange={(e) => setNewChannel({...newChannel, description: e.target.value})}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Describe the purpose of this channel"
+                  rows="3"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-700 mb-1">Folder (optional)</label>
+                <select
+                  value={newChannel.folder}
+                  onChange={(e) => setNewChannel({...newChannel, folder: e.target.value})}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">No folder</option>
+                  {folders.map(folder => (
+                    <option key={folder.id} value={folder.id}>{folder.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingChannel(false)}
+                  className="px-4 py-2 border rounded hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Create Channel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Invite Users Modal */}
+      {isInviteOpen && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Invite Users</h3>
+              <button
+                onClick={() => setIsInviteOpen(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleInviteUser} className="space-y-4">
+              <div>
+                <label className="block text-gray-700 mb-1">Email Address</label>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Enter email to invite"
+                  required
+                />
+              </div>
+              <p className="text-sm text-gray-600">
+                An invitation email will be sent to this address
+              </p>
+              <div className="flex justify-end gap-2 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setIsInviteOpen(false)}
+                  className="px-4 py-2 border rounded hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Send Invitation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create Folder Modal */}
+      {isCreatingFolder && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Create New Folder</h3>
+              <button
+                onClick={() => setIsCreatingFolder(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateFolder} className="space-y-4">
+              <div>
+                <label className="block text-gray-700 mb-1">Folder Name</label>
+                <input
+                  type="text"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. General, Courses, Projects"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingFolder(false)}
+                  className="px-4 py-2 border rounded hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Create Folder
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </>
   );

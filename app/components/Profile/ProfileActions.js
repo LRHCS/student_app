@@ -24,7 +24,12 @@ export default function ProfileActions({ userId, currentAvatar }) {
     
     async function signOut() {
         await supabase.auth.signOut();
+        // First try to push to the root path
         router.push('/');
+        // Then force a complete page reload to ensure all state is reset
+        setTimeout(() => {
+            window.location.href = '/';
+        }, 100);
     }
     
     async function updateDisplayName(e) {

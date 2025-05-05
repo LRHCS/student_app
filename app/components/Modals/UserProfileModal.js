@@ -7,6 +7,10 @@ import { supabase } from "../../utils/supabase/client";
 import { calculateLevel, getLevelProgress} from '../../utils/xpTracker';
 import { useAchievement } from '../AchievementService';
 import { format } from 'date-fns';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { RiUserAddLine, RiUserReceivedLine, RiUserSharedLine, RiUserStarLine, RiCloseLine } from 'react-icons/ri';
+import toast from 'react-hot-toast';
+import { useUser } from '../../contexts/UserContext';
 
 // Get color for level indicator based on level
 const getLevelColor = (level) => {
@@ -47,13 +51,16 @@ const getAchievementIcon = (category) => {
   }
 };
 
-export default function UserProfileModal({ userId, onClose }) {
+export default function UserProfileModal({ userId, onClose, onFriendStatusChange }) {
+  const { user: currentUser } = useUser();
+  const supabase = createClientComponentClient();
   const [loading, setLoading] = useState(true);
   const [profileData, setProfileData] = useState(null);
   const [userAchievements, setUserAchievements] = useState([]);
   const [achievementsList, setAchievementsList] = useState([]);
   const [error, setError] = useState(null);
   const { getAchievementProgress } = useAchievement();
+  const [friendStatus, setFriendStatus] = useState('none'); // 'none', 'friend', 'pending', 'sent', 'self'
 
   useEffect(() => {
     async function fetchUserProfile() {
@@ -107,6 +114,7 @@ export default function UserProfileModal({ userId, onClose }) {
           setUserAchievements(sortedAchievements);
         }
         
+        loadFriendStatus();
       } catch (err) {
         console.error("Error fetching user profile", err);
         setError("Failed to load user profile");
@@ -124,6 +132,419 @@ export default function UserProfileModal({ userId, onClose }) {
     return userAchievements.length;
   };
   
+  const loadFriendStatus = async () => {
+    if (!currentUser?.id || userId === currentUser.id) {
+      setFriendStatus(userId === currentUser?.id ? 'self' : 'none');
+      return;
+    }
+
+    try {
+      // Get current user's friends data and target user's data in parallel
+      const [currentUserResponse, targetUserResponse] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friends, friend_requests')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friends, friend_requests')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      if (currentUserResponse.error) throw currentUserResponse.error;
+      if (targetUserResponse.error) throw targetUserResponse.error;
+
+      const userData = currentUserResponse.data;
+      const targetData = targetUserResponse.data;
+
+      // Check user's friend list
+      const currentUserFriendsList = userData.friends?.list || [];
+      const targetUserFriendsList = targetData.friends?.list || [];
+      
+      // Get friend request data
+      const currentUserRequests = userData.friend_requests || { incoming: [], outgoing: [] };
+      const targetUserRequests = targetData.friend_requests || { incoming: [], outgoing: [] };
+
+      // Check if they are friends (should be in both friend lists)
+      if (currentUserFriendsList.includes(userId) || targetUserFriendsList.includes(currentUser.id)) {
+        setFriendStatus('friend');
+        return;
+      }
+
+      // Check if there's an incoming request from the target user
+      if (currentUserRequests.incoming?.includes(userId) || targetUserRequests.outgoing?.includes(currentUser.id)) {
+        setFriendStatus('pending');
+        return;
+      }
+
+      // Check if there's an outgoing request to the target user
+      if (currentUserRequests.outgoing?.includes(userId) || targetUserRequests.incoming?.includes(currentUser.id)) {
+        setFriendStatus('sent');
+        return;
+      }
+
+      // If none of the above conditions are met, they are not friends
+      setFriendStatus('none');
+    } catch (error) {
+      console.error('Error loading friend status:', error);
+      toast.error('Failed to load friend status');
+    }
+  };
+
+  // Send friend request
+  const sendFriendRequest = async () => {
+    if (!currentUser?.id) return;
+    
+    try {
+      // Get current user's data and target user's data in parallel
+      const [currentUserResponse, targetUserResponse] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friend_requests')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friend_requests, display_name')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      if (currentUserResponse.error) throw currentUserResponse.error;
+      if (targetUserResponse.error) throw targetUserResponse.error;
+
+      const userData = currentUserResponse.data;
+      const targetData = targetUserResponse.data;
+
+      // Initialize friend_requests if it doesn't exist
+      const friendRequests = userData.friend_requests || { incoming: [], outgoing: [] };
+      if (!friendRequests.incoming) friendRequests.incoming = [];
+      if (!friendRequests.outgoing) friendRequests.outgoing = [];
+
+      // Initialize target's friend_requests if it doesn't exist
+      const targetFriendRequests = targetData.friend_requests || { incoming: [], outgoing: [] };
+      if (!targetFriendRequests.incoming) targetFriendRequests.incoming = [];
+      if (!targetFriendRequests.outgoing) targetFriendRequests.outgoing = [];
+
+      // Check if request is already sent
+      if (!friendRequests.outgoing.includes(userId)) {
+        // Add to outgoing requests
+        friendRequests.outgoing.push(userId);
+      }
+
+      // Check if request is already received
+      if (!targetFriendRequests.incoming.includes(currentUser.id)) {
+        // Add to target's incoming requests
+        targetFriendRequests.incoming.push(currentUser.id);
+      }
+
+      // Update both profiles in parallel
+      const [currentUserUpdate, targetUserUpdate] = await Promise.all([
+        supabase
+          .from('profiles')
+          .update({ friend_requests: friendRequests })
+          .eq('id', currentUser.id),
+        supabase
+          .from('profiles')
+          .update({ friend_requests: targetFriendRequests })
+          .eq('id', userId)
+      ]);
+
+      if (currentUserUpdate.error) throw currentUserUpdate.error;
+      if (targetUserUpdate.error) throw targetUserUpdate.error;
+      
+      // Update local state
+      setFriendStatus('sent');
+      if (onFriendStatusChange) {
+        onFriendStatusChange(userId, 'sent');
+      }
+      
+      toast.success(`Friend request sent to ${targetData.display_name}`);
+    } catch (error) {
+      console.error('Error sending friend request:', error);
+      toast.error('Failed to send friend request');
+    }
+  };
+
+  // Accept friend request
+  const acceptFriendRequest = async () => {
+    if (!currentUser?.id) return;
+    
+    try {
+      // Get current user's data
+      const { data: userData, error: userError } = await supabase
+        .from('profiles')
+        .select('friends, friend_requests')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userError) throw userError;
+
+      // Get target user's data
+      const { data: targetData, error: targetError } = await supabase
+        .from('profiles')
+        .select('friends, friend_requests, display_name')
+        .eq('id', userId)
+        .single();
+
+      if (targetError) throw targetError;
+
+      // Initialize friends data if it doesn't exist
+      const friendsData = userData.friends || { list: [] };
+      if (!friendsData.list) friendsData.list = [];
+      
+      // Initialize friend_requests if it doesn't exist
+      const friendRequests = userData.friend_requests || { incoming: [], outgoing: [] };
+      if (!friendRequests.incoming) friendRequests.incoming = [];
+      if (!friendRequests.outgoing) friendRequests.outgoing = [];
+
+      // Initialize target's friends data
+      const targetFriendsData = targetData.friends || { list: [] };
+      if (!targetFriendsData.list) targetFriendsData.list = [];
+      
+      // Initialize target's friend_requests data
+      const targetFriendRequests = targetData.friend_requests || { incoming: [], outgoing: [] };
+      if (!targetFriendRequests.incoming) targetFriendRequests.incoming = [];
+      if (!targetFriendRequests.outgoing) targetFriendRequests.outgoing = [];
+
+      // Check if not already friends
+      if (!friendsData.list.includes(userId)) {
+        // Add to current user's friends list
+        friendsData.list.push(userId);
+      }
+      
+      // Remove from current user's incoming requests
+      friendRequests.incoming = friendRequests.incoming.filter(id => id !== userId);
+      
+      // Check if target user doesn't already have current user as friend
+      if (!targetFriendsData.list.includes(currentUser.id)) {
+        // Add to target user's friends list
+        targetFriendsData.list.push(currentUser.id);
+      }
+      
+      // Remove from target user's outgoing requests
+      targetFriendRequests.outgoing = targetFriendRequests.outgoing.filter(id => id !== currentUser.id);
+
+      // Update both user profiles in parallel
+      const [currentUserUpdate, targetUserUpdate] = await Promise.all([
+        supabase
+          .from('profiles')
+          .update({ 
+            friends: friendsData,
+            friend_requests: friendRequests
+          })
+          .eq('id', currentUser.id),
+        supabase
+          .from('profiles')
+          .update({ 
+            friends: targetFriendsData,
+            friend_requests: targetFriendRequests
+          })
+          .eq('id', userId)
+      ]);
+
+      if (currentUserUpdate.error) throw currentUserUpdate.error;
+      if (targetUserUpdate.error) throw targetUserUpdate.error;
+
+      // Update local state
+      setFriendStatus('friend');
+      if (onFriendStatusChange) {
+        onFriendStatusChange(userId, 'friend');
+      }
+      
+      toast.success(`You are now friends with ${targetData.display_name}`);
+    } catch (error) {
+      console.error('Error accepting friend request:', error);
+      toast.error('Failed to accept friend request');
+    }
+  };
+
+  // Remove friend
+  const removeFriend = async () => {
+    if (!currentUser?.id) return;
+    
+    try {
+      // Get current user's and target user's data in parallel
+      const [currentUserResponse, targetUserResponse] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friends')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friends, display_name')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      if (currentUserResponse.error) throw currentUserResponse.error;
+      if (targetUserResponse.error) throw targetUserResponse.error;
+
+      const userData = currentUserResponse.data;
+      const targetData = targetUserResponse.data;
+
+      // Initialize friends data if it doesn't exist
+      const friendsData = userData.friends || { list: [] };
+      if (!friendsData.list) friendsData.list = [];
+
+      // Initialize target's friends data if it doesn't exist
+      const targetFriendsData = targetData.friends || { list: [] };
+      if (!targetFriendsData.list) targetFriendsData.list = [];
+
+      // Remove from friends lists
+      friendsData.list = friendsData.list.filter(id => id !== userId);
+      targetFriendsData.list = targetFriendsData.list.filter(id => id !== currentUser.id);
+
+      // Update both profiles in parallel
+      const [currentUserUpdate, targetUserUpdate] = await Promise.all([
+        supabase
+          .from('profiles')
+          .update({ friends: friendsData })
+          .eq('id', currentUser.id),
+        supabase
+          .from('profiles')
+          .update({ friends: targetFriendsData })
+          .eq('id', userId)
+      ]);
+
+      if (currentUserUpdate.error) throw currentUserUpdate.error;
+      if (targetUserUpdate.error) throw targetUserUpdate.error;
+
+      // Update local state
+      setFriendStatus('none');
+      if (onFriendStatusChange) {
+        onFriendStatusChange(userId, 'none');
+      }
+      
+      toast.success(`Removed ${targetData.display_name} from friends`);
+    } catch (error) {
+      console.error('Error removing friend:', error);
+      toast.error('Failed to remove friend');
+    }
+  };
+
+  // Cancel friend request
+  const cancelFriendRequest = async () => {
+    if (!currentUser?.id) return;
+    
+    try {
+      // Get current user's and target user's data in parallel
+      const [currentUserResponse, targetUserResponse] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('friend_requests')
+          .eq('id', currentUser.id)
+          .single(),
+        supabase
+          .from('profiles')
+          .select('friend_requests')
+          .eq('id', userId)
+          .single()
+      ]);
+
+      if (currentUserResponse.error) throw currentUserResponse.error;
+      if (targetUserResponse.error) throw targetUserResponse.error;
+
+      const userData = currentUserResponse.data;
+      const targetData = targetUserResponse.data;
+
+      // Initialize friend_requests if it doesn't exist
+      const friendRequests = userData.friend_requests || { incoming: [], outgoing: [] };
+      if (!friendRequests.incoming) friendRequests.incoming = [];
+      if (!friendRequests.outgoing) friendRequests.outgoing = [];
+
+      // Initialize target's friend_requests if it doesn't exist
+      const targetFriendRequests = targetData.friend_requests || { incoming: [], outgoing: [] };
+      if (!targetFriendRequests.incoming) targetFriendRequests.incoming = [];
+      if (!targetFriendRequests.outgoing) targetFriendRequests.outgoing = [];
+
+      // Remove from outgoing requests
+      friendRequests.outgoing = friendRequests.outgoing.filter(id => id !== userId);
+
+      // Remove from incoming requests for target user
+      targetFriendRequests.incoming = targetFriendRequests.incoming.filter(id => id !== currentUser.id);
+
+      // Update both profiles in parallel
+      const [currentUserUpdate, targetUserUpdate] = await Promise.all([
+        supabase
+          .from('profiles')
+          .update({ friend_requests: friendRequests })
+          .eq('id', currentUser.id),
+        supabase
+          .from('profiles')
+          .update({ friend_requests: targetFriendRequests })
+          .eq('id', userId)
+      ]);
+
+      if (currentUserUpdate.error) throw currentUserUpdate.error;
+      if (targetUserUpdate.error) throw targetUserUpdate.error;
+
+      // Update local state
+      setFriendStatus('none');
+      if (onFriendStatusChange) {
+        onFriendStatusChange(userId, 'none');
+      }
+      
+      toast.success('Friend request canceled');
+    } catch (error) {
+      console.error('Error canceling friend request:', error);
+      toast.error('Failed to cancel friend request');
+    }
+  };
+
+  // Render friend action button based on status
+  const renderFriendButton = () => {
+    if (friendStatus === 'self') return null;
+    
+    switch (friendStatus) {
+      case 'none':
+        return (
+          <button
+            onClick={sendFriendRequest}
+            className="flex items-center gap-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+          >
+            <RiUserAddLine size={18} />
+            <span>Add Friend</span>
+          </button>
+        );
+      case 'pending':
+        return (
+          <button
+            onClick={acceptFriendRequest}
+            className="flex items-center gap-1 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
+          >
+            <RiUserReceivedLine size={18} />
+            <span>Accept Request</span>
+          </button>
+        );
+      case 'sent':
+        return (
+          <button
+            onClick={cancelFriendRequest}
+            className="flex items-center gap-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+          >
+            <RiUserSharedLine size={18} />
+            <span>Cancel Request</span>
+          </button>
+        );
+      case 'friend':
+        return (
+          <button
+            onClick={removeFriend}
+            className="flex items-center gap-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+          >
+            <RiUserStarLine size={18} />
+            <span>Remove Friend</span>
+          </button>
+        );
+      default:
+        return null;
+    }
+  };
+
   if (loading) {
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -308,6 +729,11 @@ export default function UserProfileModal({ userId, onClose }) {
               <p className="text-sm text-gray-400 mt-1">Complete tasks to earn achievements</p>
             </div>
           )}
+        </div>
+        
+        {/* Friend Button */}
+        <div className="mt-6 text-center">
+          {renderFriendButton()}
         </div>
       </div>
     </div>

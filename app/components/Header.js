@@ -15,6 +15,7 @@ import { FiUsers, FiShare2 } from "react-icons/fi";
 import { calculateLevel, getLevelProgress} from '../utils/xpTracker';
 import toast from 'react-hot-toast';
 import { RiAwardLine, RiTaskLine, RiUserLine } from "react-icons/ri";
+import FriendsModal from './FriendsModal';
 
 // Task XP values map for all task types
 const TASK_XP_VALUES = {
@@ -144,6 +145,9 @@ const Header = () => {
 
   // Add state for shared items modal
   const [showSharedItemsModal, setShowSharedItemsModal] = useState(false);
+  
+  // Add state for friends modal
+  const [showFriendsModal, setShowFriendsModal] = useState(false);
 
   const SunIcon = () => (
     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
@@ -1262,6 +1266,12 @@ const Header = () => {
     setShowSharedItemsModal(false);
   };
 
+  // Add function to toggle friends modal
+  const toggleFriendsModal = () => {
+    setShowFriendsModal(!showFriendsModal);
+    if (showDropdown) setShowDropdown(false);
+  };
+
   return (
     <>
       <header className="absolute right-4 top-0 z-50 p-2 bg-transparent">
@@ -1282,6 +1292,15 @@ const Header = () => {
           >
             <RiFocus2Line className="w-5 h-5" />
           </Link>
+          
+          {/* Add Friends button */}
+          <button
+            onClick={toggleFriendsModal}
+            className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition-colors duration-200"
+            aria-label="Friends"
+          >
+            <FiUsers className="w-5 h-5" />
+          </button>
 
           <Link 
             href="/tasks" 
@@ -1301,8 +1320,6 @@ const Header = () => {
             )}
           </Link>
           
-         
-          
           {/* Search Button - Desktop only */}
           <button
             onClick={toggleSearch}
@@ -1315,7 +1332,7 @@ const Header = () => {
           {user && (
             <div className="flex items-center space-x-4">
               {/* Combined Stats Display - Desktop only */}
-              <div className="hidden md:flex flex-col gap-1 ">
+              <div className="hidden md:flex flex-col gap-1">
                 {/* Top Row - Tasks Progress and Task Streak */}
                 <div className="flex items-center gap-2">
                   {/* Daily Tasks Progress */}
@@ -1523,6 +1540,17 @@ const Header = () => {
                             </span>
                           )}
                         </Link>
+
+                        <button 
+                          onClick={() => {
+                            toggleFriendsModal();
+                            setShowMobileMenu(false);
+                          }}
+                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
+                        >
+                          <FiUsers className="w-5 h-5 mr-3" />
+                          <span>Friends</span>
+                        </button>
 
                         <Link 
                           href="/friends" 
@@ -1984,6 +2012,14 @@ const Header = () => {
           users={sharingUsers}
           currentUserId={user.id}
           onClose={closeSharedItemsModal}
+        />
+      )}
+      
+      {/* FriendsModal */}
+      {showFriendsModal && user && (
+        <FriendsModal
+          currentUser={user}
+          onClose={() => setShowFriendsModal(false)}
         />
       )}
     </>

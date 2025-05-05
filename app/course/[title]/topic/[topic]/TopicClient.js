@@ -46,213 +46,11 @@ export default function TopicClient({ initialData }) {
     const [creatingLessons, setCreatingLessons] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
 
-    // Effect to find the first exam ID for the flashcards
-    const fetchRelatedExamIds = async () => {
-        try {
-            // Get exams from topic_exams junction table with fresh exam data
-            const { data: topicExams, error: topicExamsError } = await supabase
-                .from('topic_exams')
-                .select(`
-                    exam:exam_id (
-                        id,
-                        title,
-                        flashcards,
-                        status,
-                        date
-                    )
-                `)
-                .eq('topic_id', initialData.topic.id);
+    // New state variables for adding exam
+    const [newExamTitle, setNewExamTitle] = useState("");
+    const [newExamDate, setNewExamDate] = useState("");
 
-            if (topicExamsError) throw topicExamsError;
-            
-            if (topicExams.length > 0) {
-                // Set the first exam ID for the flashcard component
-                setFirstExamId(topicExams[0].exam.id);
-                
-                // Get current date at midnight for comparison
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
-                
-                // Format and filter the exams data
-                const formattedExams = topicExams
-                    .map(te => ({
-                        ...te.exam,
-                        formattedDate: te.exam.date ? new Date(te.exam.date).toLocaleDateString() : null
-                    }))
-                    .filter(exam => {
-                        // Include exam if it has no date or if the date is in the future/today
-                        if (!exam.date) return true;
-                        const examDate = new Date(exam.date);
-                        examDate.setHours(0, 0, 0, 0);
-                        return examDate >= today;
-                    })
-                    .sort((a, b) => {
-                        // Sort by date, putting undated exams at the end
-                        if (!a.date && !b.date) return 0;
-                        if (!a.date) return 1;
-                        if (!b.date) return -1;
-                        return new Date(a.date) - new Date(b.date);
-                    });
-                
-                setRelatedExams(formattedExams);
-                
-                // Count flashcards across all related exams
-                let count = 0;
-                topicExams.forEach(te => {
-                    count += te.exam.flashcards?.questions?.length || 0;
-                });
-                
-                setFlashcardCount(count);
-            }
-        } catch (err) {
-            console.error("Error in fetchRelatedExamIds:", err);
-            toast.error("Failed to fetch exam data");
-        }
-    };
-
-    // Call fetchRelatedExamIds on mount and whenever the topic ID changes
-    useEffect(() => {
-        fetchRelatedExamIds();
-    }, [initialData.topic.id]);
-
-    // Setup realtime subscriptions
-    useEffect(() => {
-        // Only set up realtime subscriptions if topic ID is available
-        if (!initialData?.topic?.id) return;
-        
-        const topicId = initialData.topic.id;
-        
-        // Create subscription for lessons
-        const lessonsSubscription = supabase
-            .channel('lessons-changes')
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'public',
-                table: 'lessons',
-                filter: `topic_id=eq.${topicId}`
-            }, (payload) => {
-                const { eventType, new: newRecord, old: oldRecord } = payload;
-                
-                if (eventType === 'INSERT') {
-                    // Check if the lesson already exists to prevent duplication
-                    setLessons(prev => {
-                        const exists = prev.some(lesson => lesson.id === newRecord.id);
-                        if (exists) return prev;
-                        return [...prev, newRecord];
-                    });
-                } else if (eventType === 'UPDATE') {
-                    setLessons(prev => prev.map(lesson => 
-                        lesson.id === newRecord.id ? newRecord : lesson
-                    ));
-                } else if (eventType === 'DELETE') {
-                    setLessons(prev => prev.filter(lesson => lesson.id !== oldRecord.id));
-                }
-            })
-            .subscribe();
-
-        // Create subscription for exams status changes
-        const examsSubscription = supabase
-            .channel('exams-changes')
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'public',
-                table: 'exams',
-                filter: `id=in.(${relatedExams.map(exam => exam.id).join(',')})`
-            }, () => {
-                // Refetch exam data when any changes occur
-                fetchRelatedExamIds();
-            })
-            .subscribe();
-        
-        // Create subscription for assignments
-        const assignmentsSubscription = supabase
-            .channel('assignments-changes')
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'public',
-                table: 'assignments',
-                filter: `topic_id=eq.${topicId}`
-            }, (payload) => {
-                const { eventType, new: newRecord, old: oldRecord } = payload;
-                
-                if (eventType === 'INSERT') {
-                    const formattedAssignment = {
-                        ...newRecord,
-                        formattedDate: new Date(newRecord.date).toLocaleDateString(),
-                        dueDate: newRecord.date || null
-                    };
-                    setAssignments(prev => [...prev, formattedAssignment]);
-                    toast.success('New assignment added!');
-                } else if (eventType === 'UPDATE') {
-                    const formattedAssignment = {
-                        ...newRecord,
-                        formattedDate: new Date(newRecord.date).toLocaleDateString(),
-                        dueDate: newRecord.date || null
-                    };
-                    setAssignments(prev => prev.map(assignment => 
-                        assignment.id === newRecord.id ? formattedAssignment : assignment
-                    ));
-                } else if (eventType === 'DELETE') {
-                    setAssignments(prev => prev.filter(assignment => assignment.id !== oldRecord.id));
-                    toast.success('Assignment removed');
-                }
-            })
-            .subscribe();
-        
-        // Create subscription for topic_exams to watch exam relationship changes
-        const topicExamsSubscription = supabase
-            .channel('topic-exams-changes')
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'public',
-                table: 'topic_exams',
-                filter: `topic_id=eq.${topicId}`
-            }, async (payload) => {
-                try {
-                    // Fetch updated exam data
-                    const { data: topicExams, error: topicExamsError } = await supabase
-                        .from('topic_exams')
-                        .select(`
-                            exam:exam_id (
-                                id,
-                                title,
-                                date,
-                                created_at,
-                                status
-                            )
-                        `)
-                        .eq('topic_id', topicId);
-
-                    if (topicExamsError) throw topicExamsError;
-
-                    // Transform and update exams state
-                    const formattedExams = topicExams
-                        .map(te => ({
-                            id: te.exam.id,
-                            title: te.exam.title,
-                            date: te.exam.date,
-                            created_at: te.exam.created_at,
-                            formattedDate: te.exam.created_at ? new Date(te.exam.created_at).toLocaleDateString() : null,
-                            status: te.exam.status || 0
-                        }))
-                        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-                    setRelatedExams(formattedExams);
-                } catch (error) {
-                    console.error('Error updating exams:', error);
-                }
-            })
-            .subscribe();
-
-        return () => {
-            supabase.removeChannel(lessonsSubscription);
-            supabase.removeChannel(examsSubscription);
-            supabase.removeChannel(assignmentsSubscription);
-            supabase.removeChannel(topicExamsSubscription);
-        };
-    }, [initialData?.topic?.id, relatedExams]);
-    
-    // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam"
+    // Modal type can now be: "edit", "delete", "addLesson", "addAssignment", "editExam", "addExam"
     const [modalType, setModalType] = useState(null);
     const [selectedLesson, setSelectedLesson] = useState(null);
     const [editTitle, setEditTitle] = useState("");
@@ -719,7 +517,9 @@ export default function TopicClient({ initialData }) {
                     id: te.exam.id,
                     title: te.exam.title,
                     date: te.exam.date,
-                    created_at: te.exam.created_at
+                    created_at: te.exam.created_at,
+                    formattedDate: te.exam.date ? new Date(te.exam.date).toLocaleDateString() : 'No due date',
+                    status: te.exam.status || 0
                 }))
                 .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
@@ -731,20 +531,52 @@ export default function TopicClient({ initialData }) {
         }
     };
 
-    const handleAddExam = async (examData) => {
+    const handleAddExam = async () => {
         try {
+            // Check if we have the basic required data
+            if (!newExamTitle) {
+                toast.error('Exam title is required');
+                return;
+            }
+            
+            // Get current user
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                toast.error('You must be logged in to add an exam');
+                return;
+            }
+            
+            // Create the exam
+            const { data: examData, error: examError } = await supabase
+                .from('exams')
+                .insert({
+                    title: newExamTitle,
+                    date: newExamDate || null,
+                    status: 0,
+                    uid: user.id
+                })
+                .select();
+                
+            if (examError) throw examError;
+            
             // Create relationship in topic_exams
             const { error: relationError } = await supabase
                 .from('topic_exams')
                 .insert({
                     topic_id: initialData.topic.id,
-                    exam_id: examData.id
+                    exam_id: examData[0].id
                 });
 
             if (relationError) throw relationError;
 
             // Fetch updated exams
             await fetchExams();
+            
+            // Reset form and close modal
+            setNewExamTitle("");
+            setNewExamDate("");
+            setModalType(null);
+            
             toast.success('Exam added successfully');
 
         } catch (error) {
@@ -799,7 +631,9 @@ export default function TopicClient({ initialData }) {
                         id: te.exam.id,
                         title: te.exam.title,
                         date: te.exam.date,
-                        created_at: te.exam.created_at
+                        created_at: te.exam.created_at,
+                        formattedDate: te.exam.date ? new Date(te.exam.date).toLocaleDateString() : 'No due date',
+                        status: te.exam.status || 0
                     }))
                     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
@@ -853,6 +687,16 @@ export default function TopicClient({ initialData }) {
                     <div className="flex items-center justify-between">
                     <h2 className="text-2xl font-semibold mb-4 flex items-center">
                         Exams
+                        <button
+                            onClick={() => {
+                                setModalType("addExam");
+                                setNewExamTitle("");
+                                setNewExamDate("");
+                            }}
+                            className="text-xl text-gray-500 hover:text-gray-700 ml-2"
+                        >
+                            <AiOutlinePlus className="text-2xl" />
+                        </button>
                     </h2>
                     <Link 
                             href={`/course/${encodeURIComponent(initialData.courseTitle)}/topic/${encodeURIComponent(initialData.topicTitle)}/practice-exam`}
@@ -877,11 +721,12 @@ export default function TopicClient({ initialData }) {
                                             </h3>
 
                                         </div>
-                                        {exam.formattedDate && (
-                                            <p className="text-sm text-gray-500 mt-2">
-                                                Due: {exam.formattedDate}
-                                            </p>
-                                        )}
+                                        <p className="text-sm text-gray-500 mt-2 flex items-center">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                            </svg>
+                                            {exam.formattedDate}
+                                        </p>
                                         <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-2">
                                             <button
                                                 onClick={(e) => {
@@ -894,6 +739,16 @@ export default function TopicClient({ initialData }) {
                                                 className="p-2 text-gray-950"
                                             >
                                                 <MdEdit className="text-sm" />
+                                            </button>
+                                            <button
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    handleRemoveExam(exam.id);
+                                                }}
+                                                className="p-2 text-red-700"
+                                            >
+                                                <RiDeleteBin5Line className="text-sm" />
                                             </button>
                                         </div>
                                     </Card>
@@ -1527,6 +1382,47 @@ export default function TopicClient({ initialData }) {
                             </button>
                             <button 
                                 onClick={() => handleEditExamSubmit(selectedExam.id)}
+                                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal for Adding Exam */}
+            {modalType === "addExam" && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div className="bg-white rounded-lg shadow-lg p-6 w-11/12 max-w-md">
+                        <h2 className="text-xl font-semibold mb-4">Add Exam</h2>
+                        <input
+                            type="text"
+                            value={newExamTitle}
+                            onChange={(e) => setNewExamTitle(e.target.value)}
+                            className="w-full p-2 border border-gray-300 rounded mb-4"
+                            placeholder="Enter exam name"
+                        />
+                        <div className="mb-4">
+                            <label className="block text-sm font-medium mb-1 text-gray-700">
+                                Due Date (optional)
+                            </label>
+                            <input
+                                type="date"
+                                value={newExamDate}
+                                onChange={(e) => setNewExamDate(e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded"
+                            />
+                        </div>
+                        <div className="flex justify-end space-x-2">
+                            <button
+                                onClick={() => setModalType(null)}
+                                className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleAddExam}
                                 className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                             >
                                 Save

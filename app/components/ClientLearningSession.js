@@ -143,7 +143,7 @@ const ClientLearningSession = ({ initialData }) => {
             try {
                 const { data: examsData, error } = await supabase
                     .from("exams")
-                    .select("id, title, flashcards, updated_at")
+                    .select("id, title, flashcards, updated_at, date")
                     .not('flashcards', 'is', null);
 
                 if (error) throw error;
@@ -151,6 +151,15 @@ const ClientLearningSession = ({ initialData }) => {
                 // Process exams with flashcards
                 const processedExams = examsData
                     .filter(exam => exam.flashcards && exam.flashcards.questions.length > 0)
+                    // Filter out exams whose date is in the past (if date exists)
+                    .filter(exam => {
+                        if (!exam.date) return true; // No date, include
+                        const examDate = new Date(exam.date);
+                        const today = new Date();
+                        examDate.setHours(0,0,0,0);
+                        today.setHours(0,0,0,0);
+                        return examDate >= today;
+                    })
                     .map(exam => ({
                         id: exam.id,
                         title: exam.title,
@@ -192,7 +201,7 @@ const ClientLearningSession = ({ initialData }) => {
                         ), 
                         practice_question,
                         exam_id,
-                        exams(id, title, status),
+                        exams(id, title, status, date),
                         created_at,
                         status
                     `)
@@ -205,7 +214,18 @@ const ClientLearningSession = ({ initialData }) => {
                     lesson => lesson.practice_question && 
                              lesson.practice_question.questions && 
                              lesson.practice_question.questions.length > 0
-                ).map(lesson => ({
+                )
+                // Filter out lessons whose exam is past due (if exam exists)
+                .filter(lesson => {
+                    if (!lesson.exams || !lesson.exams.date) return true; // No exam or no date, include
+                    const examDate = new Date(lesson.exams.date);
+                    const today = new Date();
+                    // Set time to 00:00:00 for both dates to compare only the date part
+                    examDate.setHours(0,0,0,0);
+                    today.setHours(0,0,0,0);
+                    return examDate >= today;
+                })
+                .map(lesson => ({
                     ...lesson,
                     topic_id: lesson.topics?.id || "unknown",
                     topic_name: lesson.topics?.title || "Unknown Topic",
@@ -213,6 +233,7 @@ const ClientLearningSession = ({ initialData }) => {
                     exam_name: lesson.exams?.title || "No Exam",
                     exam_id: lesson.exams?.id || null,
                     exam_status: lesson.exams?.status || 0,
+                    exam_date: lesson.exams?.date || null,
                     questionCount: lesson.practice_question?.questions?.length || 0,
                     status: lesson.status || 0
                 }));

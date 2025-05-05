@@ -2043,7 +2043,7 @@ export default function NotesClient({ initialData }) {
                 {/* Note Content */}
                 <div 
                     className={`${
-                        isSmallScreen 
+                        isSmallScreen   
                             ? showMindMap ? 'hidden' : 'w-full' 
                             : maximizedPanel === 'mindmap' ? 'w-0 overflow-hidden' : ''
                     } border-r border-gray-200 z-30 bg-white flex flex-col h-full transition-all duration-300`}

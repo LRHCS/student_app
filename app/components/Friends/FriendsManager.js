@@ -1004,7 +1004,7 @@ const FriendsManager = () => {
               </button>
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Search by name or email address. Enter at least 3 characters.
+              Search by name or email address. Enter at least 3 characters. Email addresses are not displayed for privacy.
             </p>
           </form>
 
@@ -1091,7 +1091,7 @@ const FriendsManager = () => {
                 Try searching with:
                 <ul className="mt-2 list-disc list-inside">
                   <li>Full or partial display name</li>
-                  <li>Email address</li>
+                  <li>Email address (emails are not displayed for privacy)</li>
                   <li>Different spelling</li>
                 </ul>
               </p>
