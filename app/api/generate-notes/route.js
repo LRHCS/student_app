@@ -1,21 +1,24 @@
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from 'next/server';
 
 export async function POST(request) {
   try {
-    const supabase = createServerComponentClient({ cookies });
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) {
-      return NextResponse.json({ error: 'Authentication error' }, { status: 401 });
+    const cookieStore = cookies();
+    const supabase = createRouteHandlerClient({ cookies: () => cookieStore });
+    
+    // Check if user is authenticated
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     // Fetch user profile to get basic info
     const { data: userProfile, error: profileError } = await supabase
       .from("profiles")
       .select("user_basic_info")
-      .eq("id", user.id)
+      .eq("id", session.user.id)
       .single();
 
     if (profileError) {

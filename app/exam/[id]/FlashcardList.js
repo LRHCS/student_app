@@ -740,6 +740,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                 Matching Game
                             </Link>
                             <Link
+                                href={`/flashcard-race?exam_id=${examId}`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-purple-700 border-purple-300"
+                            >
+                                Flashcard Race
+                            </Link>
+                            <Link
                                 href={`/timed-challenge?exam_id=${examId}`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-orange-700 border-orange-300"
@@ -784,6 +791,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                             hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 border-indigo-300"
                                     >
                                         Matching Game
+                                    </Link>
+                                    <Link
+                                        href={`/flashcard-race?exam_id=${examId}`}
+                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                            hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-purple-700 border-purple-300"
+                                    >
+                                        Flashcard Race
                                     </Link>
                                     <Link
                                         href={`/timed-challenge?exam_id=${examId}`}

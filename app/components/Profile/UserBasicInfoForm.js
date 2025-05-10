@@ -180,12 +180,19 @@ export default function UserBasicInfoForm({ userId, initialData = {}, onComplete
               className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md"
             >
               <option value="">Select Program</option>
-              <option value="AP">Advanced Placement (AP)</option>
-              <option value="IB">International Baccalaureate (IB)</option>
-              <option value="A-Levels">A-Levels</option>
-              <option value="Cambridge">Cambridge</option>
-              <option value="Regular">Regular Curriculum</option>
-              <option value="Other">Other</option>
+              <optgroup label="Switzerland">
+                <option value="Matura">Matura (Gymnasiale Maturität)</option>
+                <option value="Fachmatura">Fachmatura (Specialized Baccalaureate)</option>
+                <option value="Berufsmatura">Berufsmatura (Vocational Baccalaureate)</option>
+                <option value="Regular">Regular Curriculum</option>
+              </optgroup>
+              <optgroup label="USA/International">
+                <option value="AP">Advanced Placement (AP)</option>
+                <option value="IB">International Baccalaureate (IB)</option>
+                <option value="A-Levels">A-Levels</option>
+                <option value="Cambridge">Cambridge</option>
+                <option value="Other">Other</option>
+              </optgroup>
             </select>
           </div>
           

@@ -1,21 +1,25 @@
 import { NextResponse } from 'next/server';
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
 import Anthropic from '@anthropic-ai/sdk';
 
 export async function POST(request) {
   try {
-    // Using server component client with cookies
-    const supabase = createServerComponentClient({ cookies });
+    // Using route handler client with cookies
+    const cookieStore = cookies();
+    const supabase = createRouteHandlerClient({ cookies: () => cookieStore });
     
-    // Get the authenticated user directly
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    // Check if user is authenticated
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     
     // Fetch user profile to get basic info
     const { data: userProfile, error: profileError } = await supabase
       .from("profiles")
       .select("user_basic_info")
-      .eq("id", user.id)
+      .eq("id", session.user.id)
       .single();
 
     if (profileError) {
@@ -23,23 +27,8 @@ export async function POST(request) {
     }
     const userBasicInfo = userProfile?.user_basic_info || {};
 
-    if (userError) {
-      console.error('Authentication error:', userError);
-      return NextResponse.json({ 
-        error: 'Authentication error', 
-        details: userError.message 
-      }, { status: 401 });
-    }
-    
-    if (!user) {
-      console.log('No authenticated user found');
-      return NextResponse.json({ 
-        error: 'You must be logged in to use this feature' 
-      }, { status: 401 });
-    }
-    
     // Log request information
-    console.log(`Generating lesson plan. Request from user: ${user.id}`);
+    console.log(`Generating lesson plan. Request from user: ${session.user.id}`);
 
     // Get request data
     const { 
@@ -67,18 +56,27 @@ export async function POST(request) {
       }, { status: 500 });
     }
 
-    // Construct the prompt for Claude
-    const systemPrompt = `You are an expert educator and curriculum designer. Your task is to create a comprehensive lesson plan for a ${level} level course on "${topic}"${subject ? ` in the subject of ${subject}` : ''}. 
-    
-The lesson plan should include ${numberOfLessons} sequential lessons that build upon each other in a logical progression.
-
-${additionalInstructions}
+    // Create a user info section
+    const userInfoSection = userBasicInfo && Object.keys(userBasicInfo).length > 0
+      ? `
 Student Information:
 - Grade/Level: ${userBasicInfo.grade || 'Not specified'}
 - Major/Field: ${userBasicInfo.major || 'Not specified'}
 - Country: ${userBasicInfo.country || 'Not specified'}
 - Language: ${userBasicInfo.language || 'Not specified'}
 - Educational Program: ${userBasicInfo.educationProgram || 'Not specified'}
+
+Please tailor the lesson plan to be appropriate for this student's educational level and background.
+`
+      : '';
+
+    // Construct the prompt for Claude
+    const systemPrompt = `You are an expert educator and curriculum designer. Your task is to create a comprehensive lesson plan for a ${level} level course on "${topic}"${subject ? ` in the subject of ${subject}` : ''}. 
+    
+The lesson plan should include ${numberOfLessons} sequential lessons that build upon each other in a logical progression.
+
+${additionalInstructions}
+${userInfoSection}
 
 Your response must be formatted as a JSON array with this specific structure:
 [

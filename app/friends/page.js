@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useUser } from '../contexts/UserContext';
-import FriendsManager from '../components/Friends/FriendsManager';
+import FriendList from '../components/Friends/FriendList';
 import { FiUsers } from 'react-icons/fi';
 import Link from 'next/link';
 import { FiArrowLeft } from 'react-icons/fi';
@@ -58,9 +58,9 @@ export default function FriendsPage() {
         </p>
       </div>
       
-      <FriendsManager />
+      <FriendList userId={user.id} />
       
-      <div className="bg-white rounded-lg shadow-md p-6">
+      <div className="bg-white rounded-lg shadow-md p-6 mt-8">
         <h2 className="text-2xl font-bold mb-4">Benefits of Adding Friends</h2>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

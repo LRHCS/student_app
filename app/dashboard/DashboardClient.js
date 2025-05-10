@@ -100,6 +100,8 @@ export default function DashboardClient({ initialData, calendarData }) {
     const [itemToDelete, setItemToDelete] = useState(null);
     const [deleteType, setDeleteType] = useState(null); // 'course', 'exam', or 'assignment'
     const [loading, setLoading] = useState(true);
+    // Add state for tracking mentions in study groups
+    const [mentionNotifications, setMentionNotifications] = useState({});
 
     const router = useRouter();
 
@@ -855,6 +857,129 @@ export default function DashboardClient({ initialData, calendarData }) {
         return topics.find(t => t.exams?.some(e => e.id === exam.id));
     };
 
+    // Add effect to fetch and track mention notifications
+    useEffect(() => {
+        if (!user?.id || studygroups.length === 0) return;
+
+        // Set up listener for new messages that might contain mentions
+        const mentionChannel = supabase.channel('mention-notifications');
+        
+        // Subscribe to changes in group_messages table for all study groups the user is in
+        studygroups.forEach(group => {
+            mentionChannel.on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'group_messages',
+                    filter: `group_id=eq.${group.id}`,
+                },
+                payload => {
+                    // Check if the message mentions the current user
+                    if (
+                        payload.new?.metadata?.mentions && 
+                        Array.isArray(payload.new.metadata.mentions) && 
+                        payload.new.metadata.mentions.includes(user.id) &&
+                        payload.new.uid !== user.id // Don't notify for self-mentions
+                    ) {
+                        // Update notification state
+                        setMentionNotifications(prev => ({
+                            ...prev,
+                            [group.id]: (prev[group.id] || 0) + 1
+                        }));
+                    }
+                }
+            );
+        });
+
+        mentionChannel.subscribe();
+
+        // Fetch existing unread mentions for the user
+        const fetchExistingMentions = async () => {
+            try {
+                const notifications = {};
+                
+                // For each study group
+                for (const group of studygroups) {
+                    // Get messages that mention the user and haven't been read
+                    const { data, error } = await supabase
+                        .from('group_messages')
+                        .select('id, metadata, read_by')
+                        .eq('group_id', group.id)
+                        .contains('metadata', { mentions: [user.id] })
+                        .neq('uid', user.id); // Exclude self-mentions
+                        
+                    if (error) throw error;
+                    
+                    if (data && data.length > 0) {
+                        // Count messages where the user hasn't been added to read_by
+                        const unreadCount = data.filter(msg => 
+                            !msg.read_by || !Array.isArray(msg.read_by) || !msg.read_by.includes(user.id)
+                        ).length;
+                        
+                        if (unreadCount > 0) {
+                            notifications[group.id] = unreadCount;
+                        }
+                    }
+                }
+                
+                setMentionNotifications(notifications);
+                
+            } catch (error) {
+                console.error('Error fetching mention notifications:', error);
+            }
+        };
+        
+        fetchExistingMentions();
+        
+        return () => {
+            supabase.removeChannel(mentionChannel);
+        };
+    }, [user?.id, studygroups, supabase]);
+
+    // Add function to mark mentions as read when a study group is opened
+    const handleStudyGroupClick = async (groupId) => {
+        // If there are notifications for this group, mark them as read
+        if (mentionNotifications[groupId]) {
+            try {
+                // Get messages that mention the user in this group
+                const { data, error } = await supabase
+                    .from('group_messages')
+                    .select('id, metadata, read_by')
+                    .eq('group_id', groupId)
+                    .contains('metadata', { mentions: [user.id] })
+                    .neq('uid', user.id);
+                    
+                if (error) throw error;
+                
+                // Update each message to mark as read by this user
+                for (const message of data) {
+                    const readBy = Array.isArray(message.read_by) ? message.read_by : [];
+                    
+                    if (!readBy.includes(user.id)) {
+                        await supabase
+                            .from('group_messages')
+                            .update({ read_by: [...readBy, user.id] })
+                            .eq('id', message.id);
+                    }
+                }
+                
+                // Clear notifications for this group
+                setMentionNotifications(prev => {
+                    const updated = { ...prev };
+                    delete updated[groupId];
+                    return updated;
+                });
+                
+            } catch (error) {
+                console.error('Error marking mentions as read:', error);
+            }
+        }
+        
+        // Navigate to the study group
+        router.push(`/study-group/${groupId}`);
+    };
+
     return (
         <div className="p-4 relative">
             {/* Librarian Welcome Section */}
@@ -1003,10 +1128,20 @@ export default function DashboardClient({ initialData, calendarData }) {
                 <div className="flex flex-wrap gap-4">
                     {studygroups.length > 0 ? (
                         studygroups.map((group) => (
-                            <Card key={group.id} className="mb-2 flex flex-col p-4 w-full md:w-[calc(33.33%-1rem)] transition-all hover:shadow-lg">
-                                <Link href={`/study-group/${group.id}`} className="text-xl font-bold mb-2 hover:text-blue-600 transition-colors">
+                            <Card key={group.id} className="mb-2 flex flex-col p-4 w-full md:w-[calc(33.33%-1rem)] transition-all hover:shadow-lg relative">
+                                {/* Add the notification indicator */}
+                                {mentionNotifications[group.id] > 0 && (
+                                    <span className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                                        {mentionNotifications[group.id] > 9 ? '9+' : mentionNotifications[group.id]}
+                                    </span>
+                                )}
+                                {/* Replace Link with a div to handle click */}
+                                <div 
+                                    onClick={() => handleStudyGroupClick(group.id)}
+                                    className="text-xl font-bold mb-2 hover:text-blue-600 transition-colors cursor-pointer"
+                                >
                                     {group.title}
-                                </Link>
+                                </div>
                                 <p className="text-gray-600 text-sm">{group.description}</p>
                             </Card>
                         ))

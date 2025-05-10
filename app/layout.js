@@ -19,6 +19,7 @@ import JsonLd from './components/JsonLd';
 // Dynamically import the client components
 const AssistantButton = dynamic(() => import('./components/AssistantButton'));
 const LinkClicksFixer = dynamic(() => import('./components/LinkClicksFixer'));
+const GameInvitationNotifier = dynamic(() => import('./components/GameInvitationNotifier'));
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -120,6 +121,7 @@ export default function RootLayout({ children }) {
                       {children}
                     </main>
                     <AssistantButton />
+                    <GameInvitationNotifier />
 
                     <Analytics />
                     <SpeedInsights />

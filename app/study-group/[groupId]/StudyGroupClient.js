@@ -53,6 +53,11 @@ export default function StudyGroupClient({
   const [selectedNoteIndex, setSelectedNoteIndex] = useState(0);
   const [isProcessingCommand, setIsProcessingCommand] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState(null);
+  // Add mention-related state
+  const [showMentionMenu, setShowMentionMenu] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionStartIndex, setMentionStartIndex] = useState(-1);
+  const [selectedMentionIndex, setSelectedMentionIndex] = useState(0);
 
   // Competition states
   const [competitionState, setCompetitionState] = useState({
@@ -457,6 +462,21 @@ export default function StudyGroupClient({
     const value = e.target.value;
     setMessageText(value);
 
+    // Check for @ mentions
+    const lastAtSymbolIndex = value.lastIndexOf('@');
+    if (lastAtSymbolIndex !== -1 && (lastAtSymbolIndex === 0 || value[lastAtSymbolIndex - 1] === ' ')) {
+      // Get the text after the @ symbol
+      const query = value.slice(lastAtSymbolIndex + 1).split(' ')[0];
+      setMentionQuery(query);
+      setMentionStartIndex(lastAtSymbolIndex);
+      setShowMentionMenu(true);
+      setSelectedMentionIndex(0);
+      setShowCommandMenu(false);
+      setNotesMenu(false);
+    } else {
+      setShowMentionMenu(false);
+    }
+
     if (value.startsWith('/')) {
       const commandText = value.slice(1);
       const suggestions = AVAILABLE_COMMANDS.filter(cmd => 
@@ -473,6 +493,41 @@ export default function StudyGroupClient({
   };
 
   const handleKeyDown = (e) => {
+    // Handle mention menu navigation
+    if (showMentionMenu) {
+      switch (e.key) {
+        case 'ArrowUp':
+          e.preventDefault();
+          setSelectedMentionIndex(prev => 
+            prev > 0 ? prev - 1 : filteredMentions.length - 1
+          );
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          setSelectedMentionIndex(prev => 
+            prev < filteredMentions.length - 1 ? prev + 1 : 0
+          );
+          break;
+        case 'Enter':
+          e.preventDefault();
+          if (filteredMentions.length > 0) {
+            insertMention(filteredMentions[selectedMentionIndex]);
+          }
+          break;
+        case 'Escape':
+          e.preventDefault();
+          setShowMentionMenu(false);
+          break;
+        case 'Tab':
+          e.preventDefault();
+          if (filteredMentions.length > 0) {
+            insertMention(filteredMentions[selectedMentionIndex]);
+          }
+          break;
+      }
+      return;
+    }
+
     if (showCommandMenu) {
       switch (e.key) {
         case 'ArrowUp':
@@ -597,6 +652,18 @@ export default function StudyGroupClient({
       return;
     }
 
+    // Process message for mentions
+    const mentionsRegex = /@([a-zA-Z0-9_]+)/g;
+    const mentionMatches = [...messageText.matchAll(mentionsRegex)];
+    const mentionedUsers = mentionMatches.map(match => {
+      const username = match[1];
+      const member = members.find(m => 
+        (m.display_name && m.display_name.toLowerCase() === username.toLowerCase()) ||
+        (m.full_name && m.full_name.toLowerCase() === username.toLowerCase())
+      );
+      return member ? member.uid : null;
+    }).filter(Boolean);
+
     // Normal message handling
     const messageData = {
       channel_id: selectedChannel.id,
@@ -604,7 +671,10 @@ export default function StudyGroupClient({
       uid: currentUser.id,
       display_name: currentUser.display_name,
       message: messageText,
-      type: 'text'
+      type: 'text',
+      metadata: {
+        mentions: mentionedUsers.length > 0 ? mentionedUsers : undefined
+      }
     };
 
     const { error } = await supabase
@@ -1415,6 +1485,52 @@ export default function StudyGroupClient({
     const prevMessage = messages[messages.indexOf(message) - 1];
     const showTimestamp = shouldShowTimestamp(message, prevMessage);
     
+    // Format message text to highlight mentions
+    const formatMessageWithMentions = (text) => {
+      if (!text) return '';
+      
+      const parts = [];
+      const mentionsRegex = /@([a-zA-Z0-9_]+)/g;
+      let lastIndex = 0;
+      let match;
+      
+      while ((match = mentionsRegex.exec(text)) !== null) {
+        // Add text before the mention
+        if (match.index > lastIndex) {
+          parts.push(text.substring(lastIndex, match.index));
+        }
+        
+        const username = match[1];
+        const mentioned = members.find(m => 
+          (m.display_name && m.display_name.toLowerCase() === username.toLowerCase()) ||
+          (m.full_name && m.full_name.toLowerCase() === username.toLowerCase())
+        );
+        
+        // Add the mention with styling
+        if (mentioned) {
+          parts.push(
+            <span 
+              key={`mention-${mentioned.uid}-${match.index}`} 
+              className="font-semibold text-blue-600 bg-blue-50 px-1 rounded"
+            >
+              @{username}
+            </span>
+          );
+        } else {
+          parts.push(`@${username}`);
+        }
+        
+        lastIndex = match.index + match[0].length;
+      }
+      
+      // Add any remaining text
+      if (lastIndex < text.length) {
+        parts.push(text.substring(lastIndex));
+      }
+      
+      return parts;
+    };
+    
     return (
       <div key={`message-${message.id}-${message.created_at}-${uuidv4()}`} className="mb-3">
         {showTimestamp && (
@@ -1485,7 +1601,7 @@ export default function StudyGroupClient({
               </div>
             ) : (
               <div className="mt-1 text-sm text-gray-900">
-                {message.message}
+                {formatMessageWithMentions(message.message)}
               </div>
             )}
           </div>
@@ -1926,6 +2042,21 @@ export default function StudyGroupClient({
     }));
   };
 
+  // Filter members for mention selector
+  const filteredMentions = members.filter(member => {
+    if (!mentionQuery) return true;
+    return member.display_name?.toLowerCase().includes(mentionQuery.toLowerCase()) ||
+           member.full_name?.toLowerCase().includes(mentionQuery.toLowerCase());
+  });
+
+  const insertMention = (member) => {
+    const before = messageText.substring(0, mentionStartIndex);
+    const after = messageText.substring(mentionStartIndex + mentionQuery.length + 1);
+    const newText = `${before}@${member.display_name || member.full_name} ${after}`;
+    setMessageText(newText);
+    setShowMentionMenu(false);
+  };
+
   if (!group) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -2277,9 +2408,45 @@ export default function StudyGroupClient({
                         value={messageText}
                         onChange={handleMessageInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder="Type your message... (try /share)"
+                        placeholder="Type your message... (try /share or @username)"
                         className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
+                      
+                      {/* Mention menu */}
+                      {showMentionMenu && (
+                        <div className="absolute bottom-full left-0 w-full bg-white border rounded-lg shadow-lg mb-1 max-h-48 overflow-y-auto">
+                          <div className="px-4 py-2 bg-gray-100 font-medium">
+                            Mention a member
+                          </div>
+                          {filteredMentions.length > 0 ? (
+                            filteredMentions.map((member, index) => (
+                              <button
+                                key={member.uid}
+                                type="button"
+                                onClick={() => insertMention(member)}
+                                className={`w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2 ${
+                                  index === selectedMentionIndex ? 'bg-blue-50' : ''
+                                }`}
+                              >
+                                <div className="w-8 h-8 relative overflow-hidden rounded-full">
+                                  <Image
+                                    src={member.avatar || "/default-avatar.png"}
+                                    alt="avatar"
+                                    width={32}
+                                    height={32}
+                                    className="object-cover"
+                                  />
+                                </div>
+                                <span>{member.display_name || member.full_name}</span>
+                              </button>
+                            ))
+                          ) : (
+                            <div className="px-4 py-2 text-gray-500 italic">
+                              No matching members found
+                            </div>
+                          )}
+                        </div>
+                      )}
                       
                       {showCommandMenu && (
                         <div className="absolute bottom-full left-0 w-full bg-white border rounded-lg shadow-lg mb-1 max-h-48 overflow-y-auto">
