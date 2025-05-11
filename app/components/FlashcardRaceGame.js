@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, Suspense } from "react";
 import { MdArrowBack, MdCheck, MdClose, MdRefresh, MdTimer } from "react-icons/md";
 import { FaTrophy } from "react-icons/fa";
 import { FiUser, FiUsers } from "react-icons/fi";
@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import Image from "next/image";
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { useUser } from '../contexts/UserContext';
+import { useSearchParams } from 'next/navigation';
 
 // Game invitation notification component
 function GameInvitationNotification({ invitation, onAccept, onDecline }) {
@@ -40,7 +41,33 @@ function GameInvitationNotification({ invitation, onAccept, onDecline }) {
   );
 }
 
-export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, userId, examId }) {
+// SearchParams wrapper to safely use search params
+function FlashcardRaceGameContent({ flashcards, onBack, practiceMode, userId, examId }) {
+  const searchParams = useSearchParams();
+  
+  return (
+    <FlashcardRaceGameInner 
+      flashcards={flashcards}
+      onBack={onBack}
+      practiceMode={practiceMode}
+      userId={userId}
+      examId={examId}
+      searchParams={searchParams}
+    />
+  );
+}
+
+// Main component with suspense
+export default function FlashcardRaceGame(props) {
+  return (
+    <Suspense fallback={<div className="flex items-center justify-center min-h-screen"><div className="animate-spin w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full"></div></div>}>
+      <FlashcardRaceGameContent {...props} />
+    </Suspense>
+  );
+}
+
+// Inner component that handles all the logic
+function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, examId, searchParams }) {
   // Get friends from user context
   const { friends: contextFriends, user } = useUser();
   const supabase = createClientComponentClient();
@@ -113,42 +140,39 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
   // Check URL for invitation parameter
   useEffect(() => {
     const checkForInvitation = async () => {
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        const invitationId = urlParams.get('invitation');
+      const invitationId = searchParams.get('invitation');
+      
+      if (invitationId) {
+        console.log("Found invitation ID in URL:", invitationId);
         
-        if (invitationId) {
-          console.log("Found invitation ID in URL:", invitationId);
+        // Fetch invitation details
+        const { data: invitation, error } = await supabase
+          .from('game_invitations')
+          .select('*')
+          .eq('id', invitationId)
+          .single();
           
-          // Fetch invitation details
-          const { data: invitation, error } = await supabase
-            .from('game_invitations')
-            .select('*')
-            .eq('id', invitationId)
-            .single();
-            
-          if (error) {
-            console.error("Error fetching invitation:", error);
-            return;
-          }
+        if (error) {
+          console.error("Error fetching invitation:", error);
+          return;
+        }
+        
+        console.log("Fetched invitation details:", invitation);
+        
+        if (invitation) {
+          // Set opponent information
+          const isSender = invitation.sender_id === user?.id;
+          const opponentId = isSender ? invitation.receiver_id : invitation.sender_id;
           
-          console.log("Fetched invitation details:", invitation);
+          // Find opponent in friends list
+          const opponent = contextFriends.find(f => f.id === opponentId);
           
-          if (invitation) {
-            // Set opponent information
-            const isSender = invitation.sender_id === user?.id;
-            const opponentId = isSender ? invitation.receiver_id : invitation.sender_id;
-            
-            // Find opponent in friends list
-            const opponent = contextFriends.find(f => f.id === opponentId);
-            
-            setOpponentName(opponent?.display_name || (isSender ? "Friend" : invitation.sender_name));
-            setOpponentAvatar(opponent?.avatar || null);
-            setOpponentType("friend");
-            
-            // Enter waiting room
-            setGameState("waiting_room");
-          }
+          setOpponentName(opponent?.display_name || (isSender ? "Friend" : invitation.sender_name));
+          setOpponentAvatar(opponent?.avatar || null);
+          setOpponentType("friend");
+          
+          // Enter waiting room
+          setGameState("waiting_room");
         }
       }
     };
@@ -156,7 +180,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
     if (user) {
       checkForInvitation();
     }
-  }, [user, contextFriends, supabase]);
+  }, [user, contextFriends, supabase, searchParams]);
 
   // Send game invitation to friend
   const sendInvitation = async () => {
@@ -273,12 +297,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
     if (gameState !== "waiting_room" || !user) return;
     
     // Get invitation ID either from URL (when joining as receiver) or from state (when sending)
-    let invitationId;
-    
-    if (typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
-      invitationId = urlParams.get('invitation') || (sentInvitation?.id);
-    }
+    let invitationId = searchParams.get('invitation') || (sentInvitation?.id);
     
     if (!invitationId) return;
     
@@ -373,18 +392,13 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [gameState, user, supabase, sentInvitation]);
+  }, [gameState, user, supabase, sentInvitation, searchParams]);
 
   // Handle user marking themselves as ready
   const handleReady = async () => {
     try {
       // Get the invitation ID either from URL or from state
-      let invitationId;
-      
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        invitationId = urlParams.get('invitation') || (sentInvitation?.id);
-      }
+      let invitationId = searchParams.get('invitation') || (sentInvitation?.id);
       
       if (!invitationId) {
         console.error("No invitation ID found for ready status update");
@@ -480,12 +494,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
   const createGameSession = async () => {
     try {
       // Get invitation ID either from URL or from state
-      let invitationId;
-      
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        invitationId = urlParams.get('invitation') || (sentInvitation?.id);
-      }
+      let invitationId = searchParams.get('invitation') || (sentInvitation?.id);
       
       if (!invitationId) {
         console.error("No invitation ID found for creating game session");
@@ -652,10 +661,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
     // Get invitation ID for multiplayer
     let invitationId = null;
     if (opponentType === "friend" && !practiceMode) {
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        invitationId = urlParams.get('invitation') || (sentInvitation?.id);
-      }
+      invitationId = searchParams.get('invitation') || (sentInvitation?.id);
     }
     
     // Create or get game session if playing with a friend
@@ -1234,12 +1240,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
     
     const setupSessionSubscription = async () => {
       // Get invitation ID for subscription
-      let invitationId = null;
-      
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        invitationId = urlParams.get('invitation') || (sentInvitation?.id);
-      }
+      let invitationId = searchParams.get('invitation') || (sentInvitation?.id);
       
       if (!invitationId || gameState !== "playing" || opponentType !== "friend" || practiceMode) {
         return;
@@ -1257,7 +1258,7 @@ export default function FlashcardRaceGame({ flashcards, onBack, practiceMode, us
         supabase.removeChannel(sessionChannel);
       }
     };
-  }, [gameState, opponentType, practiceMode, sentInvitation, user]);
+  }, [gameState, opponentType, practiceMode, sentInvitation, user, searchParams]);
   
   // If no flashcards, show error
   if (flashcards.length === 0) {
