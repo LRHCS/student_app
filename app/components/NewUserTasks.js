@@ -15,7 +15,9 @@ import {
   FiStar, 
   FiList, 
   FiMap, 
-  FiPlay 
+  FiPlay,
+  FiDollarSign,
+  FiRefreshCw
 } from 'react-icons/fi';
 import { 
   FaBook, 
@@ -29,8 +31,14 @@ import {
   FaRocket 
 } from 'react-icons/fa6';
 
-import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
+import {
+  fetchNewUserTasksStatus,
+  fetchUserActivities,
+  claimTaskXP,
+  autoClaimOnboardingTaskXP
+} from '../utils/userActivityTracker';
+import { supabase } from '../utils/supabase/client';
 
 const NewUserTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
@@ -40,6 +48,8 @@ const NewUserTasks = ({ onTaskUpdate }) => {
   const [showCompleted, setShowCompleted] = useState(true);
   const [animation, setAnimation] = useState(null);
   const [claimedTaskIds, setClaimedTaskIds] = useState([]);
+  const [autoClaimNotification, setAutoClaimNotification] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Define the tasks with their requirements and XP rewards
   const NEW_USER_TASKS = [
@@ -120,165 +130,71 @@ const NewUserTasks = ({ onTaskUpdate }) => {
 
   useEffect(() => {
     if (user?.id) {
-      fetchUserTasks();
+      handleAutoClaimAndFetchTasks();
     }
   }, [user]);
+
+  const handleAutoClaimAndFetchTasks = async () => {
+    if (!user?.id) return;
+    
+    try {
+      // First, auto-claim any unclaimed tasks
+      const autoClaimResult = await autoClaimOnboardingTaskXP(user.id);
+      
+      // Show notification if tasks were auto-claimed
+      if (autoClaimResult.success && autoClaimResult.xpGained > 0) {
+        setAutoClaimNotification({
+          xp: autoClaimResult.xpGained,
+          count: autoClaimResult.tasks.length
+        });
+        
+        // Clear notification after 5 seconds
+        setTimeout(() => {
+          setAutoClaimNotification(null);
+        }, 5000);
+      }
+    } catch (error) {
+      console.error('Error auto-claiming onboarding tasks:', error);
+    }
+    
+    // Then fetch user tasks
+    fetchUserTasks();
+  };
 
   const fetchUserTasks = async () => {
     setLoading(true);
     try {
-      const completedTasks = [];
-      
-      // Get claimed tasks from the profile
-      const { data: profileData, error: profileDataError } = await supabase
-        .from('profiles')
-        .select('claimed_tasks, flashcard_usage, pomodoro_sessions')
-        .eq('id', user.id)
-        .single();
-      
-      if (!profileDataError && profileData && profileData.claimed_tasks) {
-        setClaimedTaskIds(profileData.claimed_tasks);
+      // Fetch user profile data for claimed tasks
+      const profile = await fetchUserActivities(user.id);
+      if (!profile) {
+        setLoading(false);
+        return;
       }
       
-      // Generic approach to check if user has created items in a table
-      const checkTableForUserItems = async (tableName, columnName = 'uid') => {
-        const { count, error } = await supabase
-          .from(tableName)
-          .select('id', { count: 'exact', head: true })
-          .eq(columnName, user.id);
-        
-        return (!error && count && count > 0);
-      };
-
-      // Check for course creation
-      const hasCourse = await checkTableForUserItems('courses');
-      if (hasCourse) completedTasks.push('create_course');
-
-      // Check for topic creation
-      const hasTopic = await checkTableForUserItems('topics');
-      if (hasTopic) completedTasks.push('create_topic');
-
-      // Check for lesson creation
-      const hasLesson = await checkTableForUserItems('lessons');
-      if (hasLesson) completedTasks.push('create_lesson');
-
-      // Check for notes in lessons
-      const { count: notesCount, error: notesError } = await supabase
-        .from('lessons')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', user.id)
-      if (!notesError && notesCount && notesCount > 0) {
-        completedTasks.push('take_notes');
-      }
-
-      // Check for practice questions in lessons
-      const { count: practiceCount, error: practiceError } = await supabase
-        .from('lessons')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', user.id)
-        .not('practice_question', 'is', null);
+      // Get claimed tasks
+      const claimedTasks = profile.claimed_tasks || [];
+      setClaimedTaskIds(claimedTasks);
       
-      if (!practiceError && practiceCount && practiceCount > 0) {
-        completedTasks.push('add_practice');
-      }
-
-      // Check for exam/assignment creation
-      const hasExam = await checkTableForUserItems('exams');
-      const hasAssignment = await checkTableForUserItems('assignments');
-      if (hasExam || hasAssignment) completedTasks.push('create_exam');
-
-      // Check for flashcard usage
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('flashcard_usage, pomodoro_sessions, daily_activity')
-        .eq('id', user.id)
-        .single();
-
-      if (!profileError && profile) {
-        // Check flashcard usage - check all possible sources
-        let flashcardsUsed = (profile.flashcard_usage || 0) > 0;
-        
-        // Check daily activity records if flashcard_usage is still 0
-        if (!flashcardsUsed && profile.daily_activity) {
-          // Check if any day has flashcard usage
-          const dailyActivityKeys = Object.keys(profile.daily_activity);
-          for (const dateKey of dailyActivityKeys) {
-            if ((profile.daily_activity[dateKey]?.flashcard_usage || 0) > 0) {
-              flashcardsUsed = true;
-              break;
-            }
-          }
-        }
-        
-        // If still not found, check exams and lessons for flashcard interactions
-        if (!flashcardsUsed) {
-          // Check exams for flashcard usage
-          const { data: examsData, error: examsError } = await supabase
-            .from('exams')
-            .select('flashcards')
-            .eq('uid', user.id)
-            .limit(5);
-            
-          if (!examsError && examsData && examsData.length > 0) {
-            // Look for any interactions with flashcards
-            for (const exam of examsData) {
-              if (exam.flashcards?.questions?.some(q => q.lastRated)) {
-                flashcardsUsed = true;
-                break;
-              }
-            }
-          }
-        }
-        
-        if (!flashcardsUsed) {
-          // Check lessons for flashcard usage
-          const { data: lessonsData, error: lessonsError } = await supabase
-            .from('lessons')
-            .select('flashcards')
-            .eq('uid', user.id)
-            .limit(5);
-            
-          if (!lessonsError && lessonsData && lessonsData.length > 0) {
-            // Look for any flashcard interactions in lessons
-            for (const lesson of lessonsData) {
-              if (lesson.flashcards?.questions?.some(q => q.lastRated)) {
-                flashcardsUsed = true;
-                break;
-              }
-            }
-          }
-        }
-        
-        if (flashcardsUsed) {
-          completedTasks.push('use_flashcards');
-          console.log("Flashcard usage detected in NewUserTasks component");
-        }
-
-        // Check pomodoro sessions
-        if (profile.pomodoro_sessions && 
-            ((Array.isArray(profile.pomodoro_sessions) && profile.pomodoro_sessions.length > 0) || 
-             (typeof profile.pomodoro_sessions === 'object' && Object.keys(profile.pomodoro_sessions).length > 0))) {
-          completedTasks.push('start_pomodoro');
-        }
-      }
-
-      // Create tasks with completed status
+      // Fetch task status from the centralized tracker
+      const taskStatus = await fetchNewUserTasksStatus(user.id);
+      
+      // Create tasks array with completion status
       const tasksWithStatus = NEW_USER_TASKS.map(task => {
-        // For the meta task (start_journey), check if all other tasks are completed
         if (task.id === 'start_journey') {
-          // Get all tasks except the meta task
+          // For the meta task, check if all other tasks are completed
           const basicTasks = NEW_USER_TASKS.filter(t => !t.isMetaTask).map(t => t.id);
-          // Check if all basic tasks are in the completedTasks array
-          const allBasicTasksCompleted = basicTasks.every(taskId => completedTasks.includes(taskId));
+          const allBasicTasksCompleted = basicTasks.every(taskId => taskStatus[taskId]);
           return { ...task, completed: allBasicTasksCompleted };
         }
         
-        const completed = completedTasks.includes(task.id);
-        return { ...task, completed };
+        return { 
+          ...task, 
+          completed: taskStatus[task.id] || false 
+        };
       });
-
+      
       setTasks(tasksWithStatus);
-      setCompletedTaskIds(completedTasks);
+      setCompletedTaskIds(Object.keys(taskStatus).filter(key => taskStatus[key]));
     } catch (error) {
       console.error('Error fetching user tasks:', error);
     } finally {
@@ -292,58 +208,75 @@ const NewUserTasks = ({ onTaskUpdate }) => {
     if (!task || !task.completed) return;
 
     try {
-      // Check if the user has already claimed XP for this task
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('claimed_tasks, xp')
-        .eq('id', user.id)
-        .single();
-
-      if (error) throw error;
-
-      const claimedTasks = profile.claimed_tasks || [];
+      // Use centralized function to claim XP
+      const success = await claimTaskXP(user.id, taskId, 'onboarding', task.xp);
       
-      // If already claimed, don't proceed
-      if (claimedTasks.includes(taskId)) {
-        return;
-      }
+      if (success) {
+        // Update local state
+        setClaimedTaskIds(prev => [...prev, taskId]);
+        
+        // Trigger animation
+        setAnimation({
+          taskId,
+          xp: task.xp
+        });
 
-      // Update user's XP and mark task as claimed
-      const updatedClaimedTasks = [...claimedTasks, taskId];
-      
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          xp: (profile.xp || 0) + task.xp,
-          claimed_tasks: updatedClaimedTasks
-        })
-        .eq('id', user.id);
+        // Reset animation after delay
+        setTimeout(() => {
+          setAnimation(null);
+        }, 3000);
 
-      if (updateError) throw updateError;
-
-      // Update local state
-      setClaimedTaskIds(updatedClaimedTasks);
-
-      // Trigger animation
-      setAnimation({
-        taskId,
-        xp: task.xp
-      });
-
-      // Reset animation after delay
-      setTimeout(() => {
-        setAnimation(null);
-      }, 3000);
-
-      // Refresh tasks
-      fetchUserTasks();
-      
-      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
-      if (typeof onTaskUpdate === 'function') {
-        onTaskUpdate('onboarding');
+        // Refresh tasks
+        fetchUserTasks();
+        
+        // Call onTaskUpdate if provided to inform parent component
+        if (typeof onTaskUpdate === 'function') {
+          onTaskUpdate('onboarding');
+        }
       }
     } catch (error) {
       console.error('Error claiming XP:', error);
+    }
+  };
+
+  const refreshClaimedStatus = async () => {
+    if (!user?.id) return;
+    
+    setRefreshing(true);
+    try {
+      // Get fresh data from the database
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('claimed_tasks')
+        .eq('id', user.id)
+        .single();
+      
+      if (error) throw error;
+      
+      // Update local state with the latest claimed tasks
+      const freshClaimedTasks = profile.claimed_tasks || [];
+      setClaimedTaskIds(freshClaimedTasks);
+      
+      // Also refresh tasks to ensure everything is in sync
+      await fetchUserTasks();
+      
+      // Show notification if there was a mismatch
+      if (JSON.stringify(freshClaimedTasks.sort()) !== JSON.stringify([...claimedTaskIds].sort())) {
+        setAutoClaimNotification({
+          xp: 0,
+          count: 0,
+          message: "Task status refreshed from the database."
+        });
+        
+        // Clear notification after 3 seconds
+        setTimeout(() => {
+          setAutoClaimNotification(null);
+        }, 3000);
+      }
+    } catch (error) {
+      console.error('Error refreshing claimed status:', error);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -369,12 +302,43 @@ const NewUserTasks = ({ onTaskUpdate }) => {
 
   return (
     <div className="p-6 bg-white   rounded-xl shadow-md">
+      {autoClaimNotification && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="mb-4 p-3 bg-green-100 text-green-800 rounded-lg"
+        >
+          <div className="flex items-center">
+            <FiDollarSign className="mr-2" />
+            <span>
+              {autoClaimNotification.message || (
+                <><strong>+{autoClaimNotification.xp} XP</strong> automatically claimed from {autoClaimNotification.count} completed onboarding {autoClaimNotification.count === 1 ? 'task' : 'tasks'}!</>
+              )}
+            </span>
+          </div>
+        </motion.div>
+      )}
+      
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800 ">
           New User Tasks
         </h2>
-        <div className="text-sm font-medium text-gray-500 ">
-          {completedCount} of {totalTasks} completed
+        <div className="flex items-center space-x-4">
+          <div className="text-sm font-medium text-gray-500 ">
+            {completedCount} of {totalTasks} completed
+          </div>
+          <button 
+            onClick={refreshClaimedStatus}
+            disabled={refreshing}
+            className="text-sm text-blue-600 hover:text-blue-800 transition flex items-center"
+          >
+            {refreshing ? 'Refreshing...' : (
+              <>
+                <FiRefreshCw className="mr-1" /> Refresh Status
+              </>
+            )}
+          </button>
         </div>
       </div>
 

@@ -18,8 +18,13 @@ import {
 } from 'react-icons/fa6';
 import { FaFileAlt } from "react-icons/fa";
 
-import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
+import { 
+  fetchDailyTasksStatus,
+  fetchUserActivities,
+  claimTaskXP,
+  autoClaimPastTaskXP
+} from '../utils/userActivityTracker';
 
 const DailyTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
@@ -27,6 +32,7 @@ const DailyTasks = ({ onTaskUpdate }) => {
   const [tasks, setTasks] = useState([]);
   const [completedTaskIds, setCompletedTaskIds] = useState([]);
   const [animation, setAnimation] = useState(null);
+  const [autoClaimNotification, setAutoClaimNotification] = useState(null);
 
   // Define the daily tasks with their requirements and XP rewards
   const DAILY_TASKS = [
@@ -90,9 +96,36 @@ const DailyTasks = ({ onTaskUpdate }) => {
 
   useEffect(() => {
     if (user?.id) {
-      fetchDailyTasks();
+      handleAutoClaimAndFetchTasks();
     }
   }, [user]);
+
+  const handleAutoClaimAndFetchTasks = async () => {
+    if (!user?.id) return;
+    
+    try {
+      // First, auto-claim any past unclaimed tasks
+      const autoClaimResult = await autoClaimPastTaskXP(user.id);
+      
+      // Show notification if tasks were auto-claimed
+      if (autoClaimResult.success && autoClaimResult.xpGained > 0) {
+        setAutoClaimNotification({
+          xp: autoClaimResult.xpGained,
+          count: autoClaimResult.tasks.length
+        });
+        
+        // Clear notification after 5 seconds
+        setTimeout(() => {
+          setAutoClaimNotification(null);
+        }, 5000);
+      }
+    } catch (error) {
+      console.error('Error auto-claiming past tasks:', error);
+    }
+    
+    // Then fetch today's tasks
+    fetchDailyTasks();
+  };
 
   const fetchDailyTasks = async () => {
     setLoading(true);
@@ -107,81 +140,34 @@ const DailyTasks = ({ onTaskUpdate }) => {
         setLoading(false);
         return;
       }
-      console.log(`Checking daily tasks for user: ${user.id}`);
       
-      // First fetch user profile data (needed for several checks)
-      const { data: profile, error: profileError } = await fetchUserProfile(user.id);
-      
-      if (profileError) {
-        console.error('Error fetching user profile:', profileError);
+      // Fetch user profile data for claimed tasks
+      const profile = await fetchUserActivities(user.id);
+      if (!profile) {
+        setLoading(false);
         return;
       }
       
-      // 4. Check if user has already claimed these tasks today
-      const { data: claimedData, error: claimedError } = await supabase
-        .from('profiles')
-        .select('daily_claimed_tasks')
-        .eq('id', user.id)
-        .single();
-      
-      if (claimedError) {
-        console.error('Error fetching claimed tasks:', claimedError);
-      }
-      
-      const dailyClaimedTasks = (claimedData?.daily_claimed_tasks || {})[today] || [];
+      // Get daily claimed tasks
+      const dailyClaimedTasks = (profile.daily_claimed_tasks || {})[today] || [];
       console.log('Previously claimed tasks for today:', dailyClaimedTasks);
       
-      // Initialize task completion tracking
-      const completedTasks = [];
-      const taskCompletionStatus = {
-        create_note: false,
-        create_summary: false,
-        create_practice_question: false,
-        finish_assignment: false,
-        use_flashcards: false,
-        use_practice_questions: false,
-        complete_pomodoro: false
-      };
+      // Fetch task status from the centralized tracker
+      const taskCompletionStatus = await fetchDailyTasksStatus(user.id, today);
       
-      // Check basic tasks (notes and assignments)
-      await checkBasicTasks(user.id, today, taskCompletionStatus);
-      
-      // 1. Check profile's daily activity for tracking data
-      checkProfileDailyActivity(profile, today, taskCompletionStatus);
-      
-      // 2. If learning tasks not completed, check the lessons and exams tables
-      if (!taskCompletionStatus.use_flashcards || 
-          !taskCompletionStatus.use_practice_questions || 
-          !taskCompletionStatus.create_summary ||
-          !taskCompletionStatus.create_practice_question) {
-        console.log('Some tasks not yet marked as completed, checking lessons and exams');
-        await checkLessonsAndExams(user.id, today, taskCompletionStatus);
-      }
-      
-      // 3. Check pomodoro sessions
-      checkPomodoroSessions(profile, today, taskCompletionStatus);
-      
-      // IMPORTANT: Any task that was already claimed should be considered completed
-      // This ensures consistency between claimed and completed states
+      // Mark any claimed task as completed for consistency
       for (const taskId of dailyClaimedTasks) {
         if (DAILY_TASKS.some(t => t.id === taskId)) {
           taskCompletionStatus[taskId] = true;
         }
       }
       
-      // Log the final task completion status for debugging
-      console.log('Final task completion status:', { ...taskCompletionStatus });
+      // Build completed tasks array
+      const completedTasks = Object.entries(taskCompletionStatus)
+        .filter(([_, completed]) => completed)
+        .map(([taskId]) => taskId);
       
-      // Special log for create_practice_question task, which is our focus
-      console.log(`create_practice_question task status: ${taskCompletionStatus.create_practice_question ? 'COMPLETED' : 'NOT COMPLETED'}`);
-      
-      // Build the final tasks array with completion status
-      for (const [taskId, isCompleted] of Object.entries(taskCompletionStatus)) {
-        if (isCompleted) {
-          completedTasks.push(taskId);
-        }
-      }
-      
+      // Create tasks array with completion and claimed status
       const tasksWithStatus = DAILY_TASKS.map(task => {
         return { 
           ...task, 
@@ -190,534 +176,12 @@ const DailyTasks = ({ onTaskUpdate }) => {
         };
       });
       
-      // Extra validation step: ensure any claimed task is also marked as completed
-      const validatedTasks = tasksWithStatus.map(task => {
-        if (task.claimed && !task.completed) {
-          console.log(`Task ${task.id} was claimed but not marked as completed - fixing inconsistency`);
-          return {
-            ...task,
-            completed: true
-          };
-        }
-        return task;
-      });
-      
-      setTasks(validatedTasks);
+      setTasks(tasksWithStatus);
       setCompletedTaskIds(completedTasks);
     } catch (error) {
       console.error('Error fetching daily tasks:', error);
     } finally {
       setLoading(false);
-    }
-  };
-  
-  // Helper function to fetch user profile
-  const fetchUserProfile = async (userId) => {
-    try {
-      return await supabase
-        .from('profiles')
-        .select('daily_activity, pomodoro_sessions')
-        .eq('id', userId)
-        .single();
-    } catch (error) {
-      console.error('Error in fetchUserProfile:', error);
-      return { error };
-    }
-  };
-  
-  // Helper function to check basic tasks (notes and assignments)
-  const checkBasicTasks = async (userId, today, taskStatus) => {
-    try {
-      // Check for notes created today
-      const { count: noteCount, error: noteError } = await supabase
-        .from('lessons')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', userId)
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`);
-      
-      if (!noteError && noteCount && noteCount > 0) {
-        taskStatus.create_note = true;
-      }
-
-      // Check for assignments completed today
-      const { count: assignmentCount, error: assignmentError } = await supabase
-        .from('assignments')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', userId)
-        .eq('status', 2) // Assuming 2 is the "completed" status
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`);
-      
-      if (!assignmentError && assignmentCount && assignmentCount > 0) {
-        taskStatus.finish_assignment = true;
-      }
-    } catch (error) {
-      console.error('Error in checkBasicTasks:', error);
-    }
-  };
-  
-  // Helper function to check profile's daily activity for task completion
-  const checkProfileDailyActivity = (profile, today, taskStatus) => {
-    try {
-      if (profile?.daily_activity) {
-        const dailyActivity = profile.daily_activity[today] || {};
-        
-        // Check for flashcard usage
-        if (dailyActivity.flashcard_usage > 0) {
-          taskStatus.use_flashcards = true;
-          console.log(`Found flashcard usage in daily activity: ${dailyActivity.flashcard_usage}`);
-        }
-        
-        // Check for practice questions usage
-        if (dailyActivity.practice_question_usage > 0) {
-          taskStatus.use_practice_questions = true;
-          console.log(`Found practice question usage in daily activity: ${dailyActivity.practice_question_usage}`);
-        }
-        
-        // Check for general activity that might indicate flashcard or practice question usage
-        if (dailyActivity.study_mode_usage || dailyActivity.active_recall_usage) {
-          taskStatus.use_flashcards = true;
-          taskStatus.use_practice_questions = true;
-          console.log('Found general study mode or active recall usage in daily activity');
-        }
-      }
-    } catch (error) {
-      console.error('Error in checkProfileDailyActivity:', error);
-    }
-  };
-  
-  // Helper function to check lessons and exams for learning activities
-  const checkLessonsAndExams = async (userId, today, taskStatus) => {
-    try {
-      // Only check if needed (tasks not already completed)
-      const needToCheckFlashcards = !taskStatus.use_flashcards;
-      const needToCheckPracticeQuestions = !taskStatus.use_practice_questions;
-      const needToCheckSummary = !taskStatus.create_summary;
-      const needToCheckPracticeQuestionsCreation = !taskStatus.create_practice_question;
-      
-      console.log('Checking learning activities with status:', {
-        needToCheckFlashcards,
-        needToCheckPracticeQuestions,
-        needToCheckSummary,
-        needToCheckPracticeQuestionsCreation,
-        userId
-      });
-      
-      // 1. Check exams if needed
-      if (needToCheckFlashcards || needToCheckPracticeQuestions) {
-        await checkExams(userId, today, taskStatus);
-      }
-      
-      // 2. Check lessons if still needed
-      if (needToCheckFlashcards || needToCheckPracticeQuestions || 
-          needToCheckSummary || needToCheckPracticeQuestionsCreation) {
-        console.log(`Calling checkLessons with userId: ${userId}`);
-        await checkLessons(userId, today, taskStatus);
-      }
-    } catch (error) {
-      console.error('Error in checkLessonsAndExams:', error);
-    }
-  };
-  
-  // Helper function to check exams for flashcards and practice questions
-  const checkExams = async (userId, today, taskStatus) => {
-    try {
-      // Skip if both tasks are already completed
-      if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
-        return;
-      }
-      
-      const { data: examsData, error: examsError } = await supabase
-        .from('exams')
-        .select('flashcards, updated_at')
-        .eq('uid', userId)
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`);
-        
-      if (examsError || !examsData || examsData.length === 0) {
-        return;
-      }
-      
-      // Check each exam
-      for (const exam of examsData) {
-        // Skip if both tasks are already completed
-        if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
-          break;
-        }
-        
-        if (!exam.flashcards?.questions) {
-          continue;
-        }
-        
-        // First, check if there are any interactions with questions today (for either type)
-        const todaysInteractions = exam.flashcards.questions.filter(q => 
-          q.lastRated && q.lastRated.startsWith(today)
-        );
-        
-        if (todaysInteractions.length === 0) {
-          continue; // No interactions today with this exam's questions
-        }
-        
-        // If the exam was updated today and has questions with lastRated today,
-        // we'll mark both flashcards and practice questions as completed
-        // This ensures better compatibility with existing data structures
-        if (todaysInteractions.length > 0) {
-          taskStatus.use_flashcards = true;
-          taskStatus.use_practice_questions = true;
-          break;
-        }
-        
-        // Original logic (keeping as fallback)
-        // Check for flashcards
-        if (!taskStatus.use_flashcards) {
-          const hasFlashcardActivity = exam.flashcards.questions.some(q => 
-            q.lastRated && 
-            q.lastRated.startsWith(today) &&
-            (!q.type || q.type === 'flashcard' || q.type === 'basic')
-          );
-          
-          if (hasFlashcardActivity) {
-            taskStatus.use_flashcards = true;
-          }
-        }
-        
-        // Check for practice questions
-        if (!taskStatus.use_practice_questions) {
-          const hasPracticeActivity = exam.flashcards.questions.some(q => 
-            q.lastRated && 
-            q.lastRated.startsWith(today) &&
-            (q.type === 'practice' || q.type === 'quiz' || q.options || q.explanation)
-          );
-          
-          if (hasPracticeActivity) {
-            taskStatus.use_practice_questions = true;
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Error in checkExams:', error);
-    }
-  };
-  
-  // Helper function to check lessons for flashcards, practice questions, and summaries
-  const checkLessons = async (userId, today, taskStatus) => {
-    try {
-      console.log('Checking lessons for practice questions creation (create_practice_question task)');
-      // Skip if all tasks are already completed
-      if (taskStatus.use_flashcards && 
-          taskStatus.use_practice_questions && 
-          taskStatus.create_summary &&
-          taskStatus.create_practice_question) {
-        return;
-      }
-      
-      const selectFields = [];
-      
-      // Only select what we need
-      if (!taskStatus.use_flashcards || !taskStatus.use_practice_questions) {
-        selectFields.push('practice_question', 'flashcards');
-      }
-      
-      if (!taskStatus.create_summary) {
-        selectFields.push('summary', 'last_summary_update');
-      }
-      
-      if (!taskStatus.create_practice_question) {
-        selectFields.push('last_practice_questions_update');
-        console.log('Adding last_practice_questions_update to query fields');
-      }
-      
-      const { data: lessonsData, error: lessonsError } = await supabase
-        .from('lessons')
-        .select(selectFields.join(', ') + ', updated_at')
-        .eq('uid', userId)
-        .gte('updated_at', `${today}T00:00:00`)
-        .lt('updated_at', `${today}T23:59:59`);
-        
-      if (lessonsError || !lessonsData || lessonsData.length === 0) {
-        // If no lessons were found with updated_at today, try to find lessons with last_summary_update today
-        if (!taskStatus.create_summary) {
-          const { data: summaryLessons, error: summaryError } = await supabase
-            .from('lessons')
-            .select('summary, last_summary_update')
-            .eq('uid', userId)
-            .gte('last_summary_update', `${today}T00:00:00`)
-            .lt('last_summary_update', `${today}T23:59:59`);
-            
-          if (!summaryError && summaryLessons && summaryLessons.length > 0) {
-            // Check if any of these lessons have a non-empty summary
-            taskStatus.create_summary = summaryLessons.some(lesson => 
-              lesson.summary && lesson.summary.trim() !== ''
-            );
-            
-            if (taskStatus.create_summary) {
-              console.log('Found summary created today based on last_summary_update field');
-            }
-          }
-        }
-        
-        // Also try to find lessons with last_practice_questions_update today
-        if (!taskStatus.create_practice_question) {
-          const { data: practiceQuestionLessons, error: practiceQuestionError } = await supabase
-            .from('lessons')
-            .select('last_practice_questions_update')
-            .eq('uid', userId)
-            .gte('last_practice_questions_update', `${today}T00:00:00`)
-            .lt('last_practice_questions_update', `${today}T23:59:59`);
-            
-          if (!practiceQuestionError && practiceQuestionLessons && practiceQuestionLessons.length > 0) {
-            taskStatus.create_practice_question = true;
-            console.log('Found practice question created today based on last_practice_questions_update field in additional check');
-          }
-        }
-        
-        // If both checks were performed and at least one was successful, return
-        if ((taskStatus.create_summary && !taskStatus.create_practice_question) || 
-            (!taskStatus.create_summary && taskStatus.create_practice_question) ||
-            (taskStatus.create_summary && taskStatus.create_practice_question)) {
-          return;
-        }
-        
-        return;
-      }
-      
-      for (const lesson of lessonsData) {
-        // Check for practice questions created today by looking at last_practice_questions_update field
-        if (!taskStatus.create_practice_question && lesson.last_practice_questions_update) {
-          console.log(`Found lesson with last_practice_questions_update: ${lesson.last_practice_questions_update}`);
-          try {
-            const lastUpdateDate = new Date(lesson.last_practice_questions_update);
-            const todayDate = new Date(today);
-            
-            const isSameDay = lastUpdateDate.getFullYear() === todayDate.getFullYear() &&
-                lastUpdateDate.getMonth() === todayDate.getMonth() &&
-                lastUpdateDate.getDate() === todayDate.getDate();
-                
-            console.log(`Comparing dates - lastUpdateDate: ${lastUpdateDate.toISOString()}, todayDate: ${todayDate.toISOString()}, isSameDay: ${isSameDay}`);
-            
-            if (isSameDay) {
-              taskStatus.create_practice_question = true;
-              console.log('Found practice question created today based on last_practice_questions_update field from initial query');
-            }
-          } catch (e) {
-            console.error('Error parsing last_practice_questions_update date:', e);
-          }
-        }
-        
-        // If we find any lesson with questions that have lastRated today,
-        // mark both flashcards and practice questions as used
-        const hasFlashcardQuestions = lesson.flashcards?.questions?.some(q => 
-          q.lastRated && q.lastRated.startsWith(today)
-        );
-        
-        const hasPracticeQuestions = lesson.practice_question?.questions?.some(q => 
-          q.lastRated && q.lastRated.startsWith(today)
-        );
-        
-        if (hasFlashcardQuestions) {
-          taskStatus.use_flashcards = true;
-          // If we rate any questions today, mark practice questions as complete too
-          taskStatus.use_practice_questions = true;
-        }
-        
-        if (hasPracticeQuestions) {
-          // If we've interacted with practice_question, mark both as complete
-          taskStatus.use_practice_questions = true;
-          taskStatus.use_flashcards = true;
-        }
-        
-        // If we've marked both tasks as complete, move on to check for summaries
-        if (taskStatus.use_flashcards && taskStatus.use_practice_questions) {
-          break;
-        }
-      }
-      
-      // Original logic as fallback (keeping it but won't usually need to run)
-      // Check for flashcards
-      if (!taskStatus.use_flashcards) {
-        taskStatus.use_flashcards = lessonsData.some(lesson => {
-          // Check in flashcards field
-          if (lesson.flashcards?.questions?.some(q => 
-              q.lastRated && 
-              q.lastRated.startsWith(today) &&
-              (!q.type || q.type === 'flashcard' || q.type === 'basic')
-            )) {
-            return true;
-          }
-          
-          // Check in practice_question field for basic flashcards
-          if (lesson.practice_question?.questions?.some(q =>
-              q.lastRated && 
-              q.lastRated.startsWith(today) &&
-              (!q.type || q.type === 'flashcard' || q.type === 'basic') &&
-              !q.options && !q.explanation
-            )) {
-            return true;
-          }
-          
-          // Check alternative format
-          return lesson.flashcard_activity?.[today] > 0;
-        });
-      }
-      
-      // Check for practice questions
-      if (!taskStatus.use_practice_questions) {
-        taskStatus.use_practice_questions = lessonsData.some(lesson => {
-          // Check in practice_question field
-          if (lesson.practice_question?.questions?.some(q =>
-              q.lastRated && 
-              q.lastRated.startsWith(today)
-            )) {
-            return true;
-          }
-          
-          // Check alternative format
-          return lesson.practice_activity?.[today] > 0;
-        });
-      }
-      
-      // Check for summaries
-      if (!taskStatus.create_summary) {
-        taskStatus.create_summary = lessonsData.some(lesson => {
-          // Skip empty summaries
-          if (!lesson.summary || lesson.summary.trim() === '') {
-            return false;
-          }
-          
-          // Check if summary was updated today
-          if (lesson.last_summary_update) {
-            // First check if it exactly starts with today's date
-            if (lesson.last_summary_update.startsWith(today)) {
-              return true;
-            }
-            
-            // If not, try to parse the date and compare just the date parts to handle timezone differences
-            try {
-              const lastSummaryDate = new Date(lesson.last_summary_update);
-              const todayDate = new Date(today);
-              
-              return lastSummaryDate.getFullYear() === todayDate.getFullYear() &&
-                     lastSummaryDate.getMonth() === todayDate.getMonth() &&
-                     lastSummaryDate.getDate() === todayDate.getDate();
-            } catch (e) {
-              console.error('Error parsing date:', e);
-              return false;
-            }
-          }
-          
-          // If no last_summary_update field but the lesson was updated today,
-          // assume the summary was also updated
-          return true;
-        });
-      }
-      
-      // If we still haven't found a summary created today, check for lessons with last_summary_update today
-      if (!taskStatus.create_summary) {
-        // Query again focusing on last_summary_update
-        const { data: summaryLessons, error: summaryError } = await supabase
-          .from('lessons')
-          .select('summary, last_summary_update')
-          .eq('uid', userId)
-          .not('last_summary_update', 'is', null);
-          
-        if (!summaryError && summaryLessons && summaryLessons.length > 0) {
-          taskStatus.create_summary = summaryLessons.some(lesson => {
-            if (!lesson.summary || lesson.summary.trim() === '' || !lesson.last_summary_update) {
-              return false;
-            }
-            
-            try {
-              const lastSummaryDate = new Date(lesson.last_summary_update);
-              const todayDate = new Date(today);
-              
-              return lastSummaryDate.getFullYear() === todayDate.getFullYear() &&
-                     lastSummaryDate.getMonth() === todayDate.getMonth() &&
-                     lastSummaryDate.getDate() === todayDate.getDate();
-            } catch (e) {
-              console.error('Error parsing date:', e);
-              return false;
-            }
-          });
-          
-          if (taskStatus.create_summary) {
-            console.log('Found summary created today in additional check');
-          }
-        }
-      }
-      
-      // Check for practice questions created today
-      if (!taskStatus.create_practice_question) {
-        console.log('Attempting additional query for last_practice_questions_update');
-        // Query again focusing on last_practice_questions_update
-        const { data: practiceQuestionLessons, error: practiceQuestionError } = await supabase
-          .from('lessons')
-          .select('last_practice_questions_update')
-          .eq('uid', userId)
-          .gte('last_practice_questions_update', `${today}T00:00:00`)
-          .lt('last_practice_questions_update', `${today}T23:59:59`);
-          
-        if (practiceQuestionError) {
-          console.error('Error querying for last_practice_questions_update:', practiceQuestionError);
-        }
-        
-        console.log(`Found ${practiceQuestionLessons?.length || 0} lessons with last_practice_questions_update in today's range`);
-          
-        if (!practiceQuestionError && practiceQuestionLessons && practiceQuestionLessons.length > 0) {
-          taskStatus.create_practice_question = true;
-          console.log('Found practice question created today based on last_practice_questions_update field in additional check');
-        }
-      }
-    } catch (error) {
-      console.error('Error in checkLessons:', error);
-    }
-  };
-  
-  // Helper function to check pomodoro sessions
-  const checkPomodoroSessions = (profile, today, taskStatus) => {
-    try {
-      if (!profile) return;
-      
-      // Safely access pomodoro_sessions with fallbacks
-      const pomodoroSessions = profile.pomodoro_sessions || {};
-      const todaysSessions = pomodoroSessions[today] || { count: 0, minutes: 0 };
-      
-      // Calculate total minutes using the available data structure
-      // First try to use the minutes field directly if available
-      let totalMinutes = todaysSessions.minutes || todaysSessions.totalMinutes || 0;
-      
-      // If totalMinutes is still 0 but we have periods data, calculate from periods
-      if (totalMinutes === 0 && todaysSessions.periods && Array.isArray(todaysSessions.periods)) {
-        totalMinutes = todaysSessions.periods.reduce((total, period) => {
-          return total + (period.minutes || 0);
-        }, 0);
-      }
-      
-      // If we still have 0 and have old sessions format, try that as fallback
-      if (totalMinutes === 0 && todaysSessions.sessions) {
-        totalMinutes = todaysSessions.sessions.reduce((total, session) => {
-          return total + (session.duration || session.minutes || 0);
-        }, 0);
-      }
-      
-      // Log Pomodoro data for debugging
-      console.log('Pomodoro data for today:', {
-        pomodoroSessions,
-        todaysSessions,
-        totalMinutes,
-        hasValidSession: todaysSessions.count > 0 && totalMinutes >= 30
-      });
-      
-      // Check if any pomodoro sessions were completed today with at least 30 minutes
-      if (todaysSessions.count > 0 && totalMinutes >= 30) {
-        taskStatus.complete_pomodoro = true;
-      }
-      
-      // Also check daily_claimed_tasks to see if it was claimed today
-      // If it was claimed, it must have been completed
-      // This ensures that claimed tasks remain marked as completed
-    } catch (error) {
-      console.error('Error in checkPomodoroSessions:', error);
     }
   };
 
@@ -730,63 +194,35 @@ const DailyTasks = ({ onTaskUpdate }) => {
       // Get today's date in ISO format (YYYY-MM-DD)
       const today = new Date().toISOString().split('T')[0];
       
-      // Check if the user has already claimed XP for this task
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('daily_claimed_tasks, xp')
-        .eq('id', user.id)
-        .single();
-
-      if (error) throw error;
-
-      // Initialize daily_claimed_tasks if it doesn't exist
-      const dailyClaimedTasks = profile.daily_claimed_tasks || {};
-      const todaysTasks = dailyClaimedTasks[today] || [];
+      // Use centralized function to claim XP
+      const success = await claimTaskXP(user.id, taskId, 'daily', task.xp, today);
       
-      // If already claimed, don't proceed
-      if (todaysTasks.includes(taskId)) {
-        return;
-      }
+      if (success) {
+        // Trigger animation
+        setAnimation({
+          taskId,
+          xp: task.xp
+        });
 
-      // Update daily claimed tasks
-      todaysTasks.push(taskId);
-      dailyClaimedTasks[today] = todaysTasks;
+        // Reset animation after delay
+        setTimeout(() => {
+          setAnimation(null);
+        }, 3000);
 
-      // Update user's XP and mark task as claimed
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          xp: (profile.xp || 0) + task.xp,
-          daily_claimed_tasks: dailyClaimedTasks
-        })
-        .eq('id', user.id);
-
-      if (updateError) throw updateError;
-
-      // Trigger animation
-      setAnimation({
-        taskId,
-        xp: task.xp
-      });
-
-      // Reset animation after delay
-      setTimeout(() => {
-        setAnimation(null);
-      }, 3000);
-
-      // Refresh tasks
-      await fetchDailyTasks();
-      
-      // Calculate how many unclaimed tasks remain after this claim
-      const remainingUnclaimedCount = tasks.filter(t => 
-        t.completed && !t.claimed && t.id !== taskId
-      ).length;
-      
-      console.log(`Claimed ${taskId}. Remaining unclaimed tasks: ${remainingUnclaimedCount}`);
-      
-      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
-      if (typeof onTaskUpdate === 'function') {
-        onTaskUpdate('daily', remainingUnclaimedCount);
+        // Refresh tasks
+        await fetchDailyTasks();
+        
+        // Calculate how many unclaimed tasks remain after this claim
+        const remainingUnclaimedCount = tasks.filter(t => 
+          t.completed && !t.claimed && t.id !== taskId
+        ).length;
+        
+        console.log(`Claimed ${taskId}. Remaining unclaimed tasks: ${remainingUnclaimedCount}`);
+        
+        // Call onTaskUpdate if provided to inform parent component
+        if (typeof onTaskUpdate === 'function') {
+          onTaskUpdate('daily', remainingUnclaimedCount);
+        }
       }
     } catch (error) {
       console.error('Error claiming XP:', error);
@@ -814,6 +250,22 @@ const DailyTasks = ({ onTaskUpdate }) => {
 
   return (
     <div className="p-6 bg-white  rounded-xl shadow-md">
+      {autoClaimNotification && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="mb-4 p-3 bg-green-100 text-green-800 rounded-lg"
+        >
+          <div className="flex items-center">
+            <FiDollarSign className="mr-2" />
+            <span>
+              <strong>+{autoClaimNotification.xp} XP</strong> automatically claimed from {autoClaimNotification.count} past completed {autoClaimNotification.count === 1 ? 'task' : 'tasks'}!
+            </span>
+          </div>
+        </motion.div>
+      )}
+      
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800 ">
           Today's Tasks

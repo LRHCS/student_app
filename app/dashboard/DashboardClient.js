@@ -976,8 +976,8 @@ export default function DashboardClient({ initialData, calendarData }) {
             }
         }
         
-        // Navigate to the study group
-        router.push(`/study-group/${groupId}`);
+        // Use window.location.href for a full page navigation instead of router.push
+        window.location.href = `/study-group/${groupId}`;
     };
 
     return (

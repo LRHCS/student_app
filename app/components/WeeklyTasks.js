@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { 
   FiCheck, 
   FiFileText,
+  FiDollarSign
 } from 'react-icons/fi';
 import { 
   FaBook,
@@ -14,8 +15,13 @@ import {
   FaBrain,
 } from 'react-icons/fa';
 
-import { supabase } from '../utils/supabase/client';
 import { useUser } from '../contexts/UserContext';
+import {
+  fetchWeeklyTasksStatus,
+  fetchUserActivities,
+  claimTaskXP,
+  autoClaimPastWeeklyTaskXP
+} from '../utils/userActivityTracker';
 
 const WeeklyTasks = ({ onTaskUpdate }) => {
   const { user } = useUser();
@@ -23,6 +29,7 @@ const WeeklyTasks = ({ onTaskUpdate }) => {
   const [tasks, setTasks] = useState([]);
   const [completedTaskIds, setCompletedTaskIds] = useState([]);
   const [animation, setAnimation] = useState(null);
+  const [autoClaimNotification, setAutoClaimNotification] = useState(null);
 
   // Define the weekly tasks with their requirements and XP rewards
   const WEEKLY_TASKS = [
@@ -54,9 +61,36 @@ const WeeklyTasks = ({ onTaskUpdate }) => {
 
   useEffect(() => {
     if (user?.id) {
-      fetchWeeklyTasks();
+      handleAutoClaimAndFetchTasks();
     }
   }, [user]);
+
+  const handleAutoClaimAndFetchTasks = async () => {
+    if (!user?.id) return;
+    
+    try {
+      // First, auto-claim any past unclaimed tasks
+      const autoClaimResult = await autoClaimPastWeeklyTaskXP(user.id);
+      
+      // Show notification if tasks were auto-claimed
+      if (autoClaimResult.success && autoClaimResult.xpGained > 0) {
+        setAutoClaimNotification({
+          xp: autoClaimResult.xpGained,
+          count: autoClaimResult.tasks.length
+        });
+        
+        // Clear notification after 5 seconds
+        setTimeout(() => {
+          setAutoClaimNotification(null);
+        }, 5000);
+      }
+    } catch (error) {
+      console.error('Error auto-claiming past weekly tasks:', error);
+    }
+    
+    // Then fetch this week's tasks
+    fetchWeeklyTasks();
+  };
 
   const fetchWeeklyTasks = async () => {
     setLoading(true);
@@ -73,108 +107,37 @@ const WeeklyTasks = ({ onTaskUpdate }) => {
       
       const weekStart = startOfWeek.toISOString().split('T')[0];
       const weekEnd = endOfWeek.toISOString().split('T')[0];
+      const weekId = `${weekStart}_${weekEnd}`;
       
       console.log(`Checking weekly tasks from ${weekStart} to ${weekEnd}`);
       
-      // First fetch user profile data
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('weekly_claimed_tasks, flashcard_usage, daily_activity')
-        .eq('id', user.id)
-        .single();
-      
-      if (profileError) {
-        console.error('Error fetching user profile:', profileError);
+      // Fetch user profile data for claimed tasks
+      const profile = await fetchUserActivities(user.id);
+      if (!profile) {
+        setLoading(false);
         return;
       }
       
-      // Check if user has already claimed these tasks this week
-      const weekId = `${weekStart}_${weekEnd}`;
-      const weeklyClaimedTasks = (profile?.weekly_claimed_tasks || {})[weekId] || [];
+      // Get weekly claimed tasks
+      const weeklyClaimedTasks = (profile.weekly_claimed_tasks || {})[weekId] || [];
       console.log('Previously claimed tasks for this week:', weeklyClaimedTasks);
       
-      // Initialize task completion tracking
-      const completedTasks = [];
-      const taskCompletionStatus = {
-        practice_exams: false,
-        review_flashcards: false,
-        complete_assignments: false
-      };
+      // Fetch task status from the centralized tracker
+      const taskCompletionStatus = await fetchWeeklyTasksStatus(user.id, weekStart, weekEnd);
       
-      // Check practice exams completed this week
-      // Get all exams that have been updated this week
-      const { data: examsData, error: examsError } = await supabase
-        .from('exams')
-        .select('id, practice_exam_count, updated_at')
-        .eq('uid', user.id)
-        .gte('updated_at', `${weekStart}T00:00:00`)
-        .lte('updated_at', `${weekEnd}T23:59:59`);
-      
-      if (!examsError && examsData && examsData.length > 0) {
-        // Sum up all practice_exam_count values from exams updated this week
-        let weeklyPracticeExamCount = 0;
-        
-        examsData.forEach(exam => {
-          // Only count if practice_exam_count exists and is a number
-          if (exam.practice_exam_count && typeof exam.practice_exam_count === 'number') {
-            weeklyPracticeExamCount += exam.practice_exam_count;
-          }
-        });
-        
-        console.log(`User has completed ${weeklyPracticeExamCount} practice exams this week`);
-        
-        // Mark task as completed if user has done at least 2 practice exams
-        if (weeklyPracticeExamCount >= 2) {
-          taskCompletionStatus.practice_exams = true;
-        }
-      }
-      
-      // Check flashcard usage this week
-      // Calculate weekly flashcard usage from daily_activity
-      let weeklyFlashcardCount = 0;
-      
-      if (profile?.daily_activity) {
-        // Sum up flashcard usage for each day of the current week
-        for (let d = new Date(weekStart); d <= new Date(weekEnd); d.setDate(d.getDate() + 1)) {
-          const dateStr = d.toISOString().split('T')[0];
-          weeklyFlashcardCount += (profile.daily_activity[dateStr]?.flashcard_usage || 0);
-        }
-        
-        console.log(`User has reviewed ${weeklyFlashcardCount} flashcards this week`);
-        
-        // Mark as completed if they've done 150+ flashcards
-        if (weeklyFlashcardCount >= 150) {
-          taskCompletionStatus.review_flashcards = true;
-        }
-      }
-      
-      // Check assignments completed this week
-      const { count: assignmentCount, error: assignmentError } = await supabase
-        .from('assignments')
-        .select('id', { count: 'exact', head: true })
-        .eq('uid', user.id)
-        .eq('status', 2) // Assuming 2 is the "completed" status
-        .gte('updated_at', `${weekStart}T00:00:00`)
-        .lte('updated_at', `${weekEnd}T23:59:59`);
-      
-      if (!assignmentError && assignmentCount && assignmentCount >= 3) {
-        taskCompletionStatus.complete_assignments = true;
-      }
-      
-      // Any task that was already claimed should be considered completed
+      // Mark any claimed task as completed for consistency
       for (const taskId of weeklyClaimedTasks) {
         if (WEEKLY_TASKS.some(t => t.id === taskId)) {
           taskCompletionStatus[taskId] = true;
         }
       }
       
-      // Build the final tasks array with completion status
-      for (const [taskId, isCompleted] of Object.entries(taskCompletionStatus)) {
-        if (isCompleted) {
-          completedTasks.push(taskId);
-        }
-      }
+      // Build completed tasks array
+      const completedTasks = Object.entries(taskCompletionStatus)
+        .filter(([_, completed]) => completed)
+        .map(([taskId]) => taskId);
       
+      // Create tasks array with completion and claimed status
       const tasksWithStatus = WEEKLY_TASKS.map(task => {
         return { 
           ...task, 
@@ -198,70 +161,28 @@ const WeeklyTasks = ({ onTaskUpdate }) => {
     if (!task || !task.completed) return;
 
     try {
-      // Get start and end of current week for the week ID
-      const now = new Date();
-      const startOfWeek = new Date(now);
-      startOfWeek.setDate(now.getDate() - now.getDay());
-      startOfWeek.setHours(0, 0, 0, 0);
+      // Use centralized function to claim XP
+      const success = await claimTaskXP(user.id, taskId, 'weekly', task.xp);
       
-      const endOfWeek = new Date(startOfWeek);
-      endOfWeek.setDate(startOfWeek.getDate() + 6);
-      endOfWeek.setHours(23, 59, 59, 999);
-      
-      const weekStart = startOfWeek.toISOString().split('T')[0];
-      const weekEnd = endOfWeek.toISOString().split('T')[0];
-      const weekId = `${weekStart}_${weekEnd}`;
+      if (success) {
+        // Trigger animation
+        setAnimation({
+          taskId,
+          xp: task.xp
+        });
 
-      // Check if the user has already claimed XP for this task
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('weekly_claimed_tasks, xp')
-        .eq('id', user.id)
-        .single();
+        // Reset animation after delay
+        setTimeout(() => {
+          setAnimation(null);
+        }, 3000);
 
-      if (error) throw error;
-
-      const weeklyClaimedTasks = profile.weekly_claimed_tasks || {};
-      const thisWeekClaimedTasks = weeklyClaimedTasks[weekId] || [];
-      
-      // If already claimed, don't proceed
-      if (thisWeekClaimedTasks.includes(taskId)) {
-        return;
-      }
-
-      // Update user's XP and mark task as claimed
-      const updatedWeeklyClaimedTasks = {
-        ...weeklyClaimedTasks,
-        [weekId]: [...thisWeekClaimedTasks, taskId]
-      };
-      
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          xp: (profile.xp || 0) + task.xp,
-          weekly_claimed_tasks: updatedWeeklyClaimedTasks
-        })
-        .eq('id', user.id);
-
-      if (updateError) throw updateError;
-
-      // Trigger animation
-      setAnimation({
-        taskId,
-        xp: task.xp
-      });
-
-      // Reset animation after delay
-      setTimeout(() => {
-        setAnimation(null);
-      }, 3000);
-
-      // Refresh tasks
-      fetchWeeklyTasks();
-      
-      // Call onTaskUpdate if provided to inform parent component that counts need to be refreshed
-      if (typeof onTaskUpdate === 'function') {
-        onTaskUpdate('weekly');
+        // Refresh tasks
+        fetchWeeklyTasks();
+        
+        // Call onTaskUpdate if provided to inform parent component
+        if (typeof onTaskUpdate === 'function') {
+          onTaskUpdate('weekly');
+        }
       }
     } catch (error) {
       console.error('Error claiming XP:', error);
@@ -289,6 +210,22 @@ const WeeklyTasks = ({ onTaskUpdate }) => {
 
   return (
     <div className="p-6 bg-white rounded-xl shadow-md">
+      {autoClaimNotification && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="mb-4 p-3 bg-green-100 text-green-800 rounded-lg"
+        >
+          <div className="flex items-center">
+            <FiDollarSign className="mr-2" />
+            <span>
+              <strong>+{autoClaimNotification.xp} XP</strong> automatically claimed from {autoClaimNotification.count} past weekly {autoClaimNotification.count === 1 ? 'task' : 'tasks'}!
+            </span>
+          </div>
+        </motion.div>
+      )}
+      
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800">
           This Week's Tasks

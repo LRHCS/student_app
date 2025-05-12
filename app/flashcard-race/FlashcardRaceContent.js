@@ -288,12 +288,12 @@ export default function FlashcardRaceContent() {
         <div className="text-center">
           <h2 className="text-2xl font-bold mb-4">Cannot Start Game</h2>
           <p className="text-red-500">{error}</p>
-          <button 
-            onClick={handleBack}
+          <Link   
+            href="/dashboard"
             className="mt-6 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition"
           >
             Go Back
-          </button>
+          </Link>
         </div>
       </div>
     );
@@ -303,12 +303,12 @@ export default function FlashcardRaceContent() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-gray-50">
         <div className="max-w-md w-full bg-white rounded-lg shadow-md p-6">
-          <button 
-            onClick={handleBack}
+          <Link 
+            href="/dashboard"
             className="mb-4 flex items-center text-blue-500 hover:text-blue-700"
           >
             <MdArrowBack className="mr-1" /> Back
-          </button>
+          </Link>
           
           <h1 className="text-2xl font-bold text-center mb-6">Flashcard Race</h1>
           

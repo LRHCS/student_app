@@ -37,7 +37,7 @@ export default function StudyGroupClient({
   const [messageText, setMessageText] = useState("");
   const [currentUser, setCurrentUser] = useState(initialUser);
   const [channels, setChannels] = useState(initialChannels);
-  const [selectedChannel, setSelectedChannel] = useState(null);
+  const [selectedChannel, setSelectedChannel] = useState(initialChannels && initialChannels.length > 0 ? initialChannels[0] : null);
   const [isCreatingChannel, setIsCreatingChannel] = useState(false);
   const [newChannel, setNewChannel] = useState({ title: "", description: "", folder: "" });
   const [folders, setFolders] = useState(initialFolders);
@@ -92,6 +92,20 @@ export default function StudyGroupClient({
     setFolderOpen((prev) => ({ ...prev, [folderName]: !prev[folderName] }));
   };
 
+  // Ensure channels are properly initialized
+  useEffect(() => {
+    if (channels && channels.length > 0 && !selectedChannel) {
+      setSelectedChannel(channels[0]);
+    }
+  }, [channels, selectedChannel]);
+
+  // Scroll to bottom of messages when messages change or component mounts
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
+
   useEffect(() => {
     const groups = Object.keys(groupedChannels);
     setFolderOpen((prev) => {
@@ -111,6 +125,7 @@ export default function StudyGroupClient({
 
   const AVAILABLE_COMMANDS = [
     { command: 'share', description: 'Share a note or exam with the group' },
+    { command: 'flashcardrace', description: 'Challenge someone to a flashcard race' },
   ];
 
   const [shareType, setShareType] = useState(null); // 'note' or 'exam'
@@ -265,6 +280,15 @@ export default function StudyGroupClient({
       usage: '/history',
       handler: async () => {
         showChallengeHistoryModal();
+      }
+    },
+    {
+      name: 'flashcardrace',
+      description: 'Challenge someone to a flashcard race',
+      usage: '/flashcardrace',
+      handler: async () => {
+        setShowFlashcardRaceMemberSelect(true);
+        return true;
       }
     }
   ];
@@ -473,6 +497,7 @@ export default function StudyGroupClient({
       setSelectedMentionIndex(0);
       setShowCommandMenu(false);
       setNotesMenu(false);
+      setShowFlashcardRaceMemberSelect(false);
     } else {
       setShowMentionMenu(false);
     }
@@ -486,9 +511,11 @@ export default function StudyGroupClient({
       setShowCommandMenu(suggestions.length > 0);
       setSelectedCommandIndex(0); // Reset selection when suggestions change
       setNotesMenu(false);
+      setShowFlashcardRaceMemberSelect(false);
     } else {
       setShowCommandMenu(false);
       setNotesMenu(false);
+      setShowFlashcardRaceMemberSelect(false);
     }
   };
 
@@ -551,8 +578,8 @@ export default function StudyGroupClient({
             if (selectedCommand.command === 'share') {
               setNotesMenu(true);
               setSelectedNoteIndex(0);
-            } else if (selectedCommand.command === 'challenge') {
-              setShowMemberSelect(true);
+            } else if (selectedCommand.command === 'flashcardrace') {
+              setShowFlashcardRaceMemberSelect(true);
             }
           }
           break;
@@ -620,6 +647,38 @@ export default function StudyGroupClient({
       }
       return;
     }
+
+    // Handle flashcard race member selection menu
+    if (showFlashcardRaceMemberSelect) {
+      switch (e.key) {
+        case 'ArrowUp':
+          e.preventDefault();
+          setSelectedMemberIndex(prev => 
+            prev > 0 ? prev - 1 : members.filter(m => m.uid !== currentUser?.id).length - 1
+          );
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          setSelectedMemberIndex(prev => 
+            prev < members.filter(m => m.uid !== currentUser?.id).length - 1 ? prev + 1 : 0
+          );
+          break;
+        case 'Enter':
+          e.preventDefault();
+          const filteredMembers = members.filter(m => m.uid !== currentUser?.id);
+          if (filteredMembers.length > 0) {
+            const selectedMember = filteredMembers[selectedMemberIndex];
+            handleFlashcardRaceInvite(selectedMember.uid);
+          }
+          break;
+        case 'Escape':
+          e.preventDefault();
+          setShowFlashcardRaceMemberSelect(false);
+          setMessageText('');
+          break;
+      }
+      return;
+    }
   };
 
   const handleSendMessage = async (e) => {
@@ -637,6 +696,13 @@ export default function StudyGroupClient({
       if (command === 'share') {
         // Handle share command
         // ... existing share command handling
+      }
+      
+      // Check for flashcardrace command
+      if (command === 'flashcardrace') {
+        setShowFlashcardRaceMemberSelect(true);
+        setMessageText("");
+        return;
       }
       
       // Check if it's a history command
@@ -1478,6 +1544,48 @@ export default function StudyGroupClient({
       }
     }
 
+    if (message.type === 'flashcard_race_invite') {
+      // Get the invited user
+      const invitedMember = members.find(m => m.uid === message.metadata?.invited_user);
+      const invitedUserName = invitedMember?.display_name || invitedMember?.full_name || 'someone';
+      
+      return (
+        <div className="bg-purple-50 p-4 rounded-lg my-2">
+          <div className="flex items-center gap-2 text-purple-600 font-medium mb-2">
+            <IoGameController className="text-purple-500" />
+            <span>Flashcard Race Challenge</span>
+          </div>
+          <p className="text-gray-700">
+            {message.display_name} invited {invitedUserName} to a flashcard race!
+          </p>
+          <div className="mt-2">
+            {message.metadata?.invited_user === currentUser?.id && (
+              <button 
+                onClick={() => {
+                  // Open the flashcard race game in a new tab with the invitation
+                  window.open(`/flashcard-race?exam_id=${message.metadata.exam_id}&invitation=${message.metadata.invitation_id}`, '_blank');
+                }}
+                className="px-4 py-1 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-full text-sm"
+              >
+                Accept Challenge
+              </button>
+            )}
+            {message.uid === currentUser?.id && (
+              <button 
+                onClick={() => {
+                  // Sender can also enter the waiting room
+                  window.open(`/flashcard-race?exam_id=${message.metadata.exam_id}&invitation=${message.metadata.invitation_id}`, '_blank');
+                }}
+                className="px-4 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-full text-sm"
+              >
+                Enter Game
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (!message || !message.id) return null; // Add safety check
     
     const sender = members.find((m) => m.uid === message.uid);
@@ -2057,6 +2165,96 @@ export default function StudyGroupClient({
     setShowMentionMenu(false);
   };
 
+  // Add flashcard race command
+  const [showFlashcardRaceMemberSelect, setShowFlashcardRaceMemberSelect] = useState(false);
+  const [selectedFlashcardExam, setSelectedFlashcardExam] = useState(''); // Change from null to empty string
+  const [selectedMemberIndex, setSelectedMemberIndex] = useState(0);
+  
+  const handleFlashcardRaceInvite = async (memberId) => {
+    if (!currentUser?.id || !memberId) return;
+    
+    try {
+      // First check if user has any exams to use for the flashcard race
+      if (!userExams || userExams.length === 0) {
+        showAlert("You need to have exams before you can start a flashcard race", "error");
+        return;
+      }
+      
+      // Default to first exam if none selected
+      const examId = selectedFlashcardExam && selectedFlashcardExam !== '' 
+        ? selectedFlashcardExam 
+        : userExams[0].id;
+      
+      // Get member details
+      const challengeMember = members.find(m => m.uid === memberId);
+      if (!challengeMember) {
+        showAlert("Could not find the selected member", "error");
+        return;
+      }
+
+      // Create a flashcard race invitation
+      const { data: invitationData, error } = await supabase
+        .from('game_invitations')
+        .insert({
+          sender_id: currentUser.id,
+          receiver_id: memberId,
+          status: 'pending',
+          game_type: 'flashcard_race',
+          sent_at: new Date().toISOString(),
+          sender_name: currentUser.full_name || currentUser.email,
+          metadata: {
+            exam_id: examId,
+            group_id: group_id
+          }
+        })
+        .select();
+
+      if (error) {
+        console.error("Error creating flashcard race invitation:", error);
+        showAlert("Failed to send invitation", "error");
+        return;
+      }
+
+      // Get the invitation ID from the returned data
+      const invitationId = invitationData[0]?.id;
+      if (!invitationId) {
+        console.error("No invitation ID returned");
+        showAlert("Failed to create invitation", "error");
+        return;
+      }
+
+      // Send a message notification in the chat
+      const messageData = {
+        channel_id: selectedChannel.id,
+        group_id: group_id,
+        uid: currentUser.id,
+        display_name: currentUser.display_name || currentUser.email,
+        message: `Invited ${challengeMember.display_name || challengeMember.full_name} to a Flashcard Race!`,
+        type: 'flashcard_race_invite',
+        metadata: {
+          invited_user: memberId,
+          exam_id: examId,
+          invitation_id: invitationId // Store the actual invitation ID
+        }
+      };
+
+      const { error: messageError } = await supabase
+        .from("group_messages")
+        .insert([messageData]);
+      
+      if (messageError) {
+        console.error("Error sending invitation message:", messageError);
+      }
+
+      setMessageText("");
+      setShowFlashcardRaceMemberSelect(false);
+      showAlert(`Flashcard race invitation sent to ${challengeMember.display_name || challengeMember.full_name}`, "success");
+    } catch (error) {
+      console.error("Error in flashcard race invitation:", error);
+      showAlert("Failed to send invitation", "error");
+    }
+  };
+
   if (!group) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -2460,8 +2658,8 @@ export default function StudyGroupClient({
                                 if (cmd.command === 'share') {
                                   setNotesMenu(true);
                                   setSelectedNoteIndex(0);
-                                } else if (cmd.command === 'challenge') {
-                                  setShowMemberSelect(true);
+                                } else if (cmd.command === 'flashcardrace') {
+                                  setShowFlashcardRaceMemberSelect(true);
                                 }
                               }}
                               className={`w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2 ${
@@ -2984,6 +3182,148 @@ export default function StudyGroupClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Flashcard Race Member Selection Modal */}
+      {showFlashcardRaceMemberSelect && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Select Member to Challenge</h3>
+              <button
+                onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleFlashcardRaceInvite} className="space-y-4">
+              <div>
+                <label className="block text-gray-700 mb-1">Select Exam</label>
+                <select
+                  value={selectedFlashcardExam || ''}
+                  onChange={(e) => setSelectedFlashcardExam(e.target.value)}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {userExams && userExams.length > 0 ? (
+                    userExams.map(exam => (
+                      <option key={exam.id} value={exam.id}>{exam.title}</option>
+                    ))
+                  ) : (
+                    <option value="">No exams available</option>
+                  )}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                  className="px-4 py-2 border rounded hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Send Invitation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Flashcard Race Member Selection Modal */}
+      {showFlashcardRaceMemberSelect && userExams?.length > 0 && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Select Member to Challenge</h3>
+              <button
+                onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-700 mb-1">Select Exam</label>
+                <select
+                  value={selectedFlashcardExam || (userExams[0]?.id || '')}
+                  onChange={(e) => setSelectedFlashcardExam(e.target.value)}
+                  className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {userExams.map(exam => (
+                    <option key={exam.id} value={exam.id}>{exam.title}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-gray-700 mb-1">Select Member</label>
+                <div className="max-h-60 overflow-y-auto border rounded-lg">
+                  {members.filter(m => m.uid !== currentUser?.id).map((member, index) => (
+                    <div 
+                      key={member.uid}
+                      onClick={() => handleFlashcardRaceInvite(member.uid)}
+                      className="p-3 flex items-center rounded-lg cursor-pointer transition hover:bg-gray-50"
+                    >
+                      <div className="relative w-10 h-10 mr-3">
+                        <Image
+                          src={member.avatar || "/default-avatar.png"}
+                          alt={member.display_name || member.full_name}
+                          fill
+                          className="rounded-full"
+                        />
+                      </div>
+                      <span>{member.display_name || member.full_name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                  className="px-4 py-2 border rounded hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* No exams warning for flashcard race */}
+      {showFlashcardRaceMemberSelect && (!userExams || userExams.length === 0) && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-[500px]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Cannot Start Flashcard Race</h3>
+              <button
+                onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                className="p-2 hover:bg-gray-100 rounded-full"
+              >
+                <AiOutlineClose size={20} />
+              </button>
+            </div>
+            <p className="text-red-600 mb-6">
+              You need to have at least one exam with flashcards to start a race. Please create an exam first.
+            </p>
+            <div className="flex justify-end">
+              <button
+                onClick={() => setShowFlashcardRaceMemberSelect(false)}
+                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+              >
+                OK
+              </button>
+            </div>
           </div>
         </div>
       )}

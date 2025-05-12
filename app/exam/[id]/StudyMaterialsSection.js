@@ -20,6 +20,9 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
     const [forceRefresh, setForceRefresh] = useState(0);
     const { user } = useUser();
     const isSharedUser = user?.is_shared_user || false;
+    const [quizletUrl, setQuizletUrl] = useState('');
+    const [isImporting, setIsImporting] = useState(false);
+    const [importError, setImportError] = useState('');
 
     // Function to update counts from child components
     const updateFlashcardCounts = (totalCount, dueCount) => {
@@ -39,6 +42,70 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
         if (newExpandedState) {
             // Force a refresh when expanding
             setForceRefresh(prev => prev + 1);
+        }
+    };
+
+    // Function to import flashcards from Quizlet
+    const importFromQuizlet = async () => {
+        if (!quizletUrl || !quizletUrl.includes('quizlet.com')) {
+            setImportError('Please enter a valid Quizlet URL');
+            return;
+        }
+
+        try {
+            setIsImporting(true);
+            setImportError('');
+            
+            const response = await fetch(`/api/flashcards/quizlet?url=${encodeURIComponent(quizletUrl)}`);
+            
+            if (!response.ok) {
+                const errorData = await response.text();
+                try {
+                    const jsonError = JSON.parse(errorData);
+                    throw new Error(jsonError.error || 'Failed to import from Quizlet');
+                } catch (e) {
+                    throw new Error(`Failed to import: ${response.status} ${response.statusText}`);
+                }
+            }
+            
+            const data = await response.json();
+            
+            // Store the flashcards in your database
+            const saveResponse = await fetch('/api/flashcards/import', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    examId,
+                    topicId,
+                    flashcards: data.words.map(card => ({
+                        front: card.front,
+                        back: card.back
+                    }))
+                }),
+            });
+            
+            if (!saveResponse.ok) {
+                const saveErrorData = await saveResponse.text();
+                try {
+                    const jsonError = JSON.parse(saveErrorData);
+                    throw new Error(jsonError.error || 'Failed to save flashcards');
+                } catch (e) {
+                    throw new Error(`Failed to save: ${saveResponse.status} ${saveResponse.statusText}`);
+                }
+            }
+            
+            const saveData = await saveResponse.json();
+            
+            // Reset form and refresh flashcards
+            setQuizletUrl('');
+            setForceRefresh(prev => prev + 1);
+        } catch (error) {
+            console.error('Import error:', error);
+            setImportError(error.message || 'Failed to import flashcards');
+        } finally {
+            setIsImporting(false);
         }
     };
 
@@ -147,6 +214,37 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                     <div className="p-0">
                         {activeTab === 'flashcards' ? (
                             <div className="flashcards-container">
+                                {/* Quizlet Import Form */}
+                                {!isSharedUser && (
+                                    <div className="p-4 border-b">
+                                        <h3 className="text-sm font-medium mb-2">Import from Quizlet</h3>
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <input
+                                                type="text"
+                                                value={quizletUrl}
+                                                onChange={(e) => setQuizletUrl(e.target.value)}
+                                                placeholder="Paste Quizlet URL here"
+                                                className="flex-grow px-3 py-2 border rounded text-sm"
+                                                disabled={isImporting}
+                                            />
+                                            <button
+                                                onClick={importFromQuizlet}
+                                                disabled={isImporting || !quizletUrl}
+                                                className={`px-4 py-2 rounded text-sm font-medium ${
+                                                    isImporting || !quizletUrl
+                                                        ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                                                        : 'bg-blue-500 text-white hover:bg-blue-600'
+                                                }`}
+                                            >
+                                                {isImporting ? 'Importing...' : 'Import'}
+                                            </button>
+                                        </div>
+                                        {importError && (
+                                            <p className="text-red-500 text-xs mt-1">{importError}</p>
+                                        )}
+                                    </div>
+                                )}
+                                
                                 <FlashcardList 
                                     examId={examId}
                                     topicId={topicId}

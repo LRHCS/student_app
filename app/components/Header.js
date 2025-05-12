@@ -1577,15 +1577,7 @@ const Header = () => {
                           )}
                         </button>
 
-                        {/* Add Exams Link in Mobile Menu */}
-                        <Link
-                          href="/exams"
-                          className="w-full text-left flex items-center px-4 py-3 text-base hover:bg-gray-50 rounded-lg"
-                          onClick={() => setShowMobileMenu(false)}
-                        >
-                          <RiAwardLine className="w-5 h-5 mr-3 text-blue-600" />
-                          <span>Manage Exams</span>
-                        </Link>
+
                       </div>
                     </div>
                   </div>
@@ -1672,13 +1664,7 @@ const Header = () => {
                       </div>
                     </Link>
                     
-                    {/* Add Exams Link in Profile Dropdown */}
-                    <Link href="/exams">
-                      <div className="p-3 border-b border-gray-200 flex items-center gap-2">
-                        <RiAwardLine className="w-5 h-5 text-purple-500" />
-                        <p className="text-sm">Manage Exams</p>
-                      </div>
-                    </Link>
+
                     
                     <Link href="/friends">
                       <div className="p-3 border-b border-gray-200 flex items-center gap-2">

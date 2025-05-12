@@ -818,11 +818,17 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
           filter: `receiver_id=eq.${user.id}` 
         },
         (payload) => {
-          // Show notification for new invitation
-          setReceivedInvitation({
-            ...payload.new,
-            senderName: payload.new.sender_name || 'A friend'
-          });
+          // Check if invitation came from a study group chat
+          const invitationFromChat = payload.new.metadata?.group_id;
+          
+          // Only show notification for non-chat invitations
+          if (!invitationFromChat) {
+            // Show notification for new invitation
+            setReceivedInvitation({
+              ...payload.new,
+              senderName: payload.new.sender_name || 'A friend'
+            });
+          }
         }
       )
       .on(
@@ -982,7 +988,12 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
     
     // Add to recent answers
     setRecentAnswers(prev => [
-      { player: opponentName, isCorrect, time: new Date() },
+      { 
+        player_id: 'ai',
+        player_name: opponentName,
+        isCorrect, 
+        time: new Date() 
+      },
       ...prev.slice(0, 4)
     ]);
     
@@ -1029,7 +1040,12 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
     
     // Add to recent answers
     setRecentAnswers(prev => [
-      { player: "You", isCorrect, time: new Date() },
+      { 
+        player_id: user.id,
+        player_name: user.display_name || "You",
+        isCorrect, 
+        time: new Date() 
+      },
       ...prev.slice(0, 4)
     ]);
     
@@ -1054,11 +1070,27 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   };
   
   // Handle game end
-  const handleGameEnd = (result) => {
+  const handleGameEnd = async (result) => {
     setGameState(result);
     clearInterval(timerRef.current);
     if (aiTimerRef.current) {
       clearTimeout(aiTimerRef.current);
+    }
+    
+    // Clean up the game session after a short delay to ensure results are recorded
+    if (gameSession?.id) {
+      setTimeout(async () => {
+        try {
+          await supabase
+            .from('flashcard_race_sessions')
+            .delete()
+            .eq('id', gameSession.id);
+            
+          console.log("Game session deleted after completion:", gameSession.id);
+        } catch (error) {
+          console.error("Error deleting game session after completion:", error);
+        }
+      }, 5000); // 5 second delay to allow any final updates to sync
     }
     
     // Shoot confetti if player wins
@@ -1101,18 +1133,17 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   // Restart the game
   const handleRestart = async () => {
     // Clean up any active game sessions
-    if (gameSession) {
+    if (gameSession?.id) {
       try {
-        // Mark the game as finished if restarting
+        // Delete the game session when restarting
         await supabase
           .from('flashcard_race_sessions')
-          .update({ 
-            state: 'finished',
-            updated_at: new Date().toISOString()
-          })
+          .delete()
           .eq('id', gameSession.id);
+          
+        console.log("Game session deleted on restart:", gameSession.id);
       } catch (error) {
-        console.error("Error cleaning up game session:", error);
+        console.error("Error cleaning up game session on restart:", error);
       }
     }
     
@@ -1141,16 +1172,17 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   // Cancel invitation when navigating away
   const handleBack = async () => {
     // Clean up any active game sessions
-    if (gameSession && gameSession.state === 'playing') {
+    if (gameSession) {
       try {
-        // Mark the game as finished with no winner if leaving mid-game
-        await supabase
-          .from('flashcard_race_sessions')
-          .update({ 
-            state: 'finished',
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', gameSession.id);
+        // If we're in an active multiplayer session, delete it
+        if (gameSession.state === 'playing') {
+          await supabase
+            .from('flashcard_race_sessions')
+            .delete()
+            .eq('id', gameSession.id);
+          
+          console.log("Game session deleted on exit:", gameSession.id);
+        }
       } catch (error) {
         console.error("Error cleaning up game session:", error);
       }
@@ -1171,6 +1203,44 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
     onBack();
   };
   
+  // Add cleanup on window close/refresh
+  useEffect(() => {
+    // Function to handle cleanup when window is closed
+    const handleWindowClose = async () => {
+      if (gameSession?.id && gameSession.state === 'playing') {
+        try {
+          // Delete the session when window is closed
+          await supabase
+            .from('flashcard_race_sessions')
+            .delete()
+            .eq('id', gameSession.id);
+            
+          console.log("Game session deleted on window close:", gameSession.id);
+        } catch (error) {
+          console.error("Error deleting game session on window close:", error);
+        }
+      }
+    };
+    
+    // Add event listener for beforeunload
+    window.addEventListener('beforeunload', handleWindowClose);
+    
+    // Cleanup
+    return () => {
+      // Try to delete the session when component unmounts
+      if (gameSession?.id && gameSession.state === 'playing') {
+        supabase
+          .from('flashcard_race_sessions')
+          .delete()
+          .eq('id', gameSession.id)
+          .then(() => console.log("Game session deleted on component unmount:", gameSession.id))
+          .catch(error => console.error("Error deleting game session on unmount:", error));
+      }
+      
+      window.removeEventListener('beforeunload', handleWindowClose);
+    };
+  }, [gameSession, supabase]);
+  
   // Update game session with player's progress and answers
   const updateGameSession = async (isCorrect) => {
     if (!gameSession || !user) return;
@@ -1186,9 +1256,10 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
       // Get current answers array
       const currentAnswers = isPlayer1 ? gameSession.player1_recent_answers : gameSession.player2_recent_answers;
       
-      // Add new answer to the beginning
+      // Add new answer to the beginning with actual player ID and name
       const newAnswer = { 
-        player: isPlayer1 ? "You" : opponentName, 
+        player_id: user.id,
+        player_name: user.display_name || "Player",
         isCorrect, 
         time: new Date().toISOString() 
       };
@@ -1762,9 +1833,7 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
                 >
                   <div>
                     <span className="font-medium">
-                      {answer.player === "You" ? "You" : 
-                       answer.player === opponentName ? opponentName : 
-                       answer.player}
+                      {answer.player_id === user?.id ? "You" : answer.player_name}
                     </span>
                     <span className="text-xs block text-gray-500">
                       {new Date(answer.time).toLocaleTimeString()}
