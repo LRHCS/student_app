@@ -300,7 +300,7 @@ export default function FlashcardsList({ topicId, alwaysExpanded = false, onCoun
                         <>
                             {/* Sorting options */}
                             <div className="flex items-center justify-between mb-4">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 mb-4">
                                     <label htmlFor="sort-select" className="text-sm text-gray-600">Sort by:</label>
                                     <select 
                                         id="sort-select"

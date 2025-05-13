@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import Link from 'next/link';
 import { useUser } from "../../contexts/UserContext";
 import { MdLock } from "react-icons/md";
+import toast from "react-hot-toast";
 
 export default function StudyMaterialsSection({ topicId, examId, flashcardCount }) {
     const router = useRouter();
@@ -70,6 +71,13 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
             
             const data = await response.json();
             
+            // Get the flashcards from the response in the correct format
+            const flashcardsToImport = data.flashcards || data.words || [];
+            
+            if (flashcardsToImport.length === 0) {
+                throw new Error('No flashcards found in the Quizlet set');
+            }
+            
             // Store the flashcards in your database
             const saveResponse = await fetch('/api/flashcards/import', {
                 method: 'POST',
@@ -79,7 +87,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                 body: JSON.stringify({
                     examId,
                     topicId,
-                    flashcards: data.words.map(card => ({
+                    flashcards: flashcardsToImport.map(card => ({
                         front: card.front,
                         back: card.back
                     }))
@@ -101,6 +109,9 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
             // Reset form and refresh flashcards
             setQuizletUrl('');
             setForceRefresh(prev => prev + 1);
+            
+            // Show success message
+            toast.success(`Successfully imported ${flashcardsToImport.length} flashcards!`);
         } catch (error) {
             console.error('Import error:', error);
             setImportError(error.message || 'Failed to import flashcards');

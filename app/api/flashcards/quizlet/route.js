@@ -15,18 +15,14 @@ export async function GET(request) {
     
     // Create a BrowserQL query to extract flashcards from Quizlet
     const bqlQuery = `
-     mutation FormExample {
-  goto(url: "https://quizlet.com/ch/1039026429/vocabulaire-preparatoire-flash-cards/") {
-    status
-  }
-flashcards: mapSelector(selector: "[data-testid='terms-list-term']", timeout: 10000) {
-          id
-          term: mapSelector(selector: "[data-testid='set-page-term-card-side']:first-child .TermText") {
-            front: innerText
-          }
-          definition: mapSelector(selector: "[data-testid='set-page-term-card-side']:last-child .TermText") {
-            back: innerText
-          }
+      mutation FormExample {
+        goto(
+          url: "https://quizlet.com/ch/1039026429/vocabulaire-preparatoire-flash-cards/"
+        ) {
+          status
+        }
+        waitForTimeout (time: 10000){
+          time
         }
         
         fallbackCards: mapSelector(selector: ".sebjgj3", timeout: 2000) {
@@ -38,12 +34,11 @@ flashcards: mapSelector(selector: "[data-testid='terms-list-term']", timeout: 10
             back: innerText
           }
         }
-
-}
+      }
     `;
     
     // Call BrowserQL API
-    const response = await fetch(`https://production-ams.browserless.io/chromium/bql?token=${browserlessKey}`, {
+    const response = await fetch(`https://production-ams.browserless.io/chromium/bql?token=${browserlessKey}&proxy=residential&proxyCountry=us`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -173,8 +173,8 @@ const PracticeQuestionsList = ({ practiceQuestionLessons }) => {
             {/* Header with start and sort button */}
             <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold">Practice Questions</h3>
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center">
+                <div className="flex items-center gap-3 ">
+                    <div className="flex items-center mb-4">
                         <label htmlFor="sort-select" className="text-sm text-gray-600 mr-2">Sort:</label>
                         <select 
                             id="sort-select"

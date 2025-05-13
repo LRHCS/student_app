@@ -57,6 +57,7 @@
     "node-fetch": "^3.3.2",
     "pdf-parse": "^1.1.1",
     "prettier": "^3.5.1",
+    "prism": "^4.1.2",
     "puppeteer": "^24.8.0",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
