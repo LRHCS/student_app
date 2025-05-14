@@ -1640,7 +1640,7 @@ export default function StudyGroupClient({
     };
     
     return (
-      <div key={`message-${message.id}-${message.created_at}-${uuidv4()}`} className="mb-3">
+      <div key={`message-${message.id}-${message.created_at}`} className="mb-3">
         {showTimestamp && (
           <div className="flex justify-center mb-2">
             <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">

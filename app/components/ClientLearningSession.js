@@ -1297,6 +1297,14 @@ const ClientLearningSession = ({ initialData }) => {
                                             <span>Matching Game</span>
                                         </Link>
                                         <Link 
+                                            href={`/flashcard-race?exam_id=${selectedLessons[0]}`}
+                                            className="flex items-center p-3 hover:bg-gray-50 transition"
+                                            onClick={() => setGameMenuOpen(false)}
+                                        >
+                                            <MdGames className="text-purple-500 mr-2" />
+                                            <span>Flashcard Race</span>
+                                        </Link>
+                                        <Link 
                                             href={`/timed-challenge?exam_id=${selectedLessons[0]}`}
                                             className="flex items-center p-3 hover:bg-gray-50 transition"
                                             onClick={() => setGameMenuOpen(false)}
@@ -1580,7 +1588,11 @@ const ClientLearningSession = ({ initialData }) => {
                                                         onClick={() => handleSelectExam(exam.id)}
                                                     >
                                                         <div>
-                                                            <h3 className="font-semibold text-base sm:text-lg">{exam.title}</h3>
+                                                            <h3 className="font-semibold text-base sm:text-lg">
+                                                                <Link href={`/exam/${exam.id}`} className="text-blue-600 hover:underline">
+                                                                    {exam.title}
+                                                                </Link>
+                                                            </h3>
                                                             <div className="text-xs sm:text-sm text-gray-600 mt-1">
                                                                 <div className="flex flex-wrap items-center mt-1 gap-2">
                                                                     {exam.daysUntil !== null ? (

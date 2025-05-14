@@ -1,6 +1,7 @@
 {
   "name": "student",
   "version": "0.1.0",
+  "port": 3001,
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",

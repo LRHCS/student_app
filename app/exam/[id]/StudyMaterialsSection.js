@@ -225,7 +225,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                     <div className="p-0">
                         {activeTab === 'flashcards' ? (
                             <div className="flashcards-container">
-                                {/* Quizlet Import Form */}
+                                {/* Quizlet Import Form 
                                 {!isSharedUser && (
                                     <div className="p-4 border-b">
                                         <h3 className="text-sm font-medium mb-2">Import from Quizlet</h3>
@@ -254,7 +254,7 @@ export default function StudyMaterialsSection({ topicId, examId, flashcardCount 
                                             <p className="text-red-500 text-xs mt-1">{importError}</p>
                                         )}
                                     </div>
-                                )}
+                                )}*/}
                                 
                                 <FlashcardList 
                                     examId={examId}

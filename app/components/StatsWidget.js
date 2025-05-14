@@ -296,7 +296,7 @@ const StatsWidget = ({ assignments, exams, lessons }) => {
         {/* Recommended Actions */}
         <div className="mt-8">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-gray-800">Do it List</h3>
+            <h3 className="text-lg font-semibold text-gray-800">To Do List</h3>
             <Link 
               href="/lsession" 
               className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"

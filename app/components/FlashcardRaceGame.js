@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, Suspense } from "react";
-import { MdArrowBack, MdCheck, MdClose, MdRefresh, MdTimer } from "react-icons/md";
+import { MdArrowBack, MdCheck, MdClose, MdRefresh, MdTimer, MdInfo } from "react-icons/md";
 import { FaTrophy } from "react-icons/fa";
 import { FiUser, FiUsers } from "react-icons/fi";
 import confetti from "canvas-confetti";
@@ -10,6 +10,7 @@ import Image from "next/image";
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { useUser } from '../contexts/UserContext';
 import { useSearchParams } from 'next/navigation';
+import Link from "next/link";
 
 // Game invitation notification component
 function GameInvitationNotification({ invitation, onAccept, onDecline }) {
@@ -108,6 +109,32 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   // Game session for multiplayer
   const [gameSession, setGameSession] = useState(null);
   const [isPlayer1, setIsPlayer1] = useState(true); // Whether current user is player1 in the session
+  
+  // Exam info
+  const [examTitle, setExamTitle] = useState("");
+
+  useEffect(() => {
+    // Fetch exam details if examId is provided
+    const fetchExamDetails = async () => {
+      if (examId) {
+        try {
+          const { data, error } = await supabase
+            .from('exams')
+            .select('title')
+            .eq('id', examId)
+            .single();
+            
+          if (data && !error) {
+            setExamTitle(data.title);
+          }
+        } catch (error) {
+          console.error("Error fetching exam details:", error);
+        }
+      }
+    };
+    
+    fetchExamDetails();
+  }, [examId, supabase]);
   
   // Refs
   const timerRef = useRef(null);
@@ -962,10 +989,19 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   const scheduleAiAnswer = () => {
     if (practiceMode || opponentType !== "ai" || gameState !== "playing") return;
     
+    // Clear any existing timer
+    if (aiTimerRef.current) {
+      clearTimeout(aiTimerRef.current);
+    }
+    
+    // Set random delay between answers (2-5 seconds)
     const randomTime = Math.floor(
       Math.random() * (aiAnswerTime.max - aiAnswerTime.min) + aiAnswerTime.min
     );
     
+    console.log(`AI will answer in ${randomTime}ms`);
+    
+    // Schedule the AI answer
     aiTimerRef.current = setTimeout(() => {
       handleAiAnswer();
     }, randomTime);
@@ -975,8 +1011,13 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
   const handleAiAnswer = () => {
     if (gameState !== "playing") return;
     
-    // Determine if AI answers correctly based on aiCorrectRate
-    const isCorrect = Math.random() < aiCorrectRate;
+    console.log("AI is answering now!");
+    
+    // Determine if AI answers correctly based on a simple 50/50 chance
+    const randomValue = Math.floor(Math.random() * 101); // Random number between 0-100
+    const isCorrect = randomValue <= 50; // 0-50 is correct, 51-100 is wrong
+    
+    console.log(`AI answered ${isCorrect ? "correctly" : "incorrectly"} (random value: ${randomValue})`);
     
     // Update AI progress
     const newProgress = {
@@ -1686,6 +1727,18 @@ function FlashcardRaceGameInner({ flashcards, onBack, practiceMode, userId, exam
           </button>
         </div>
       </div>
+      
+      {/* Exam Link - Only show when playing and exam exists */}
+      {examId && examTitle && (gameState === "playing" || gameState === "player1win" || gameState === "player2win") && (
+        <div className="px-4 py-2 bg-blue-50 border-b">
+          <Link 
+            href={`/exam/${examId}`} 
+            className="text-blue-600 hover:underline flex items-center text-sm"
+          >
+            <MdInfo className="mr-1" /> Exam: {examTitle}
+          </Link>
+        </div>
+      )}
       
       {/* Game container */}
       <div className="flex-1 flex flex-col md:flex-row p-4 gap-4">
