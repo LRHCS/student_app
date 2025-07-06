@@ -220,7 +220,7 @@ export default function DashboardClient({ initialData, calendarData }) {
 
                 // Filter out hidden exams and add topic/course info
                 const visibleExams = sharedExams?.map(exam => {
-                    const topic = topics.find(t => t.courses?.some(c => c.id === exam.id));
+                    const topic = topics.find(t => Array.isArray(t.courses) && t.courses.some(c => c.id === exam.id));
                     return {
                         ...exam,
                         topics: topic ? [topic] : []

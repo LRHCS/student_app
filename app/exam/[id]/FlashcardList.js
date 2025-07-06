@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "../../utils/supabase/client";
-import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdDelete, MdEdit, MdClose, MdCheck, MdLock } from "react-icons/md";
+import { MdKeyboardArrowUp, MdKeyboardArrowDown, MdAdd, MdDelete, MdEdit, MdClose, MdCheck, MdLock, MdUpload } from "react-icons/md";
 import { AiFillStar, AiOutlineStar } from "react-icons/ai";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -142,6 +142,256 @@ const FlashcardModal = ({ isOpen, onClose, onSave, initialData = { question: "",
     );
 };
 
+// Add a new modal component for Anki file import
+const ImportModal = ({ isOpen, onClose, onImport, examId }) => {
+    const [file, setFile] = useState(null);
+    const [fileName, setFileName] = useState("");
+    const [importing, setImporting] = useState(false);
+    const [previewData, setPreviewData] = useState([]);
+    const [error, setError] = useState(null);
+    
+    const fileInputRef = useRef(null);
+    
+    const handleFileChange = (e) => {
+        const selectedFile = e.target.files[0];
+        if (!selectedFile) return;
+        
+        setFile(selectedFile);
+        setFileName(selectedFile.name);
+        setError(null);
+        
+        // Preview the file content
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+            try {
+                const content = event.target.result;
+                
+                // Use the API to parse the flashcards
+                const response = await fetch('/api/parse-flashcards', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: content }),
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to parse flashcards');
+                }
+                
+                const data = await response.json();
+                
+                if (!data.flashcards || data.flashcards.length === 0) {
+                    throw new Error("No valid flashcards found in the file");
+                }
+                
+                // Show a preview of the first 5 cards
+                setPreviewData(data.flashcards.slice(0, 5).map(card => ({
+                    front: card.question,
+                    back: card.answer
+                })));
+                
+            } catch (err) {
+                console.error("File parse error:", err);
+                setError(err.message || 'Failed to parse the file');
+            }
+        };
+        reader.readAsText(selectedFile);
+    };
+    
+    const processFile = async () => {
+        if (!file) return;
+        
+        setImporting(true);
+        setError(null);
+        
+        try {
+            const reader = new FileReader();
+            
+            reader.onload = async (event) => {
+                try {
+                    const content = event.target.result;
+                    
+                    // Use the API to parse the flashcards
+                    const response = await fetch('/api/parse-flashcards', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ text: content }),
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error('Failed to parse flashcards');
+                    }
+                    
+                    const data = await response.json();
+                    
+                    if (!data.flashcards || data.flashcards.length === 0) {
+                        throw new Error("No valid flashcards found in the file");
+                    }
+                    
+                    // Enrich the flashcards with the required fields
+                    const now = new Date().toISOString();
+                    const enrichedFlashcards = data.flashcards.map((card, index) => ({
+                        id: `imported-${Date.now()}-${index}`,
+                        question: card.question,
+                        answer: card.answer,
+                        rating: "New",
+                        interval: 0,
+                        easeFactor: 2.5,
+                        repetitions: 0,
+                        lapses: 0,
+                        state: "new",
+                        lastRated: now,
+                        nextReview: now,
+                        starred: false
+                    }));
+                    
+                    // Save the imported flashcards
+                    await onImport(enrichedFlashcards);
+                    
+                    setImporting(false);
+                    onClose();
+                    
+                    // Show success message
+                    toast.success(`Successfully imported ${enrichedFlashcards.length} flashcards`, {
+                        duration: 3000,
+                    });
+                    
+                } catch (err) {
+                    setError(err.message || "Failed to process file");
+                    setImporting(false);
+                }
+            };
+            
+            reader.onerror = () => {
+                setError("Error reading file");
+                setImporting(false);
+            };
+            
+            reader.readAsText(file);
+            
+        } catch (error) {
+            setError("Error processing file");
+            setImporting(false);
+        }
+    };
+    
+    if (!isOpen) return null;
+    
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 backdrop-blur-xl shadow-xl">
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-xl p-6 mx-auto">
+                <div className="flex justify-between items-center p-4 border-b">
+                    <h2 className="font-semibold text-lg text-black text-xl">
+                        Import Flashcards
+                    </h2>
+                    <button 
+                        onClick={onClose}
+                        className="text-gray-500 hover:text-gray-700"
+                    >
+                        <MdClose size={22} />
+                    </button>
+                </div>
+                
+                <div className="p-4">
+                    <p className="text-gray-600 mb-4">
+                        Import flashcards from an Anki export file (.txt). The file should be tab-separated with front text on the left and back text on the right.
+                    </p>
+                    
+                    <div className="mb-4">
+                        <div 
+                            className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer hover:border-blue-500 transition-colors"
+                            onClick={() => fileInputRef.current?.click()}
+                        >
+                            <MdUpload className="mx-auto h-12 w-12 text-gray-400" />
+                            <p className="mt-2 text-sm text-gray-600">
+                                {fileName ? fileName : "Click to select a file or drag and drop"}
+                            </p>
+                        </div>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".txt"
+                            className="hidden"
+                            onChange={handleFileChange}
+                        />
+                    </div>
+                    
+                    {error && (
+                        <div className="mb-4 p-3 bg-red-100 border border-red-300 text-red-700 rounded">
+                            {error}
+                        </div>
+                    )}
+                    
+                    {previewData.length > 0 && (
+                        <div className="mb-4">
+                            <h3 className="font-medium mb-2">Preview:</h3>
+                            <div className="border rounded-md overflow-hidden">
+                                <table className="min-w-full divide-y divide-gray-200">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                                Front
+                                            </th>
+                                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                                Back
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="bg-white divide-y divide-gray-200">
+                                        {previewData.map((card, i) => (
+                                            <tr key={i}>
+                                                <td className="px-4 py-2 text-sm text-gray-900">
+                                                    {card.front}
+                                                </td>
+                                                <td className="px-4 py-2 text-sm text-gray-900">
+                                                    {card.back}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {previewData.length > 0 && (
+                                    <div className="px-4 py-2 text-xs text-gray-500 border-t">
+                                        Showing preview of {previewData.length} cards
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+                
+                <div className="flex justify-end gap-2 p-4 border-t">
+                    <button 
+                        className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 transition-colors"
+                        onClick={onClose}
+                    >
+                        Cancel
+                    </button>
+                    <button 
+                        className={`px-4 py-2 bg-blue-600 text-white rounded-md transition-colors flex items-center ${
+                            !file || importing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'
+                        }`}
+                        onClick={processFile}
+                        disabled={!file || importing}
+                    >
+                        {importing ? (
+                            <>
+                                <span className="mr-2">Importing...</span>
+                                <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                            </>
+                        ) : (
+                            'Import'
+                        )}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 export default function FlashcardList({ examId, topicId, alwaysExpanded = false, onCountsUpdate = null }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [flashcards, setFlashcards] = useState([]);
@@ -156,6 +406,7 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
     const isSharedUser = user?.is_shared_user || false;
     const [examIds, setExamIds] = useState([]);
     const [error, setError] = useState(null);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     
     useEffect(() => {
         if (examId || topicId) {
@@ -698,6 +949,48 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
         }
     };
 
+    const importFlashcards = async (newFlashcards) => {
+        try {
+            // Get current flashcards
+            const { data: examData, error: examError } = await supabase
+                .from("exams")
+                .select("flashcards")
+                .eq("id", examId)
+                .single();
+
+            if (examError) throw examError;
+
+            // Prepare the flashcard data structure
+            const currentFlashcards = examData?.flashcards?.questions || [];
+            
+            // Merge the new cards with existing ones
+            const updatedFlashcards = [...currentFlashcards, ...newFlashcards];
+
+            // Generate current timestamp for updated_at field
+            const now = new Date().toISOString();
+
+            // Save to database with updated timestamp
+            const { error: updateError } = await supabase
+                .from("exams")
+                .update({
+                    flashcards: { questions: updatedFlashcards },
+                    updated_at: now
+                })
+                .eq("id", examId);
+
+            if (updateError) throw updateError;
+
+            // Update local state
+            setFlashcards([...flashcards, ...newFlashcards]);
+            
+            return true;
+        } catch (err) {
+            console.error("Error importing flashcards:", err);
+            toast.error("Failed to import flashcards. Please try again.");
+            return false;
+        }
+    };
+
     return (
         <div className={`${!alwaysExpanded ? "mb-6 bg-white rounded-lg shadow-md" : ""}`}>
             {!alwaysExpanded && (
@@ -733,6 +1026,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                 Test Mode
                             </Link>
                             <Link
+                                href={`/integrated-learning?exam_id=${examId}`}
+                                className="text-sm px-3 py-1.5 bg-white border border-indigo-300 rounded-md 
+                                    hover:bg-indigo-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 font-medium"
+                            >
+                                Infinite Learning
+                            </Link>
+                            <Link
                                 href={`/matching-game?exam_id=${examId}`}
                                 className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 border-indigo-300"
@@ -752,6 +1052,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                     hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-orange-700 border-orange-300"
                             >
                                 Timed Challenge
+                            </Link>
+                            <Link
+                                href={`/flashcard-poker?exam_id=${examId}`}
+                                className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                    hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-blue-700 border-blue-300"
+                            >
+                                Flashcard Poker
                             </Link>
                         </div>
                     )}
@@ -786,6 +1093,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                         Test Mode
                                     </Link>
                                     <Link
+                                        href={`/integrated-learning?exam_id=${examId}`}
+                                        className="text-sm px-3 py-1.5 bg-white border border-indigo-300 rounded-md 
+                                            hover:bg-indigo-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 font-medium"
+                                    >
+                                        Infinite Learning
+                                    </Link>
+                                    <Link
                                         href={`/matching-game?exam_id=${examId}`}
                                         className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
                                             hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-indigo-700 border-indigo-300"
@@ -805,6 +1119,13 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                             hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-orange-700 border-orange-300"
                                     >
                                         Timed Challenge
+                                    </Link>
+                                    <Link
+                                        href={`/flashcard-poker?exam_id=${examId}`}
+                                        className="text-sm px-3 py-1.5 bg-white border border-gray-300 rounded-md 
+                                            hover:bg-gray-50 transition-colors duration-200 flex-grow sm:flex-grow-0 text-blue-700 border-blue-300"
+                                    >
+                                        Flashcard Poker
                                     </Link>
                                 </div>
                             )}
@@ -829,7 +1150,8 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                 </div>
                             )}
 
-                            {/* Add flashcard button */}
+                            {/* Add and Import buttons */}
+                            <div className="flex flex-col sm:flex-row gap-2">
                             <button 
                                 className="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium p-3 rounded-lg border border-blue-200 flex items-center justify-center gap-2 transition-colors"
                                 onClick={() => {
@@ -841,6 +1163,15 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                                 <MdAdd size={20} />
                                 <span>Add Flashcard</span>
                             </button>
+                                
+                                <button 
+                                    className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium p-3 rounded-lg border border-indigo-200 flex items-center justify-center gap-2 transition-colors"
+                                    onClick={() => setIsImportModalOpen(true)}
+                                >
+                                    <MdUpload size={20} />
+                                    <span>Import from File</span>
+                                </button>
+                            </div>
 
                             {/* Flashcards list */}
                             {getSortedFlashcards().length > 0 ? (
@@ -935,6 +1266,14 @@ export default function FlashcardList({ examId, topicId, alwaysExpanded = false,
                 onSave={handleSaveFlashcard}
                 initialData={currentFlashcard || { question: "", answer: "" }}
                 addMode={isAddMode}
+            />
+            
+            {/* Import Modal */}
+            <ImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                onImport={importFlashcards}
+                examId={examId}
             />
         </div>
     );

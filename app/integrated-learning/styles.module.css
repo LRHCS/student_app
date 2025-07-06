@@ -1,0 +1,299 @@
+.card {
+  position: relative;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.slideOutRight {
+  animation: slideOutRight 0.3s forwards;
+}
+
+.slideInLeft {
+  animation: slideInLeft 0.3s forwards;
+}
+
+.fadeIn {
+  animation: fadeIn 0.5s forwards;
+}
+
+@keyframes slideOutRight {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(30px);
+    opacity: 0;
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    transform: translateX(-30px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.masteryBadge {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.resurrectedBadge {
+  position: absolute;
+  top: 0.5rem;
+  right: 3.5rem;
+  background-color: rgba(124, 58, 237, 0.15);
+  color: rgba(109, 40, 217);
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+}
+
+.progressBar {
+  height: 6px;
+  background-color: rgba(59, 130, 246, 0.2);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+
+.progressFill {
+  height: 100%;
+  background-color: rgba(59, 130, 246);
+  transition: width 0.5s ease;
+}
+
+.sentenceMemory {
+  background-color: rgba(249, 250, 251);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  border-left: 3px solid rgba(59, 130, 246, 0.5);
+}
+
+.modeTabActive {
+  color: rgba(37, 99, 235);
+  border-bottom: 2px solid rgba(37, 99, 235);
+  font-weight: 500;
+}
+
+.modeTab {
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+
+.answerButton {
+  background-color: rgba(219, 234, 254);
+  color: rgba(29, 78, 216);
+  padding: 0.75rem 1.5rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: background-color 0.2s ease;
+}
+
+.answerButton:hover {
+  background-color: rgba(191, 219, 254);
+}
+
+.controlGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+}
+
+.againButton {
+  background-color: rgba(254, 226, 226);
+  color: rgba(185, 28, 28);
+}
+
+.hardButton {
+  background-color: rgba(254, 240, 215);
+  color: rgba(194, 65, 12);
+}
+
+.goodButton {
+  background-color: rgba(220, 252, 231);
+  color: rgba(22, 163, 74);
+}
+
+.easyButton {
+  background-color: rgba(219, 234, 254);
+  color: rgba(29, 78, 216);
+}
+
+.controlButton {
+  font-weight: 500;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  transition: opacity 0.2s ease;
+}
+
+.controlButton:hover {
+  opacity: 0.9;
+}
+
+/* Star button styling */
+.starButton {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+  z-index: 10;
+}
+
+.starButton:hover {
+  transform: scale(1.15);
+}
+
+.starButtonActive {
+  color: #FFD700;
+  animation: pulse 0.3s ease-in-out;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+/* Collapsible feedback styling */
+.feedbackExpand {
+  transition: max-height 0.3s ease-in-out, opacity 0.3s ease;
+  max-height: 1000px;
+  opacity: 1;
+  overflow: hidden;
+}
+
+.feedbackCollapse {
+  transition: max-height 0.3s ease-in-out, opacity 0.3s ease;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.showMoreButton {
+  background: transparent;
+  color: rgba(59, 130, 246);
+  font-size: 0.875rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  transition: background-color 0.2s ease;
+}
+
+.showMoreButton:hover {
+  background-color: rgba(219, 234, 254, 0.5);
+}
+
+/* Feedback scrolling */
+.scrollableFeedback {
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(203, 213, 225) transparent;
+}
+
+.scrollableFeedback::-webkit-scrollbar {
+  width: 6px;
+}
+
+.scrollableFeedback::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollableFeedback::-webkit-scrollbar-thumb {
+  background-color: rgba(203, 213, 225);
+  border-radius: 3px;
+}
+
+/* Keyboard shortcut styling */
+.keyboardShortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+  padding: 1px 4px;
+  margin-right: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  min-width: 16px;
+  min-height: 16px;
+}
+
+.keyboardShortcutLight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  min-width: 16px;
+  min-height: 16px;
+  opacity: 0.8;
+}
+
+/* Keyboard shortcuts help panel */
+.shortcutsHelpPanel {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background-color: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  padding: 16px;
+  z-index: 100;
+  max-width: 300px;
+  transform: translateY(0);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.shortcutsHelpPanelHidden {
+  transform: translateY(20px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shortcutRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.shortcutKey {
+  background-color: #f3f4f6;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: #4b5563;
+  font-weight: 600;
+} 
